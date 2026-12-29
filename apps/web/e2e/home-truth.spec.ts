@@ -294,3 +294,95 @@ test('until the history of balances is there, Home says nothing that it would ta
   await expect(line).toContainText('Возможно, выплата уже на счёте', { timeout: 20_000 });
   await quiet();
 });
+
+test('without a primary, Home follows the earliest personal schedule and remembers an offline advance', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  await person.createAccount('Daily');
+  const base = { grossAmount: '60', currency: 'USD' };
+  await person.api('POST', '/income-sources', {
+    ...base,
+    name: 'Other',
+    payDays: [inDays(0).getDate()],
+    separate: true,
+  });
+  await person.api('POST', '/income-sources', {
+    ...base,
+    name: 'Later',
+    payDays: [inDays(4).getDate()],
+  });
+  const first = today(inDays(1));
+  const work = await (
+    await person.api('POST', '/income-sources', {
+      ...base,
+      name: 'Work',
+      payDays: [inDays(1).getDate()],
+    })
+  ).json();
+  const through = async () =>
+    (await (await person.api('GET', '/income-sources')).json()).find(
+      (s: { id: string }) => s.id === work.id,
+    ).paidThrough;
+  await open(page, person);
+  const countdown = page.getByTestId('dash-payday');
+  await expect(countdown).toContainText('Work');
+  await expect(page.getByTestId('payday-primary')).toBeVisible();
+  await page.getByTestId('dash-day-' + first).click();
+  await whileOffline(async () => {
+    await page.getByTestId('payday-mark').click();
+    await expect(countdown).toContainText('Later');
+    await expect(page.getByTestId('payday-undo')).toBeEnabled();
+    expect(await through()).toBeNull();
+  });
+  await expect.poll(through).toBe(first);
+  await page.reload();
+  await expect(countdown).toContainText('Later');
+  await page.getByTestId('payday-undo').click();
+  await expect.poll(through).toBeNull();
+  await expect(countdown).toContainText('Work');
+  expect(await (await person.api('GET', '/inflows')).json()).toEqual([]);
+});
+
+test('one early receipt covers two dates of the primary schedule and the source can restore both', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('Daily');
+  const payDays = [10, 25].includes(inDays(0).getDate()) ? [9, 24] : [10, 25];
+  const dates = Array.from({ length: 65 }, (_, i) => inDays(i + 1))
+    .filter((day) => payDays.includes(day.getDate()))
+    .map((day) => today(day));
+  const work = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Work',
+      payDays,
+      isPrimary: true,
+      grossAmount: '60',
+      currency: 'USD',
+    })
+  ).json();
+  await open(page, person);
+  await page.getByTestId('dash-day-' + dates[0]).click();
+  await expect(page.getByTestId('next-payday').locator('select')).toHaveValue(dates[0]!);
+  await page.getByTestId('quick-add').click();
+  await page.getByTestId('segment-inflow').click();
+  await page.locator('[data-slot="quick-action-amount"] input').fill('57');
+  await page.getByTestId('inflow-next-payday').locator('select').selectOption(dates[2]!);
+  await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(page.getByTestId('inflow-form')).toBeHidden();
+  await expect(page.getByTestId('dash-day-' + dates[0])).not.toHaveAttribute('aria-label', /Work/);
+  const through = async () =>
+    (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
+  await expect.poll(through).toBe(dates[1]);
+  await page.goto('/plan/income/' + work.id);
+  const picker = page.getByTestId('next-payday').locator('select');
+  await expect(picker).toHaveValue(dates[2]!);
+  await page.getByTestId('payday-undo').click();
+  await expect.poll(through).toBeNull();
+  await expect(picker).toHaveValue(dates[0]!);
+  await picker.selectOption(dates[2]!);
+  await expect.poll(through).toBe(dates[1]);
+  expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
+});
