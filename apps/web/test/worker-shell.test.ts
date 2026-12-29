@@ -68,8 +68,22 @@ it.each(['error', 'missing', 'refused'])('keeps a local way back after %s', asyn
   expect(page.headers.get('cache-control')).toBe('no-store');
   expect(page.headers.get('content-type')).toContain('text/html');
   const html = await page.text();
-  expect(html).toMatch(/Повторить|Retry/);
   expect(html).not.toMatch(/untrusted|Internal error|<script/);
+});
+
+it.each([
+  ['ru-RU', 'Повторить'],
+  ['en-GB', 'Retry'],
+])('offers the same URL again in %s without copying it into the page', async (language, label) => {
+  vi.stubGlobal('navigator', { language });
+  read.mockRejectedValue(failed);
+  network.mockRejectedValue(failed);
+  const reply = serveShell(index, true);
+  await vi.advanceTimersByTimeAsync(250);
+  const page = new DOMParser().parseFromString(await (await reply).text(), 'text/html');
+  const retry = page.querySelector('a');
+  expect(retry?.textContent).toBe(label);
+  expect(retry?.getAttribute('href')).toBe('');
 });
 
 it('never gives a script the recovery page', async () => {
