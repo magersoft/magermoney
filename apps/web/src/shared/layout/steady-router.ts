@@ -18,44 +18,74 @@ import { createRouter, type Router, type RouterHistory, type RouterOptions } fro
 type Listener = Parameters<RouterHistory['listen']>[0];
 type Move = Parameters<Listener>[2];
 
-/** Longer than a step takes on a slow phone: one asked for twice may go too far. */
+/** Longer than a step takes on a slow phone, and twice as long before each next one. */
 const LOST = 250;
 /** A browser that will not go back is not asked for ever: the next move is measured from the screen all the same. */
-const TRIES = 8;
+const TRIES = 4;
+/** How long a step that was given up for lost may still come, and lead past the screen (TASK-187). */
+const LATE = 2000;
 
 export function createSteadyRouter(options: RouterOptions): Router {
   const browser = options.history;
   const position = () => Number(browser.state.position);
   /** The entry of the screen that is shown. */
   let here = position();
+  /** The entry the page was at before the move it is told of. */
+  let at = here;
   let returning = false;
   let tries = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Asked for on the way back, and made from there. */
   let next = 0;
+  /** Steps on their way: asked for and not made yet. */
+  let coming = 0;
+  /** Which way a step would lead that nobody waits for any more. */
+  let late = 0;
+  let forget: ReturnType<typeof setTimeout> | undefined;
 
+  function giveUp(): void {
+    if (!coming) return;
+    late = Math.sign(coming);
+    coming = 0;
+    clearTimeout(forget);
+    forget = setTimeout(() => (late = 0), LATE);
+  }
   function stop(): void {
     returning = false;
     clearTimeout(timer);
+    next = 0;
+    giveUp();
+  }
+  function askAgain(): void {
+    tries += 1;
+    giveUp();
+    goHome();
   }
   function goHome(): void {
     clearTimeout(timer);
-    const steps = here - position();
-    if (steps && tries++ < TRIES) {
-      timer = setTimeout(goHome, LOST);
-      browser.go(steps);
+    if (position() !== here && tries < TRIES) {
+      timer = setTimeout(askAgain, LOST * 2 ** tries);
+      const steps = here - position() - coming;
+      coming += steps;
+      if (steps) browser.go(steps);
       return;
     }
-    stop();
     const after = next;
-    next = 0;
+    stop();
     if (after) browser.go(after);
   }
 
   const heard = new Set<Listener>();
   browser.listen((to, from, { type }) => {
-    if (returning) return goHome();
-    const delta = position() - here;
+    const moved = position() - at;
+    at = position();
+    /* A step the other way is the person's, and those on their way are still to come. */
+    if (moved * coming > 0) coming -= moved;
+    const delta = at - here;
+    if (returning || (tries < TRIES && delta * late > 0)) {
+      returning = true;
+      return goHome();
+    }
     const direction = (delta > 0 ? 'forward' : delta ? 'back' : '') as Move['direction'];
     for (const each of heard) each(to, from, { type, delta, direction });
   });
