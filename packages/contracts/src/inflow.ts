@@ -5,7 +5,8 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
-import { versioned } from './edit.js';
+import { PayDaysSchema } from './income-source.js';
+import { versioned, VersionSchema } from './edit.js';
 import { MonthKeySchema } from './snapshot.js';
 import { saysWhenWritten } from './written.js';
 
@@ -30,10 +31,18 @@ export const InflowDtoSchema = z
   .openapi('Inflow');
 export type InflowDto = z.infer<typeof InflowDtoSchema>;
 
+export const UndoPaydaySchema = z.object({
+  sourceVersion: VersionSchema,
+  previous: z.union([IsoDateSchema, z.literal('none')]),
+});
+export const DeleteInflowQuerySchema = UndoPaydaySchema.partial().refine(
+  (q) => (q.previous === undefined) === (q.sourceVersion === undefined),
+);
 /** The answer to writing one down. */
 export const CreatedInflowSchema = InflowDtoSchema.extend({
   /** The closed month it went into, whose result is another one now; null when none. */
   closedMonth: MonthKeySchema.nullable().optional(),
+  undoPayday: UndoPaydaySchema.optional(),
 }).openapi('CreatedInflow');
 export type CreatedInflowDto = z.infer<typeof CreatedInflowSchema>;
 
@@ -62,6 +71,18 @@ export const CreateInflowInputSchema = z
     ...inflowFields,
     accountId: z.uuid().optional(),
     creditedAmount: PositiveDecimalString.optional(),
+    payday: z
+      .union([
+        z.object({
+          date: IsoDateSchema,
+          payDays: PayDaysSchema,
+          next: IsoDateSchema.optional(),
+          paidThrough: IsoDateSchema.nullable(),
+        }),
+        // Writes already parked by a client that only kept the version.
+        z.object({ date: IsoDateSchema, version: VersionSchema }),
+      ])
+      .optional(),
     ...saysWhenWritten,
   })
   .refine((v) => v.creditedAmount === undefined || v.accountId !== undefined, CREDIT_MESSAGE)

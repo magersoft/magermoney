@@ -358,6 +358,16 @@ async function signOut(): Promise<void> {
                     </span>
                   </RouterLink>
                 </li>
+                <li>
+                  <RouterLink
+                    to="/settings/notifications"
+                    data-testid="settings-notifications"
+                    :class="LINK"
+                  >
+                    {{ t('settings.notifications') }}
+                    <ChevronRightIcon class="text-muted-foreground" aria-hidden="true" :size="16" />
+                  </RouterLink>
+                </li>
               </template>
               <li v-else-if="group.id === 'data'">
                 <RouterLink to="/start" data-testid="settings-first-run" :class="LINK">

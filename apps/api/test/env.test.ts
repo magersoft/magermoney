@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { depsFromEnv } from '../src/bootstrap.js';
 import { assertJwtConfigured, loadEnv } from '../src/shared/env.js';
+import { testDeps } from './helpers/deps.js';
 
 const base = {
-  DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+  DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:1/postgres',
   CRON_SECRET: 'cron-secret',
 };
 
@@ -52,3 +55,15 @@ describe('env', () => {
     expect(loadEnv({ ...base, ALLOW_VERCEL_PREVIEWS: 'true' }).ALLOW_VERCEL_PREVIEWS).toBe(true);
   });
 });
+
+it.each(['development', 'test', 'production'])(
+  'serves API docs only outside production (%s)',
+  async (NODE_ENV) => {
+    const env = loadEnv({ ...base, NODE_ENV, SUPABASE_JWT_SECRET: 'a'.repeat(32) });
+    // Keep the real bootstrap decision, but serve requests with the in-memory catalogue.
+    const { exposeDocs } = depsFromEnv(env);
+    const app = createApp(testDeps({ exposeDocs }));
+    for (const path of ['/docs', '/openapi.json'])
+      expect((await app.request(path)).status).toBe(NODE_ENV === 'production' ? 404 : 200);
+  },
+);

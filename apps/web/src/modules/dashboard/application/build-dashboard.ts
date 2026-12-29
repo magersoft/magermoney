@@ -6,7 +6,7 @@ import {
   earlyPayAccounts,
   isActiveOn,
   mondayOf,
-  nextPayday,
+  paydayChoice,
   occurrencesBetween,
   payoutsBetween,
   planPeriod,
@@ -77,8 +77,9 @@ export interface CalendarDay {
   events: UpcomingEvent[];
 }
 
-/** The primary source's next payout. */
+/** The primary schedule or the nearest available personal payout. */
 export interface Payday {
+  sourceId: string;
   date: IsoDate;
   days: number;
   name: string;
@@ -142,16 +143,23 @@ const isUndated = (e: Expense) =>
   e.billingDay === null || (e.period === 'yearly' && e.billingMonth === null);
 
 function paydayOf(sources: readonly IncomeSource[], today: IsoDate): Payday | null {
-  const source = sources.find((s) => s.isPrimary);
-  const date = nextPayday(sources, today);
-  if (!source || !date) return null;
+  const choice = paydayChoice(sources, today);
+  if (!choice) return null;
+  const { source, date } = choice;
   const days = daysBetween(today, date);
   const amount = payoutsBetween(source, date, date)
     .map((p) => p.amount)
     .reduce((sum, part) => sum.add(part)._unsafeUnwrap());
   const before = payoutsBetween(source, addDays(today, -PAYDAY_LOOKAHEAD_DAYS), addDays(date, -1));
   const wait = before.length ? daysBetween(before.at(-1)!.date, date) : 30;
-  return { date, days, name: source.name, amount, waited: Math.max(0, 1 - days / wait) };
+  return {
+    sourceId: source.id,
+    date,
+    days,
+    name: source.name,
+    amount,
+    waited: Math.max(0, 1 - days / wait),
+  };
 }
 
 function calendarOf(input: DashboardInput): CalendarDay[] {

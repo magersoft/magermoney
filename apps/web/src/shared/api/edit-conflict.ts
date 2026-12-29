@@ -19,6 +19,7 @@ const TOGETHER: readonly (readonly string[])[] = [
   ['targetAmount', 'currency', 'targetRule'],
   ['monthlyLimit', 'currency'],
   ['grossAmount', 'currency'],
+  ['paidThrough', 'payDays'],
   ['separate', 'isPrimary', 'defaultAccountId'],
   ['purchasePrice', 'currency'],
   ['period', 'billingDay', 'billingMonth'],

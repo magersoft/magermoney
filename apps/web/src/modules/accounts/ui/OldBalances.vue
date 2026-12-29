@@ -41,11 +41,13 @@ import { useAccountsQuery } from '../application/use-accounts';
 import { useUpdatedWords } from '../application/use-updated-words';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
 
-const { ids = undefined } = defineProps<{
+const emit = defineEmits<{ opened: [] }>();
+const { ids = undefined, requested = false } = defineProps<{
   /**
    * The accounts to go through instead of the old ones, where a screen knows
    * itself whose balance it is waiting for. One leaves the round as it leaves this.
    */
+  requested?: boolean;
   ids?: readonly string[] | undefined;
 }>();
 /** A screen that has a place of its own for the way in draws it in the slot, in the line's stead. */
@@ -70,6 +72,16 @@ const turns = ref<string[]>([]);
 const over = new Set<string>();
 const current = ref<string>();
 
+watch(
+  () => requested && old.value.length > 0,
+  (ready) => {
+    if (ready) {
+      emit('opened');
+      open();
+    }
+  },
+  { immediate: true },
+);
 function open() {
   listed.value = old.value.map((a) => a.id);
   const [only, ...others] = listed.value;

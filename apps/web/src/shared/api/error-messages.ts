@@ -39,6 +39,8 @@ const KEY_BY_CODE: Record<string, string> = {
   non_positive_amount: 'errors.nonPositiveAmount',
   credited_without_account: 'errors.creditedWithoutAccount',
   active_period_invalid: 'errors.activePeriodInvalid',
+  payday_undo_conflict: 'errors.paydayUndoConflict',
+  payday_changed: 'errors.paydayChanged',
   pay_days_invalid: 'errors.payDaysInvalid',
   rate_out_of_range: 'errors.rateOutOfRange',
   separate_income: 'errors.separateIncome',

@@ -59,6 +59,11 @@ const offer = (on: string, inflows: Inflow[] = [], over: Partial<IncomeSource> =
 };
 
 describe('expectedPayout', () => {
+  it('keeps a marked pay day as a boundary without suggesting it again', () => {
+    const marked = { paidThrough: '2026-12-25' };
+    expect(offer('2026-12-24', [], marked)).toBeNull();
+    expect(offer('2027-01-10', [], marked)).toBe('2027-01-10 819');
+  });
   it('is the payout of the plan, rounded as the plan rounds it', () => {
     expect(offer('2026-12-10')).toBe('2026-12-10 819');
     expect(offer('2026-12-25')).toBe('2026-12-25 819.01');

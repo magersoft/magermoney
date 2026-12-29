@@ -15,25 +15,27 @@
     "catalogue:build": "bun scripts/currency-catalogue/generate.ts"
   },
   "dependencies": {
-    "hono": "^4.13.7",
-    "@hono/zod-openapi": "^1.6.3",
-    "@hono/swagger-ui": "^0.6.1",
     "@hono/node-server": "^2.1.1",
-    "zod": "^4.6.2",
-    "postgres": "^3.4.9",
-    "jose": "^6.2.12",
-    "pino": "^10.3.1",
-    "neverthrow": "^8.2.0",
-    "decimal.js": "^10.6.0",
-    "@magermoney/domain": "workspace:*",
+    "@hono/swagger-ui": "^0.6.1",
+    "@hono/zod-openapi": "^1.6.3",
     "@magermoney/contracts": "workspace:*",
+    "@magermoney/domain": "workspace:*",
     "@magermoney/error-report": "workspace:*",
-    "@vercel/functions": "3.4.0"
+    "@vercel/functions": "3.4.0",
+    "decimal.js": "^10.6.0",
+    "hono": "^4.13.7",
+    "jose": "^6.2.12",
+    "neverthrow": "^8.2.0",
+    "pino": "^10.3.1",
+    "postgres": "^3.4.9",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.2"
   },
   "devDependencies": {
     "@magermoney/config": "workspace:*",
     "@supabase/supabase-js": "^2.116.0",
     "@types/node": "^24.0.0",
+    "@types/web-push": "^3.6.4",
     "@vercel/config": "^0.7.0",
     "esbuild": "^0.25.0",
     "vitest": "^5.0.0"

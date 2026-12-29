@@ -441,6 +441,17 @@ it('an inflow on no account says that it is on none', async () => {
   expect(said()[0]!.what).toBe('Поступление от «Salary». На счёт не зачислено.');
 });
 
+it('explains why undo was refused when the source changed', async () => {
+  await open(InflowSheet, { sourceId: SOURCE_ID });
+  await amount().setValue('116');
+  await save();
+  server.refuse = () => json({ code: 'payday_undo_conflict', message: '' }, 409);
+  await undo();
+  expect(said().at(-1)!.title).toBe(
+    'Источник изменился, поэтому отменить не получилось. Удалите поступление в списке.',
+  );
+});
+
 it('undoing an inflow says that the source made with it stays', async () => {
   await open(InflowSheet);
   await pick('inflow-source', '__new__');

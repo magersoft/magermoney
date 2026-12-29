@@ -1,0 +1,30 @@
+{
+  "notifications": {
+    "heading": "Notifications",
+    "device": "On this device",
+    "enabled": "Receive notifications",
+    "lost": "Notifications stopped on this device. Turn them back on to get reminders.",
+    "time": "Local time",
+    "daily": "When there’s something to do, you’ll get one notification for the day.",
+    "reasons": "Remind me about",
+    "expenses": "Charges due tomorrow",
+    "payday": "Income on payday",
+    "balances": "Outdated balances",
+    "weekly": "At most once a week for accounts with no balance recorded in the last 30 days.",
+    "privacy": "On the lock screen",
+    "details": "Show names and amounts",
+    "preview": "Anyone who sees the screen will be able to read them.",
+    "test": "Send a test notification",
+    "sent": "Sent. Check your notifications on this device.",
+    "offline": "Connect to the internet to set up notifications.",
+    "denied": "Notifications are blocked. Allow notifications for Magermoney in your device or browser settings.",
+    "unsupported": "This browser doesn’t support notifications. Update it or try another browser. On iPhone, you need iOS 16.4 or later.",
+    "install": "On iPhone, you need iOS 16.4 or later. In Safari, tap Share → Add to Home Screen. Turn on Open as Web App if shown. Tap Add and open Magermoney from the Home Screen.",
+    "failed": "Couldn’t check your notification settings. Try again.",
+    "dismissed": "Permission wasn’t granted. Tap Try again, turn on notifications and choose Allow.",
+    "retry": "Try again",
+    "testFailed": "Couldn’t send a test notification. Try again in 30 seconds.",
+    "paused": "Scheduled reminders aren’t running yet. You can still set up notifications and send a test.",
+    "unavailable": "Notifications aren’t available yet. Delivery hasn’t been set up on the server."
+  }
+}

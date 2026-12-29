@@ -20,7 +20,7 @@ import { bankShares, type ShareLabel } from '../application/bank-shares';
 import { computed, useId, useTemplateRef, ref, onScopeDispose, watch } from 'vue';
 import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
 import { useCountryWords } from '@/shared/countries/words';
-import { RouterLink, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   AmountLockup,
   cardFillStyle,
@@ -77,6 +77,7 @@ const showArchived = defineModel<boolean>('archive', { default: false });
 
 const { t, locale } = useCountryWords();
 const router = useRouter();
+const route = useRoute();
 const { summary } = useCapitalSummary();
 /* The skeleton is only for a list that is on its way; anything else says why it is not. */
 const { state, retry, retrying, refreshFailed } = useReadRegion({
@@ -349,7 +350,11 @@ async function refreshAccounts() {
           <RateNote v-if="rateDay" :date="rateDay" class="-my-1" data-testid="accounts-rate-note" />
           <span v-if="refreshFailed" role="status">· {{ t('readState.refreshFailed') }}</span>
         </div>
-        <OldBalances v-if="summary" />
+        <OldBalances
+          v-if="summary"
+          :requested="route?.query.old === '1'"
+          @opened="router.replace({ path: route.path })"
+        />
         <p
           v-if="summary && !amountsHidden() && unconvertible.length > 0"
           class="text-sm text-muted-foreground"

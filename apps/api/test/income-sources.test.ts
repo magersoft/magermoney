@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FixedClock } from '@magermoney/domain';
 import { createApp } from '../src/app.js';
 import { memoryRepos, testDeps } from './helpers/deps.js';
@@ -25,6 +25,127 @@ const create = async (app: ReturnType<typeof createApp>, body: object) =>
   authed(app, 'POST', '/income-sources', body);
 
 describe('income sources', () => {
+  it('marks a cutoff, guards concurrent edits and clears them only on a changed schedule', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const patch = (input: object, version?: string) =>
+      authed(
+        app,
+        'PATCH',
+        '/income-sources/' + s.id,
+        input,
+        undefined,
+        version ? { 'record-version': version } : {},
+      );
+    const marks = { paidThrough: '2026-09-25' };
+    expect(await (await patch(marks, s.version)).json()).toMatchObject(marks);
+    expect((await patch(marks, s.version)).status).toBe(200);
+    expect((await patch({ paidThrough: null }, s.version)).status).toBe(409);
+    expect(await (await patch({ name: 'Job', payDays: [25, 10] })).json()).toMatchObject(marks);
+    expect(await (await patch({ activeTo: '2026-09-15' })).json()).toMatchObject(marks);
+    expect(await (await patch({ activeTo: null, activeFrom: '2026-10-01' })).json()).toMatchObject(
+      marks,
+    );
+    expect(await (await patch({ activeFrom: '2026-01-01' })).json()).toMatchObject(marks);
+    for (const paidThrough of ['2026-09-12', '2025-09-25'])
+      expect((await patch({ paidThrough })).status).toBe(400);
+    expect(await (await patch({ payDays: [2, 25], ...marks })).json()).toMatchObject({
+      paidThrough: null,
+    });
+    expect(await (await patch(marks)).json()).toMatchObject(marks);
+    expect(await (await patch({ payDays: [1, 25] })).json()).toMatchObject({ paidThrough: null });
+  });
+  it('a receipt and its explicit advance mark succeed or fail together', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const receive = (date: string) =>
+      authed(app, 'POST', '/inflows', {
+        incomeSourceId: s.id,
+        amount: '5',
+        receivedOn: '2026-09-11',
+        payday: { date, version: s.version },
+      });
+    expect((await receive('2026-09-10')).status).toBe(400);
+    expect((await receive('2026-09-14')).status).toBe(400);
+    expect((await receive('2026-09-25')).status).toBe(201);
+    expect((await receive('2026-10-10')).status).toBe(409);
+    expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+    expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+      { paidThrough: '2026-09-25' },
+    ]);
+  });
+  it.each([null, '2026-09-10'])(
+    'undo restores the prior cutoff %s together with the receipt, never over a competing edit',
+    async (prior) => {
+      const { app, repos } = setup();
+      const s = await (await create(app, salary)).json();
+      const patch = (paidThrough: string | null) =>
+        authed(app, 'PATCH', '/income-sources/' + s.id, { paidThrough });
+      await patch(prior);
+      const receive = async () =>
+        (
+          await authed(app, 'POST', '/inflows', {
+            incomeSourceId: s.id,
+            amount: '8',
+            receivedOn: '2026-09-11',
+            payday: { date: '2026-09-25', payDays: [10, 25], paidThrough: prior },
+          })
+        ).json();
+      const undo = (r: Awaited<ReturnType<typeof receive>>) =>
+        authed(
+          app,
+          'DELETE',
+          '/inflows/' + r.id + '?' + new URLSearchParams(r.undoPayday),
+          undefined,
+          undefined,
+          { 'record-version': r.version },
+        );
+      const first = await receive();
+      expect(first.undoPayday).toMatchObject({ previous: prior ?? 'none' });
+      for (const previous of ['2026-09-11', '2026-09-25', '2026-10-10']) {
+        expect(
+          (await undo({ ...first, undoPayday: { ...first.undoPayday, previous } })).status,
+        ).toBe(409);
+      }
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+      const lock = vi.spyOn(repos.incomeSources, 'lockAll');
+      const hold = vi.spyOn(repos.incomeSources, 'hold');
+      expect((await undo(first)).status).toBe(204);
+      expect(lock).toHaveBeenCalledBefore(hold);
+      expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+        { paidThrough: prior },
+      ]);
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(0);
+      const another = await receive();
+      await patch('2026-10-10');
+      const refused = await undo(another);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: 'payday_undo_conflict' });
+      expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+      expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+        { paidThrough: '2026-10-10' },
+      ]);
+    },
+  );
+  it('replays advances over a rename and a prior receipt but refuses a conflicting cutoff or schedule', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const patch = (input: object) => authed(app, 'PATCH', '/income-sources/' + s.id, input);
+    const receive = (date: string, paidThrough: string | null) =>
+      authed(app, 'POST', '/inflows', {
+        incomeSourceId: s.id,
+        amount: '8',
+        receivedOn: '2026-09-05',
+        payday: { date, payDays: [25, 10], paidThrough },
+      });
+    await patch({ name: 'Studio' });
+    expect((await receive('2026-09-10', null)).status).toBe(201);
+    expect((await receive('2026-09-25', '2026-09-10')).status).toBe(201);
+    expect((await receive('2026-10-10', null)).status).toBe(409);
+    await patch({ payDays: [5, 10] });
+    expect((await receive('2026-10-10', null)).status).toBe(409);
+    expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(2);
+  });
   it('creates a source, sorts its pay days, derives the monthly net and lists it', async () => {
     const { app } = setup();
     const res = await create(app, salary);

@@ -174,6 +174,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'rates.title' },
   },
   {
+    path: '/settings/notifications',
+    name: 'notifications',
+    component: () => import('@/modules/notifications').then((m) => m.NotificationsPage),
+    meta: { title: 'settings.notifications' },
+  },
+  {
     path: '/settings/lock',
     name: 'device-lock',
     component: () => import('@/modules/device-lock').then((m) => m.DeviceLockPage),
