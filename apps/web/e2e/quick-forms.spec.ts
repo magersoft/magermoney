@@ -55,7 +55,7 @@ async function writtenDaysAgo(person: Person, name: string, days: number) {
 /* The writes are counted on the page, and a worker's requests do not pass through it. */
 test.use({ serviceWorkers: 'block' });
 
-test('a balance is written from a cold start in four taps, the typing being one', async ({
+test('a balance is written from a cold start in four taps, including Save', async ({
   page,
   person,
   environment,
@@ -70,18 +70,19 @@ test('a balance is written from a cold start in four taps, the typing being one'
   });
 
   await plus(page);
-  await expect(amountOf(page)).toBeFocused();
-  await expect(amountOf(page)).toHaveAttribute('inputmode', 'decimal');
+  await expect(sheetOf(page).getByRole('heading', { name: 'Обновить остаток' })).toBeFocused();
+  await expect(amountOf(page)).toHaveCount(0);
   await page.getByTestId(`balance-pick-${first.id}`).click();
-  await expect(amountOf(page)).toBeFocused();
+  await expect(amountOf(page)).toHaveAttribute('inputmode', 'decimal');
+  await expect(amountOf(page)).not.toBeFocused();
+  await amountOf(page).click();
   await page.keyboard.type('810,5');
   await confirmOf(page).click();
   await expect(sheetOf(page)).toBeHidden();
 
   expect(writes).toEqual([`POST /accounts/${first.id}/balances`]);
-  /* The digits are not a tap here, and the audit counts them as one. */
   const taps = await page.evaluate(() => (window as unknown as { taps: number }).taps);
-  expect(taps + 1).toBe(4);
+  expect(taps).toBe(4);
   const saved = (await (await person.api('GET', '/accounts')).json()) as {
     id: string;
     balance: string;
@@ -106,6 +107,7 @@ test('a round of balances always has the next account at the top, and a transfer
   expect(await names()).toEqual(['Daily', 'Autumn', 'Month']);
 
   await page.getByTestId(`balance-pick-${daily.id}`).click();
+  await amountOf(page).click();
   await page.keyboard.type('700');
   await confirmOf(page).click();
   await expect(sheetOf(page)).toBeHidden();
@@ -174,7 +176,7 @@ test('an empty press marks every field that is needed and sends nothing, in all 
   const writes = writesOf(page, environment);
   await plus(page);
   for (const [name, missing] of [
-    ['balance', 2],
+    ['balance', 1],
     ['transfer', 3],
     ['inflow', 1],
     ['expense', 3],
@@ -182,8 +184,9 @@ test('an empty press marks every field that is needed and sends nothing, in all 
     await kind(page, name);
     await confirmOf(page).click();
     await expect(sheetOf(page).locator('[aria-invalid="true"]')).toHaveCount(missing);
-    await expect(amountOf(page)).toHaveAttribute('aria-invalid', 'true');
-    await expect(amountOf(page)).toBeFocused();
+    if (name === 'balance') await expect(amountOf(page)).toHaveCount(0);
+    else await expect(amountOf(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(sheetOf(page).locator('[aria-invalid="true"]').first()).toBeFocused();
   }
   expect(writes).toEqual([]);
 });
@@ -502,7 +505,7 @@ for (const [width, height, keys] of [
     await plus(page);
 
     for (const name of KINDS) {
-      /* It opens on the balance: pressing that one again would only take the cursor off the amount. */
+      /* The balance opens on the title. Start at the first control in each form. */
       if (name !== 'balance') await kind(page, name);
       /* It is measured once it stands: on its way up the edges move by parts of a pixel. */
       await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
@@ -542,8 +545,18 @@ for (const [width, height, keys] of [
       expect(under.found).toEqual([]);
       expect(under.gap).toBe(0);
 
-      /* From the amount, where the cursor is, on with Tab: each field stands whole over the button. */
-      await expect(amountOf(page)).toBeFocused();
+      if (name === 'balance') {
+        await page.getByRole('listbox').press('Enter');
+        await expect(amountOf(page)).toBeFocused();
+      }
+      const first =
+        name === 'balance'
+          ? page.getByTestId('balance-account')
+          : name === 'transfer'
+            ? page.getByTestId('transfer-from').locator('select')
+            : amountOf(page);
+      await first.focus();
+      await expect(first).toBeFocused();
       const passed: (string | undefined)[] = [];
       for (let step = 0; step < 60; step++) {
         const at = await page.evaluate(async () => {
@@ -600,6 +613,30 @@ const sideways = (page: Page) =>
   });
 const FITS = { sheet: 0, field: 0, digits: 0 };
 
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  test(`choosing an account shows it and the amount together at 200% on ${width}px`, async ({
+    page,
+    person,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await person.createAccount('First');
+    const daily = await person.createAccount('На каждый день');
+    await largeText(page, person, 'ru');
+    await plus(page);
+    await page.getByTestId(`balance-pick-${daily.id}`).click();
+
+    await expect(page.getByTestId('balance-account')).toBeInViewport({ ratio: 1 });
+    await expect(sheetOf(page).locator('[data-slot="quick-action-amount"]')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(amountOf(page)).not.toBeFocused();
+    await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+  });
+
 for (const locale of ['ru', 'en'] as const)
   test(`with the text twice as large the whole amount is in sight on 320px, ${locale}`, async ({
     page,
@@ -612,9 +649,8 @@ for (const locale of ['ru', 'en'] as const)
     await plus(page);
     for (const name of KINDS) {
       if (name !== 'balance') await kind(page, name);
-      /* Before there is a currency too: the words in its place are the longest there. */
-      expect(await sideways(page), `${name}, empty`).toEqual(FITS);
       if (name === 'balance') await page.getByTestId(`balance-pick-${second.id}`).click();
+      expect(await sideways(page), `${name}, empty`).toEqual(FITS);
       if (name === 'transfer')
         await page.getByTestId('transfer-from').locator('select').selectOption(second.id);
       for (const typed of ['810,5', '1234567,89']) {
@@ -648,7 +684,7 @@ for (const [width, height, keys, least] of [
   [320, 568, 230, 1],
   [390, 844, 336, 2],
 ] as const)
-  test(`with the keyboard up on ${width}px there are accounts to tap without scrolling: ${least}`, async ({
+  test(`on ${width}px choose among at least ${least} accounts before bringing up the keyboard`, async ({
     browser,
     person,
   }) => {
@@ -667,37 +703,56 @@ for (const [width, height, keys, least] of [
     await plus(page);
     /* Playwright scrolls to what it is about to tap, and a sheet still coming up is off the screen for it. */
     await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    await amountOf(page).tap();
-    await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
-    await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await expect(amountOf(page)).toHaveCount(0);
+    await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
     const seen = () =>
       sheetOf(page).evaluate((sheet) => {
         const room = sheet
           .querySelector('[data-slot="quick-action-body"]')!
           .getBoundingClientRect();
         const box = (e: Element) => e.getBoundingClientRect();
-        const whole = (e: Element) =>
-          box(e).top >= room.top - 1 && box(e).bottom <= room.bottom + 1 && box(e).height >= 56;
+        const list = box(sheet.querySelector('[role="listbox"]')!);
+        const whole = (e: Element) => {
+          const row = box(e);
+          return (
+            row.top >= Math.max(room.top, list.top) - 1 &&
+            row.bottom <= Math.min(room.bottom, list.bottom) + 1 &&
+            row.height >= 56 &&
+            e.contains(document.elementFromPoint(row.x + row.width / 2, row.y + row.height / 2))
+          );
+        };
         return {
           rows: [...sheet.querySelectorAll('[role="option"]')].filter(whole).length,
-          /* The room was not made by taking away what has to be reached: the amount, the kinds, the way out. */
-          rest: [
-            '[data-slot="quick-action-amount"] input',
-            '[role="radio"][aria-checked="true"]',
-            '[data-slot="quick-action-close"]',
-          ].filter((part) => {
-            const at = box(sheet.querySelector(part)!);
-            return at.top < room.top || at.bottom > room.bottom || at.height < 36;
-          }),
+          /* The room was not made by taking away what has to be reached: the kinds, the way out. */
+          rest: ['[role="radio"][aria-checked="true"]', '[data-slot="quick-action-close"]'].filter(
+            (part) => {
+              const at = box(sheet.querySelector(part)!);
+              return at.top < room.top || at.bottom > room.bottom || at.height < 36;
+            },
+          ),
         };
       });
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
-    expect((await seen()).rest).toEqual([]);
+    await expect.poll(async () => (await seen()).rest).toEqual([]);
+
+    await sheetOf(page).getByRole('option').first().tap();
+    await amountOf(page).tap();
+    await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
 
     /* All four are in sight in their row beside the way out. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {
       await kind(page, name);
       await expect(amountOf(page)).toBeFocused();
+      await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
+      await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
+      await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(async () => {
+          const button = (await confirmOf(page).boundingBox())!;
+          const input = (await amountOf(page).boundingBox())!;
+          return input.y + input.height <= button.y && button.y + button.height <= height - keys;
+        }, name)
+        .toBe(true);
       const beyond = () =>
         page.getByRole('radiogroup').evaluate((group) => {
           const at = group.querySelector('[aria-checked="true"]')!.getBoundingClientRect();

@@ -8,8 +8,7 @@ import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
  * What is typed into one kind of the "+" is there again when the person comes
- * back to it, for as long as the sheet is open: the cursor is in the amount from
- * the start, so the number is often typed before the kind is chosen.
+ * back to it, for as long as the sheet is open.
  */
 const USD = '33333333-3333-4333-8333-333333333333';
 const EUR = '44444444-4444-4444-8444-444444444444';
@@ -83,8 +82,8 @@ const archived = (id: string): Row[] =>
 
 describe('what is typed into each kind', () => {
   it('is kept while the sheet is open, each kind its own', async () => {
-    await amount().setValue('700');
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
+    await amount().setValue('700');
     await field('balance-note').setValue('По выписке');
     await go('transfer');
     expect(amount().element.value).toBe('');
@@ -126,7 +125,20 @@ describe('what is typed into each kind', () => {
     expect(document.activeElement).toBe(radio().element);
   });
 
+  it('returns to the picker without focusing a field or losing another draft', async () => {
+    await go('transfer');
+    await amount().setValue('15');
+    await go('balance');
+    expect(document.activeElement).toBe(body().get('[data-slot="quick-action-title"]').element);
+    expect(body().find('[data-slot="quick-action-amount"]').exists()).toBe(false);
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
+    expect(amount().element.value).toBe('');
+    await go('transfer');
+    expect(amount().element.value).toBe('15');
+  });
+
   it('puts the cursor in the amount of the kind that is come back to', async () => {
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     for (const kind of ['transfer', 'balance', 'expense', 'balance', 'transfer']) {
       await go(kind);
       expect(document.activeElement).toBe(amount().element);
@@ -134,6 +146,7 @@ describe('what is typed into each kind', () => {
   });
 
   it.each(['Escape', 'the button'])('goes when the sheet is closed by %s', async (by) => {
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     await amount().setValue('700');
     await go('expense');
     await field('expense-name').setValue('Музыка');
@@ -146,6 +159,7 @@ describe('what is typed into each kind', () => {
 
     await wrapper.setProps({ open: true });
     await flushPromises();
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     expect(amount().element.value).toBe('');
     await go('transfer');
     expect(amount().element.value).toBe('');
@@ -173,8 +187,8 @@ describe('a slow answer to one kind while another is being typed', () => {
   it('leaves the sheet open, and the kind that was written empty', async () => {
     let arrive: (answer: Response) => void = () => {};
     answer = () => new Promise((resolve) => (arrive = resolve));
-    await amount().setValue('700');
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
+    await amount().setValue('700');
     await press();
     expect(writes).toHaveLength(1);
     await go('transfer');
@@ -184,6 +198,7 @@ describe('a slow answer to one kind while another is being typed', () => {
     expect(amount().element.value).toBe('15');
     /* Left as it was typed, it would be written a second time. */
     await go('balance');
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     expect(amount().element.value).toBe('');
   });
 });
@@ -192,13 +207,14 @@ describe('a slow answer to a sheet that was closed', () => {
   it('does not close the next one over what is typed there', async () => {
     let arrive: (answer: Response) => void = () => {};
     answer = () => new Promise((resolve) => (arrive = resolve));
-    await amount().setValue('700');
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
+    await amount().setValue('700');
     await press();
     await body().get('[data-slot="quick-action-close"]').trigger('click');
     await flushPromises();
     await wrapper.setProps({ open: true });
     await flushPromises();
+    await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     await amount().setValue('15');
     arrive(written());
     await flushPromises();

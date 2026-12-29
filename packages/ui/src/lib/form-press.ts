@@ -40,5 +40,7 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): void {
   const control = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
   if (!control) return;
   if (!emptyDate(control) || !stopAtEdge(control)) focusField(control);
-  (control.closest('[data-field-shell]') ?? control).scrollIntoView({ block: 'nearest' });
+  const field = control.closest('[data-field-shell]') ?? control;
+  /* A list can fill the scroller completely. 'nearest' would leave its reason above the visible rows. */
+  field.scrollIntoView({ block: control.matches('[role="listbox"]') ? 'start' : 'nearest' });
 }

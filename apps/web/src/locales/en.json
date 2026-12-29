@@ -611,6 +611,8 @@
     "delete": "Delete goal",
     "deleteTitle": "Delete “{name}”?",
     "deleteNoAccounts": "No accounts fund this goal. You can’t bring it back later.",
+    "deleteAccountsUnknown": "It isn’t known whether this goal has any accounts: they aren’t loaded. If it does, it won’t be deleted. If it doesn’t, it will be gone for good.",
+    "deleteAccountsUnseen": "The goal wasn’t deleted: it is funded by accounts that didn’t load. Load your accounts and try again.",
     "deleteAccounts": "{n} account will be unlinked. It stays where it is, with the same balance. You can’t bring the goal back later. | {n} accounts will be unlinked. They stay where they are, with the same balances. You can’t bring the goal back later.",
     "deleted": "Goal deleted",
     "cancel": "Cancel",
@@ -828,7 +830,7 @@
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted.",
       "quickTitle": "New regular expense",
-      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don’t go here: update the account balance, and they count in the month’s result.",
+      "quickLead": "Regular expenses include rent, phone bills and subscriptions. To count dinner and other one-off purchases, update your account balance.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent",
       "deleteFailed": "Couldn’t delete the expense. Try again."
@@ -1119,7 +1121,8 @@
       "amountRequired": "Enter the current balance",
       "account": "Account",
       "pick": "Which account",
-      "pickOrder": "The one you updated last, then the longest untouched. Today’s are at the bottom.",
+      "fieldsReady": "{name} selected. You can now enter a balance, date and note.",
+      "updatedGroup": "Updated today",
       "accountRequired": "Choose an account",
       "pickedGone": "This account is gone. Choose another one.",
       "pickedArchived": "This account is archived. Choose another one.",
@@ -1445,7 +1448,7 @@
   },
   "quick": {
     "open": "Add",
-    "type": "What this is",
+    "type": "Entry type",
     "expenseShort": "Expense",
     "types": {
       "balance": "Balance",

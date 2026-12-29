@@ -7,8 +7,8 @@ import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /*
  * One rule for the four kinds (Q-6): the button can always be pressed, and a
- * press on an empty form marks every field that has to be filled in, the amount
- * first, moves the cursor there and sends nothing.
+ * press on an empty form marks every field that has to be filled in, moves the cursor
+ * to the first one and sends nothing.
  */
 const USD = '33333333-3333-4333-8333-333333333333';
 const EUR = '44444444-4444-4444-8444-444444444444';
@@ -59,8 +59,8 @@ const marked = () =>
 
 describe('a press on an empty quick form', () => {
   it.each([
-    ['balance', [ru.accounts.balance.amountRequired, ru.accounts.balance.accountRequired]],
-    ['transfer', [ru.form.amountRequired, ru.transfers.fromRequired, ru.transfers.toRequired]],
+    ['balance', [ru.accounts.balance.accountRequired]],
+    ['transfer', [ru.transfers.fromRequired, ru.transfers.toRequired, ru.form.amountRequired]],
     ['inflow', [ru.form.amountRequired]],
     [
       'expense',
@@ -77,7 +77,7 @@ describe('a press on an empty quick form', () => {
     await press();
     expect(told()).toEqual(messages);
     expect(marked()).toBe(messages.length);
-    expect(document.activeElement).toBe(amount().get('input').element);
+    expect(document.activeElement).toBe(body().get('[aria-invalid="true"]').element);
     expect(writes).toEqual([]);
   });
 
@@ -106,12 +106,14 @@ describe('a press on an empty quick form', () => {
     expect(writes).toEqual([]);
   });
 
-  /* Marked, a field stops being wrong as soon as it is put right, not at the next press. */
-  it('takes the mark off the field that was put right, and only off it', async () => {
+  it('asks only for an account until there is one, then checks the revealed amount on save', async () => {
     await press();
-    await amount().get('input').setValue('10');
     expect(told()).toEqual([ru.accounts.balance.accountRequired]);
     await body().get(`[data-testid="balance-pick-${USD}"]`).trigger('click');
+    expect(told()).toEqual([]);
+    await press();
+    expect(told()).toEqual([ru.accounts.balance.amountRequired]);
+    await amount().get('input').setValue('10');
     expect(told()).toEqual([]);
   });
 });
@@ -136,6 +138,7 @@ describe('the expense in the "+"', () => {
     const sheet = body().get('[data-testid="expense-form"]');
     const lead = document.getElementById(sheet.attributes('aria-describedby')!);
     expect(lead?.textContent?.trim()).toBe(ru.expenses.form.quickLead);
+    expect(lead?.textContent).toMatch(/^Регулярный расход/);
     expect(lead?.textContent).toMatch(/разовые покупки/);
     expect(lead?.textContent).toMatch(/остаток/);
   });

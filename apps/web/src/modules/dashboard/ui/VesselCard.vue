@@ -61,6 +61,7 @@ const view = computed(() =>
     progress,
     period: model.period,
     yearlyDue: model.yearlyDue,
+    payUnseen: model.payUnseen,
     today,
     hidden: amountsHidden(),
   }),
@@ -131,12 +132,19 @@ const whyText = computed(() => {
 
 /** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
 const inflowOpen = ref(false);
-const inflowSource = computed(() =>
-  why.value?.code === 'missing-inflow' ? why.value.sources[0] : view.value.payToday[0],
-);
 /** «Free» may hold a pay nobody has recorded: said right under it, and nothing is called «on plan». */
-const askPay = computed(() => view.value.payToday.length > 0 && !inflowUnsaved.value);
-const pill = computed(() => !(view.value.state === 'ok' && view.value.payToday.length));
+const unrecorded = computed(() => {
+  const { payToday, payEarly } = view.value;
+  if (payToday.length) return { key: 'payToday', source: payToday[0], day: undefined };
+  const early = payEarly[0];
+  return early ? { key: 'payEarly', source: early.source, day: early.on } : null;
+});
+const askPay = computed(() => (inflowUnsaved.value ? null : unrecorded.value));
+/** Its place is kept while it is not known, so that on most days nothing moves when it is. */
+const pill = computed(() => (view.value.state === 'ok' ? view.value.pay : 'known'));
+const inflowSource = computed(() =>
+  why.value?.code === 'missing-inflow' ? why.value.sources[0] : unrecorded.value?.source,
+);
 
 /** Whose balances the card waits for; the old ones are found by the list itself. */
 const toUpdate = computed(() => {
@@ -240,9 +248,9 @@ const paceAmount = computed(() => {
         {{ title }}
       </h2>
       <span
-        v-if="pill"
+        v-if="pill !== 'missing'"
         class="flex items-center gap-1.5 rounded-full py-1 ps-2 pe-3 text-xs font-medium"
-        :class="PILL[view.state].tone"
+        :class="[PILL[view.state].tone, pill === 'unseen' && 'invisible']"
         data-testid="vessel-state"
       >
         <component :is="PILL[view.state].icon" aria-hidden="true" class="size-4 shrink-0" />
@@ -260,8 +268,8 @@ const paceAmount = computed(() => {
     />
     <!-- Next to the figure it takes back, before anything else is read. -->
     <template v-if="askPay">
-      <p class="text-sm text-ink" data-testid="vessel-pay-today">
-        {{ t(`dashboard.vessel.payToday.${view.headline === 'free' ? 'free' : 'gone'}`) }}
+      <p class="text-sm text-ink" data-testid="vessel-pay-today" :data-pay="askPay.key">
+        {{ t(`dashboard.vessel.${askPay.key}.${view.headline === 'free' ? 'free' : 'gone'}`) }}
       </p>
       <HomeAction
         class="my-2"
@@ -271,7 +279,12 @@ const paceAmount = computed(() => {
         @click="inflowOpen = true"
       />
     </template>
-    <p v-if="view.perDay && view.until" class="text-sm text-ink" data-testid="vessel-per-day">
+    <p
+      v-if="view.perDay && view.until"
+      class="text-sm text-ink"
+      :class="view.pay === 'unseen' && 'invisible'"
+      data-testid="vessel-per-day"
+    >
       <i18n-t keypath="dashboard.vessel.perDay" scope="global">
         <template #amount>
           <AmountLockup
@@ -432,8 +445,11 @@ const paceAmount = computed(() => {
     <InflowSheet
       v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || askPay || inflowOpen"
       v-model:open="inflowOpen"
-      :held="t('dashboard.vessel.heldAlready')"
-      v-bind="inflowSource ? { sourceId: inflowSource } : {}"
+      :held="t(`dashboard.vessel.held.${unrecorded?.key === 'payEarly' ? 'early' : 'any'}`)"
+      v-bind="{
+        ...(inflowSource ? { sourceId: inflowSource } : {}),
+        ...(unrecorded?.day ? { day: unrecorded.day } : {}),
+      }"
     />
   </section>
 </template>

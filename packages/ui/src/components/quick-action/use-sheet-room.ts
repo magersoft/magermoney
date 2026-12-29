@@ -83,8 +83,15 @@ export function useSheetRoom(
       return void requestAnimationFrame(() => showField(tries - 1));
     toShow = false;
     const at = document.activeElement;
-    if (at && sheet?.contains(at))
-      (at.closest('[data-field-shell]') ?? at).scrollIntoView({ block: 'nearest' });
+    if (!at || !sheet?.contains(at)) return;
+    const field = at.closest('[data-field-shell]') ?? at;
+    /* The account list above a tapped amount shrinks as the keys rise. Align
+     * the amount at the bottom to bring the list and the kinds back into view. */
+    const above =
+      keyboard.value &&
+      field.matches('[data-slot="quick-action-amount"]') &&
+      sheet.querySelector('[data-slot="quick-action-accounts"]');
+    field.scrollIntoView({ block: above ? 'end' : 'nearest' });
   }
 
   function measure() {

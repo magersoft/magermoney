@@ -66,13 +66,20 @@ const hint = computed(() => {
       :class="$slots.default && 'h-[min(92dvh,48rem)]'"
     >
       <header class="flex items-start justify-between gap-3">
-        <SheetTitle class="text-ink">
+        <SheetTitle class="text-ink" :class="$slots.default && 'sr-only'">
           {{ props.title }}
         </SheetTitle>
+        <span
+          v-if="$slots.default"
+          class="min-w-0 text-base font-medium break-words hyphens-auto"
+          aria-hidden="true"
+          >{{ t('quick.type') }}</span
+        >
         <SheetClose as-child>
           <button
             type="button"
             data-testid="sheet-fallback-close"
+            :class="$slots.default && 'max-w-[52px]'"
             :aria-label="t('sheet.close')"
             class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
           >

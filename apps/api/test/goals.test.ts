@@ -107,6 +107,19 @@ describe('archiving a goal', () => {
       expect(left).toMatchObject({ id: account.id, goalId: goal.id });
     });
 
+    it('stays, with both accounts, when they were told of one of the two', async () => {
+      const { app, goal, account, archive } = await linked();
+      const other = await (
+        await authed(app, 'POST', '/accounts', { ...savings, name: 'Second' })
+      ).json();
+      await authed(app, 'PATCH', `/accounts/${other.id}`, { goalId: goal.id });
+      expect((await archive([account.id])).status).toBe(409);
+      expect((await archive([other.id])).status).toBe(409);
+      const list: { goalId: string }[] = await (await authed(app, 'GET', '/accounts')).json();
+      expect(list.map((a) => a.goalId)).toEqual([goal.id, goal.id]);
+      expect((await archive([account.id, other.id])).status).toBe(200);
+    });
+
     it('goes when they were told of all of them, or of one that is free by now', async () => {
       const { account, archive } = await linked();
       const other = '00000000-0000-4000-8000-000000000000';
