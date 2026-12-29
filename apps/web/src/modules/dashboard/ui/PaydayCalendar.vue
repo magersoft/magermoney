@@ -21,6 +21,7 @@ import { PaydayActions, usePaydayMark } from '@/modules/income';
 import type { useSnapshots } from '@/modules/snapshots';
 import {
   amountsHidden,
+  takePassingToasts,
   Button,
   Sheet,
   SheetContent,
@@ -100,6 +101,7 @@ const pressBegan = usePressBegan(() => true);
 let openedAt = -Infinity;
 function showPayments(event: MouseEvent) {
   openedAt = event.detail ? pressBegan() : -Infinity;
+  takePassingToasts();
   hold.opened();
   open.value = true;
 }
@@ -112,14 +114,16 @@ function guard(event: Event) {
 // RecordedLine hands the latest receipt to the usual toast (including Undo).
 const hold = useWriteHold('inflow', () => open.value);
 const lastReceipt = useRecordedInPlace(() => open.value, hold.told);
+const actions = useTemplateRef<InstanceType<typeof PaydayActions>[]>('actions');
 const report = computed(() => {
   const here = hold.here();
   const active = open.value;
-  return (receipt: Recorded, more: boolean) => {
-    // A reply from a previous opening belongs in a toast of its own.
-    if (!active || !open.value || !here()) return false;
+  return (receipt: Recorded) => {
+    if (!active || !open.value) return false;
     lastReceipt.tell(receipt);
-    if (!more) open.value = false;
+    // A late answer may offer Undo but never closes a newly opened sheet.
+    // The next question can also belong to a different source.
+    if (here() && !actions.value?.some((action) => action.asking)) open.value = false;
     return true;
   };
 });
@@ -317,6 +321,7 @@ defineExpose({
               <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
             </RouterLink>
             <PaydayActions
+              ref="actions"
               :row="row"
               :source="source"
               :inflows="inflows"

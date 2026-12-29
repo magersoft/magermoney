@@ -577,6 +577,88 @@ test('one early receipt covers two dates of the primary schedule and the source 
 test.describe('concurrent pay dates', () => {
   test.use({ serviceWorkers: 'block' });
 
+  async function schedules(page: Page, person: Person, names: string[]) {
+    await person.createAccount('Daily');
+    for (const name of names) {
+      await person.api('POST', '/income-sources', {
+        name,
+        grossAmount: '60',
+        currency: 'USD',
+        payDays: [inDays(1).getDate()],
+        activeFrom: today(),
+      });
+    }
+    await open(page, person);
+    return paydays(page);
+  }
+
+  async function recordAdvance(page: Page, name: string) {
+    const source = page.getByRole('region', { name, exact: true });
+    await source.getByRole('combobox').selectOption({ index: 1 });
+    await source.getByTestId('payday-record').press('Enter');
+    await page.locator('[data-slot="quick-action-amount"] input').fill('60');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+  }
+
+  test('reopening payments clears the previous undo toast', async ({ page, person }) => {
+    const panel = await schedules(page, person, ['Studio']);
+    await recordAdvance(page, 'Studio');
+    await expect(panel).toBeHidden();
+    const toast = page.locator('[data-sonner-toast]');
+    await expect(toast.getByRole('button', { name: 'Отменить' })).toBeVisible();
+    await paydays(page);
+    await expect(toast).toHaveCount(0);
+    await expect(panel.getByTestId('payday-undo')).toBeVisible();
+    expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
+  });
+
+  test('a late receipt puts undo in reopened payments and leaves it open', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const panel = await schedules(page, person, ['Studio']);
+    const endpoint = environment.api + '/inflows';
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+    try {
+      const sent = page.waitForRequest((req) => req.url() === endpoint && req.method() === 'POST');
+      await recordAdvance(page, 'Studio');
+      await sent;
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('inflow-form')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await paydays(page);
+    } finally {
+      answer();
+    }
+    const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+    await expect.poll(count).toBe(1);
+    await panel.getByTestId('recorded-undo').click();
+    await expect.poll(count).toBe(0);
+    await expect(panel).toBeVisible();
+  });
+
+  test('recording one source leaves the other payday question open', async ({ page, person }) => {
+    const panel = await schedules(page, person, ['Studio', 'Shop']);
+    const shop = panel.getByRole('region', { name: 'Shop' });
+    await shop.getByRole('combobox').selectOption({ index: 2 });
+    const choice = shop.getByTestId('payday-choice');
+    await expect(choice).toBeVisible();
+    const selected = await choice.innerText();
+    await recordAdvance(page, 'Studio');
+    await expect(page.getByTestId('inflow-form')).toBeHidden();
+    await expect(panel.getByTestId('recorded-undo')).toBeVisible();
+    await expect(choice).toHaveText(selected);
+    await expect(shop.getByTestId('payday-included')).toBeVisible();
+    await expect(shop.getByTestId('payday-undo')).toHaveCount(0);
+  });
+
   test('a late calendar choice cannot replace the next date saved in another tab', async ({
     page,
     person,

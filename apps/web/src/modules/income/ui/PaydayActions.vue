@@ -18,7 +18,7 @@ const props = defineProps<{
   inflows: Inflow[] | undefined;
   chooseNext?: boolean;
   snapshots?: ReturnType<typeof useSnapshots>;
-  report?: (receipt: Recorded, more: boolean) => boolean;
+  report?: (receipt: Recorded) => boolean;
 }>();
 const { t, locale } = useI18n();
 const today = useToday();
@@ -117,10 +117,6 @@ function answer() {
     void mark(props.row, step.through);
   }
 }
-// The receipt can answer the last question even without a new cutoff.
-function reportReceipt(receipt: Recorded) {
-  return props.report?.(receipt, !!pending.value) ?? false;
-}
 function recorded() {
   if (sheet.value?.question.kind === 'confirm') choice.value = null;
   sheet.value = null;
@@ -128,6 +124,7 @@ function recorded() {
 watch(pending, (step) => {
   if (!step) choice.value = null;
 });
+defineExpose({ asking: computed(() => !!pending.value) });
 </script>
 
 <template>
@@ -213,7 +210,7 @@ watch(pending, (step) => {
       v-if="sheet"
       :open="true"
       :source-id="row.id"
-      :report="reportReceipt"
+      :report="report"
       :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
       :settling="sheet.question.kind === 'missing' ? settles : undefined"
       :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"
