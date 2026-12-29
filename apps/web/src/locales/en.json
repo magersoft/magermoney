@@ -1418,6 +1418,7 @@
     "close": "Close",
     "source": "From",
     "newSource": "New source…",
+    "nowSeparate": "This income is now tracked separately. Choose another source.",
     "newSourceOffline": "No connection. A new source can be saved once it is back. An inflow from a source in the list can be saved now.",
     "newName": "Source name",
     "newCurrency": "Source currency",

@@ -196,6 +196,16 @@ test('pay that came the day before is noticed in the balance, and written down o
 }) => {
   /* $300 has gone, and then $200 has come: nobody has recorded the pay. */
   const account = await payTomorrow(person, '700');
+  // A separate receipt of the very same amount cannot account for this rise.
+  const other = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Studio',
+      grossAmount: '200',
+      currency: 'USD',
+      separate: true,
+    })
+  ).json();
+  await person.api('POST', '/inflows', { incomeSourceId: other.id, amount: '200' });
   await open(page, person);
   await expect(headline(page)).toContainText('300');
   const line = page.getByTestId('vessel-pay-today');
@@ -210,6 +220,8 @@ test('pay that came the day before is noticed in the balance, and written down o
   await page.getByTestId('vessel-pay-action').click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
+  await expect(sheet.getByTestId('inflow-source')).toContainText('Work');
+  await expect(sheet.getByTestId('inflow-source')).not.toContainText('Studio');
   /* It is in the balance: that is how it was noticed, so nobody is told to choose one. */
   await expect(sheet.getByTestId('inflow-account')).toContainText('счёт не нужен');
   await expect(sheet.getByTestId('inflow-account')).not.toContainText('выберите счёт');

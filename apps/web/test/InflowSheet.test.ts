@@ -58,6 +58,61 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it.each([
+    { where: '+', props: { types: [{ value: 'inflow', label: 'Поступление' }], type: 'inflow' } },
+    { where: 'pay question', props: { held: 'Already in the balance', sourceId: SOURCE_ID } },
+  ])('offers only personal sources in the $where sheet', async ({ props }) => {
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };
+    const { wrapper } = await mountAt(InflowSheet, '/', api([], [other, sourceDto]), {
+      props: { open: true, ...props },
+    });
+    await flushPromises();
+    try {
+      const select = row('inflow-source');
+      expect(select.find(`option[value="${other.id}"]`).exists()).toBe(false);
+      expect(select.element).toHaveProperty('value', SOURCE_ID);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not silently record a personal payment against a reclassified source', async () => {
+    const client = new QueryClient();
+    const calls: [string, RequestInit | undefined][] = [];
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false };
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [sourceDto, other]),
+      {
+        props: { open: true, sourceId: SOURCE_ID, held: 'Already in the balance' },
+      },
+      false,
+      client,
+    );
+    try {
+      await flushPromises();
+      await amount().setValue('77');
+      client.setQueryData(
+        ['income-sources'],
+        [{ ...sourceDto, isPrimary: false, separate: true }, other],
+      );
+      await flushPromises();
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toEqual([]);
+      expect(body().text()).toContain('Выберите другой источник');
+      await row('inflow-source').setValue(other.id);
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { incomeSourceId: other.id, amount: '77' },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('drops the usual account when changing to a separate source', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };

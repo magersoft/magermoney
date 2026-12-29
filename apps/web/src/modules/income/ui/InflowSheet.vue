@@ -225,10 +225,14 @@ const today = useToday();
 watch(today, (now) => {
   if (!dateTouched.value && !props.inflow) receivedOn.value = props.day ?? now;
 });
+// The "+" and Home's pay question are for personal money. A separate receipt
+// is entered from its source, or reopened from a saved or refused record.
+const personalOnly = computed(() => props.types.length > 0 || props.held !== undefined);
 const currentSources = computed(() =>
   sources.value.filter(
     (s) =>
-      s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId,
+      (!personalOnly.value || !s.separate) &&
+      (s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId),
   ),
 );
 const activeAccounts = computed(() =>
@@ -453,6 +457,7 @@ const lost = computed(() => {
  */
 const accountsLate = computed(() => accountUnknown.value && (!props.inflow || amountTyped.value));
 const heldBy = computed(() => {
+  if (personalOnly.value && chosenSource.value?.separate) return t('inflows.nowSeparate');
   if (isNew.value && !online.value) return t('inflows.newSourceOffline');
   return accountsLate.value ? t('form.accountsLate') : undefined;
 });
