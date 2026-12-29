@@ -129,6 +129,10 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   await page.mouse.click(x + width / 2, y + height / 2);
   await page.waitForTimeout(600);
   await expect(page).toHaveURL(at('accounts'));
+  await expect(row.locator('[data-slot=account-kind-mark]')).toHaveAttribute(
+    'style',
+    /--mm-card-hue:\s*242/,
+  );
   expect((await accountsOf(person)).map((a) => a.name)).toEqual(['Карта']);
 });
 
