@@ -15,7 +15,7 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatDayAndMonth, formatMonth } from '@/shared/dates/format';
+import { formatDay, formatDayAndMonth, formatMonth } from '@/shared/dates/format';
 import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
@@ -264,7 +264,9 @@ const payout = useExpectedPayout(() =>
     ? { sourceId: chosenSource.value.id, on: receivedOn.value }
     : undefined,
 );
-const advance = ref('');
+const advance = ref<string>();
+// The schedule question was asked as of today, even when entering a past receipt.
+const fromMark = computed(() => props.markThrough && source.value === props.sourceId);
 const options = computed(() => {
   if (
     !props.open ||
@@ -276,7 +278,7 @@ const options = computed(() => {
     return [];
   const choices = paydayOptions(
     schedules.value.find((s) => s.id === source.value),
-    receivedOn.value,
+    fromMark.value ? (props.day ?? today.value) : receivedOn.value,
     uiLocale.value,
   );
   if (!choices[0] || choices[0].value <= receivedOn.value) return [];
@@ -287,12 +289,25 @@ const options = computed(() => {
 });
 watch(
   [source, receivedOn],
-  () => {
+  ([id], [previous]) => {
+    if (id === previous && fromMark.value) return;
     advance.value = '';
   },
   { flush: 'sync' },
 );
-const through = computed(() => options.value.find((o) => o.value === advance.value)?.through);
+// A sheet can open before its list of sources arrives.
+const selected = computed(() => {
+  if (advance.value !== undefined) return advance.value;
+  const prior = props.markThrough ?? props.draft?.payday?.date;
+  return options.value.find((o) => prior && o.through === prior)?.value ?? '';
+});
+const through = computed(() => options.value.find((o) => o.value === selected.value)?.through);
+const unavailable = computed(
+  () =>
+    selected.value &&
+    selected.value !== 'received' &&
+    !options.value.some((o) => o.value === selected.value),
+);
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
@@ -380,11 +395,7 @@ function reset() {
   arrived.fresh();
   receivedOn.value = i?.receivedOn ?? props.day ?? todayIso();
   const previous = props.draft?.payday;
-  const throughDate = props.markThrough ?? previous?.date;
-  advance.value =
-    previous && 'next' in previous && previous.next
-      ? previous.next
-      : (options.value.find((o) => throughDate && o.through === throughDate)?.value ?? '');
+  advance.value = previous && 'next' in previous ? previous.next : undefined;
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   accountTouched.value = false;
@@ -681,7 +692,7 @@ async function submit() {
                 date: through.value,
                 payDays: chosenSource.value.payDays,
                 paidThrough: chosenSource.value.paidThrough ?? null,
-                ...(advance.value === 'received' ? {} : { next: advance.value }),
+                ...(selected.value === 'received' ? {} : { next: selected.value }),
               },
             }
           : {}),
@@ -861,9 +872,12 @@ function openSaved() {
         @update:model-value="pickDate"
       />
 
+      <p v-if="unavailable" class="text-sm text-muted-foreground" data-testid="payday-unavailable">
+        {{ t('income.unavailable', { date: formatDay(selected, uiLocale) }) }}
+      </p>
       <SelectRow
         v-if="options.length > 1"
-        :model-value="advance || options[0]!.value"
+        :model-value="through ? selected : options[0]!.value"
         :options="options"
         :label="t('income.when')"
         :hint="

@@ -83,6 +83,53 @@ describe('InflowSheet', () => {
       wrapper.unmount();
     }
   });
+  it('keeps the next date from Home when entering the true earlier day of a missing payment', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [{ ...sourceDto, version: 'v1' }]),
+      {
+        props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28', markThrough: '2026-04-25' },
+      },
+    );
+    try {
+      await flushPromises();
+      await row('inflow-date', 'input').setValue('2026-03-25');
+      expect(row('inflow-next-payday').element).toHaveProperty('value', '2026-05-10');
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { receivedOn: '2026-03-25', payday: { date: '2026-04-25', next: '2026-05-10' } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('names the refused date even when the new schedule has no such day', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, version: 'v2', payDays: [7, 22] };
+    const draft = {
+      incomeSourceId: SOURCE_ID,
+      amount: '9',
+      receivedOn: '2026-03-28',
+      payday: { date: '2026-04-25', payDays: [10, 25], paidThrough: null, next: '2026-05-10' },
+    };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, draft },
+    });
+    try {
+      await flushPromises();
+      expect(body().get('[data-testid="payday-unavailable"]').text()).toContain('10 мая');
+      await row('inflow-next-payday').setValue('2026-04-22');
+      expect(body().find('[data-testid="payday-unavailable"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('can assign an early receipt to multiple upcoming days without changing its actual date', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const s = { ...sourceDto, version: 'v1' };

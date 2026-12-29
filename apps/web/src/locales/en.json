@@ -768,6 +768,7 @@
     "absent": "There was no payment",
     "absentMany": "There were no payments",
     "undoPay": "Undo mark",
+    "unavailable": "You chose {date}. That date is no longer listed. Check the next payment.",
     "earlyHint": "If this payment came early, choose the next date.",
     "willMark": "Payments through {date} will be marked as received.",
     "scheduleReset": "Changing pay days clears the received mark.",
