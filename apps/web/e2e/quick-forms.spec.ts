@@ -399,6 +399,48 @@ test('a transfer between accounts the saved list does not know keeps what arrive
   expect([await old.balance(from.id), await old.balance(to.id)]).toEqual([880, 1095]);
 });
 
+test('a refused offline credit is corrected as separate income without the old account', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Everyday');
+  const source = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Work',
+      grossAmount: '50',
+      currency: 'USD',
+      defaultAccountId: account.id,
+    })
+  ).json();
+  await enter(page, person);
+  await plus(page);
+  await kind(page, 'inflow');
+  await expect(page.getByTestId('inflow-account').locator('select')).toHaveValue(account.id);
+  await amountOf(page).fill('77');
+  await page.context().setOffline(true);
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  await person.api('PATCH', `/income-sources/${source.id}`, {
+    separate: true,
+    defaultAccountId: null,
+  });
+  await page.context().setOffline(false);
+  await page.getByTestId('unsaved-notice').click();
+  await expect(page.getByTestId('unsaved-sheet')).toContainText('Этот доход учитывается отдельно');
+  await page.locator('[data-testid^="unsaved-fix-"]').click();
+  await expect(page.getByTestId('inflow-source').locator('option:checked')).toHaveText(
+    /Work.*Отдельно/,
+  );
+  await expect(page.getByTestId('inflow-account')).toHaveCount(0);
+  await expect(amountOf(page)).toHaveValue('77');
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+  const rows = await (await person.api('GET', '/inflows')).json();
+  expect(rows).toMatchObject([{ incomeSourceId: source.id, accountId: null }]);
+  expect(Number(rows[0].amount)).toBe(77);
+});
+
 for (const hasOwn of [true, false])
   test(`the plus records separate income with a personal source present: ${hasOwn}`, async ({
     page,
