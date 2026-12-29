@@ -88,8 +88,62 @@ describe('beforeMark', () => {
       expect(check([pay(a), pay(day, '200')], [], d)).toEqual({ kind: 'confirm', date: d });
       expect(check([pay(a), pay(day, '300')], [], d)).toBeNull();
     }
-    expect(check([pay(a), pay(b), pay('2026-12-29', '1')], [], d)).toBeNull();
+    expect(check([pay(a), pay(b), pay('2026-12-29', '1')], [], d)).toEqual({
+      kind: 'confirm',
+      date: d,
+    });
     expect(check([pay(a), pay(b, '199.99')])).toEqual(confirm);
+  });
+  const again = { kind: 'confirm', date: d };
+  const late = '2026-12-26',
+    early = '2026-12-29';
+  const afterFirst = (inflows: Inflow[], today = '2026-12-29') =>
+    beforeMark({
+      source: { ...job, paidThrough: c },
+      inflows,
+      through: d,
+      today,
+      closedOn: '2026-12-05',
+    });
+  it.each([
+    ['one double payment', [pay(a), pay(early, '200')]],
+    ['a late payment and a recorded advance', [pay(a), pay(late), pay(early)]],
+    ['a late payment confirmed as including the advance', [pay(a), pay(late)]],
+  ] as const)('does not spend the same money twice: %s', (_, receipts) => {
+    for (const day of [early, '2027-01-02', '2027-01-09', c])
+      expect(afterFirst([...receipts], day)).toEqual(again);
+  });
+  it('counts all dates through the cutoff and combines split receipts exactly', () => {
+    const three = [pay(a), pay(b), pay(early)];
+    expect(check(three)).toBeNull();
+    expect(check(three, [], d)).toEqual(again);
+    expect(check(three, [], '2027-03-10')).toEqual({ kind: 'confirm', date: '2027-03-10' });
+    expect(afterFirst([...three, pay(early)])).toBeNull();
+    expect(check([pay(a), pay(b), pay(late, '33.33'), pay(early, '66.67')])).toBeNull();
+  });
+  it('does not cover a full share with a bonus, foreign currency, old or already used money', () => {
+    expect(check([pay(a), pay(b), pay(early, '50')])).toEqual(confirm);
+    expect(
+      check([
+        pay(a),
+        pay(b),
+        { ...pay(early), amount: Money.of('200', reg.get('USD')._unsafeUnwrap()) },
+      ]),
+    ).toEqual(confirm);
+    expect(check([pay(b, '300'), pay(early)])).toEqual(confirm);
+    expect(check([pay(a), pay('2026-12-18', '500'), pay(b)])).toEqual(confirm);
+    expect(
+      beforeMark({
+        source: job,
+        inflows: [pay('2026-12-22', '300')],
+        today: early,
+        through: c,
+        closedOn: '2026-12-23',
+      }),
+    ).toEqual(confirm);
+    expect(
+      beforeMark({ source: job, inflows: [pay(b, '300')], today: early, through: c, closedOn: b }),
+    ).toEqual(confirm);
   });
   it('uses the last day without a close, ignores future money, and does not reopen marked days', () => {
     const checkAt = (source: IncomeSource, inflows: Inflow[], today = '2026-12-29') =>

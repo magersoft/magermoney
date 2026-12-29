@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { addDays, daysBetween, firstOfMonth, parseIso, toIso, type YearMonth } from './calendar.js';
 import { scheduledPayouts, type IncomeSource, type Payout } from './income-source.js';
 import type { Inflow } from './inflow.js';
@@ -114,18 +115,24 @@ export function beforeMark(input: {
   const { free, used, owed } = payStatus({ source, inflows, from, to: yesterday, today }, absent);
   const missing = owed[0];
   if (missing) return { kind: 'missing', date: missing.payout.date };
-  // Ignore old bonuses and money already committed to the preceding period.
+  // The cutoff hides expectations, not their cost. Count the last past
+  // share and every share up to the new cutoff, even on a second tap.
   const start = last ?? closedOn ?? addDays(today, -31);
-  if (free.some((f) => f.receivedOn >= start && (!closedOn || f.receivedOn > closedOn)))
-    return null;
-  const due = scheduledPayouts(source, today, through);
+  const receipts = free.filter((f) => f.receivedOn >= start);
   for (const [receipt, payout] of used) {
-    if (payout.date !== last || receipt.amount.currency.code !== payout.amount.currency.code)
-      continue;
-    const total = due.reduce((sum, p) => sum.plus(p.amount.amount), payout.amount.amount);
-    if (receipt.amount.amount.gte(total)) return null;
+    if (payout.date === last) receipts.push(receipt);
   }
-  return { kind: 'confirm', date: through };
+  const paid = receipts
+    .filter(
+      (f) =>
+        (!closedOn || f.receivedOn > closedOn) &&
+        f.amount.currency.code === source.grossAmount.currency.code,
+    )
+    .reduce((sum, f) => sum.plus(f.amount.amount), new Decimal(0));
+  const due = scheduledPayouts(source, last && last >= from ? last : today, through)
+    .filter((p) => !absent.includes(p.date))
+    .reduce((sum, p) => sum.plus(p.amount.amount), new Decimal(0));
+  return paid.gt(0) && paid.gte(due) ? null : { kind: 'confirm', date: through };
 }
 
 /**
