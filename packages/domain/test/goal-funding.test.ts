@@ -72,8 +72,8 @@ it('breaks ties by id, rounds down in the account currency and leaves debt to th
 it('does not guess at missing targets or exchange rates', () => {
   for (const [target, own, shared] of [
     [null, money(1), money(1)],
-    [money(2), money(1, 'GBP'), money(1)],
-    [money(2), money(1), money(1, 'GBP')],
+    [money(2), money(1, 'GEL'), money(1)],
+    [money(2), money(1), money(1, 'GEL')],
   ] as const) {
     const split = allocateGoals(
       [claim('a', target), claim('b', money(2)), claim('c', money(2))],
@@ -128,5 +128,5 @@ it('uses the active plan and annual take-home amount, never an old value', () =>
   );
   expect(liveTarget(expenses, { ...input, budgets: [] })).toBe('empty');
   for (const rule of [expenses, income])
-    expect(liveTarget(rule, { ...input, display: currency('GBP') })).toBe('rate');
+    expect(liveTarget(rule, { ...input, display: currency('GEL') })).toBe('rate');
 });
