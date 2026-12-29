@@ -265,6 +265,29 @@ describe('expenses', () => {
   });
 });
 
+it('refuses another person’s destination before moving any of my own expenses', async () => {
+  const app = mk();
+  const foreign = await (
+    await authed(app, 'POST', '/expense-categories', { name: 'Private' }, OTHER)
+  ).json();
+  const mine = await (await authed(app, 'POST', '/expense-categories', { name: 'Mine' })).json();
+  const items = [];
+  for (const [name, categoryId] of [
+    ['A', mine.id],
+    ['B', foreign.id],
+  ]) {
+    const { id, version } = await (
+      await authed(app, 'POST', '/expenses', { ...rent, name })
+    ).json();
+    items.push({ id, version, categoryId });
+  }
+  const list = async () => (await authed(app, 'GET', '/expenses')).json();
+  const before = await list();
+  expect(before).toHaveLength(2);
+  expect((await authed(app, 'POST', '/expenses/move', { items })).status).toBe(404);
+  expect(await list()).toEqual(before);
+});
+
 it('moves and restores a selection atomically, refusing the entire stale selection', async () => {
   const app = mk();
   const create = async (name: string) =>

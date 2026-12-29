@@ -125,7 +125,7 @@ const counting = computed(() => !active.value && !counted.value.eq(props.whole.a
         wrap
         class="text-[min(var(--text-2xl),10cqw)] text-center"
         :variant="active?.limits.length ? 'balance' : 'out'"
-        :amount="(active?.total ?? whole).toString()"
+        :amount="(active?.shown ?? whole).toString()"
         :code="whole.currency.code"
         :scale="whole.currency.scale"
         :locale="locale as AmountLocale"

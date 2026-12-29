@@ -9,7 +9,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import ExpensesSegment from '../src/modules/expenses/ui/ExpensesSegment.vue';
 
 const profile = {
-  id: 'u',
+  id: '22222222-2222-4222-8222-222222222222',
   displayName: null,
   locale: 'ru',
   defaultCurrency: 'USD',
@@ -67,13 +67,15 @@ function mountSegment(
   expensesStatus = 200,
   more: string[] = [],
   budgets: unknown[] = [],
+  display = profile.defaultCurrency,
+  eurRate = rates[0]!.value,
 ) {
   resetDisplayCurrency();
   const fetch = vi.fn(async (path: string) => {
     if (path === '/budgets') return json(budgets);
-    if (path === '/me') return json(profile);
+    if (path === '/me') return json({ ...profile, defaultCurrency: display });
     if (path === '/me/currencies') return json(currencies);
-    if (path.startsWith('/rates')) return json(rates);
+    if (path.startsWith('/rates')) return json([{ ...rates[0], value: eurRate }]);
     if (path === '/expense-categories')
       return json([
         { id: CAT, name: 'Housing', icon: null, sortOrder: 0 },
@@ -129,6 +131,58 @@ describe('ExpensesSegment', () => {
   const text = (w: ReturnType<typeof mountSegment>, id: string) =>
     w.get(`[data-testid="${id}"]`).text().replace(/\s/g, ' ');
   const FOOD = '55555555-5555-4555-8555-555555555555';
+
+  it('allocates the last cent in the visible headings and centre, leaving percentages exact', async () => {
+    const w = mountSegment(
+      [
+        exp(A, { amount: '9.99', billingDay: 5 }),
+        exp(B, { amount: '7.99', categoryId: FOOD }),
+        exp(C, { amount: '4.99', categoryId: C }),
+      ],
+      200,
+      [FOOD, C],
+      [],
+      'EUR',
+      '1.0837',
+    );
+    await flushPromises();
+    const shown = (key: string) =>
+      w.get('[data-testid="' + key + '"] [data-slot=amount-integer]').text() +
+      w.get('[data-testid="' + key + '"] [data-slot=amount-fraction]').text();
+    const ids = [CAT, FOOD, C].map((id) => 'expenses-share-' + id);
+    expect(shown('expenses-planned')).toBe('21,20');
+    expect(ids.map(shown)).toEqual(['9,22', '7,37', '4,61']);
+    expect(ids.map((id) => text(w, id).match(/\d+%/)?.[0])).toEqual(['43%', '35%', '22%']);
+    await w.get('[data-testid="expenses-share-' + C + '"]').trigger('click');
+    expect(shown('expenses-centre')).toBe('4,61');
+
+    w.unmount();
+  });
+
+  it.each([2, 7, 13, 15])(
+    'separates adjacent hues including the seam with %i categories',
+    async (n) => {
+      const ids = Array.from(
+        { length: n },
+        (_, i) => '11111111-1111-4111-8111-' + String(i).padStart(12, '0'),
+      );
+      const w = mountSegment(
+        ids.map((id) => exp(id, { categoryId: id })),
+        200,
+        ids,
+      );
+      await flushPromises();
+      const hues = w
+        .findAll('[data-segment-id]')
+        .map((a) => Number((a.element as SVGElement).style.getPropertyValue('--mm-segment-hue')));
+      expect(hues).toHaveLength(n);
+      for (const [i, h] of hues.entries()) {
+        expect(h < 140 || h > 200).toBe(true);
+        expect(h).not.toBe(hues[(i + 1) % n]);
+      }
+      w.unmount();
+    },
+  );
 
   it('dates the foreign expense in the total', async () => {
     const w = mountSegment([exp(A, { currency: 'EUR' })]);
@@ -210,6 +264,10 @@ describe('ExpensesSegment', () => {
     await flushPromises();
     expect(text(w, `expenses-share-${FOOD}`)).toMatch(/Food.*нет курса/);
     expect(w.text()).toContain('Нет курса для: Coin');
+    expect(w.find('[data-testid="expenses-share-' + FOOD + '"] [data-amount]').exists()).toBe(
+      false,
+    );
+    expect(w.findAll('[data-segment-id]')).toHaveLength(1);
   });
 
   it('closes a single arc without a gap', async () => {

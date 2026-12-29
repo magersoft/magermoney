@@ -443,9 +443,9 @@ const STEP =
                     class="ms-auto"
                     wrap
                     :variant="g.limits.length ? 'balance' : 'out'"
-                    :amount="g.total.toString()"
+                    :amount="g.shown.toString()"
                     :code="current"
-                    :scale="g.total.currency.scale"
+                    :scale="g.shown.currency.scale"
                     :locale="amountLocale"
                   />
                   <span v-else class="ms-auto text-xs">{{ t('expenses.noRate') }}</span>
