@@ -20,8 +20,34 @@ let browser: ReturnType<typeof browserHistory>;
 let written: boolean;
 let wait: Promise<void> | undefined;
 
+/**
+ * The question without its looks: the same two buttons and nothing drawn around
+ * them. What `LeaveGuard` does is its own all the same.
+ */
+const slot = (tag: string) =>
+  defineComponent(
+    (_, { slots }) =>
+      () =>
+        h(tag, slots.default?.()),
+  );
+const plain = {
+  AlertDialog: defineComponent(
+    (props: { open: boolean }, { slots }) =>
+      () =>
+        props.open ? slots.default?.() : null,
+    { props: ['open'] },
+  ),
+  AlertDialogContent: slot('div'),
+  AlertDialogHeader: slot('div'),
+  AlertDialogTitle: slot('p'),
+  AlertDialogDescription: slot('p'),
+  AlertDialogFooter: slot('div'),
+  AlertDialogCancel: slot('button'),
+  AlertDialogAction: slot('button'),
+};
+
 /** Home, the list, the record and its form, one entry each. */
-async function start() {
+async function start(stubs = {}) {
   browser = browserHistory('/');
   router = createSteadyRouter({
     history: createWebHistory(),
@@ -37,6 +63,7 @@ async function start() {
       attachTo: document.body,
       global: {
         plugins: [router, createI18n({ legacy: false, locale: 'ru', messages: { ru } })],
+        stubs,
       },
     },
   );
@@ -73,10 +100,13 @@ beforeEach(async () => {
   wait = undefined;
   await start();
 });
-afterEach(() => {
+function end() {
   /* Left behind, the screens of the tests before are drawn into every run of the last one. */
   screen.unmount();
   router.options.history.destroy();
+}
+afterEach(() => {
+  end();
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -403,6 +433,10 @@ it('goes Back and Forward as far as was asked where nobody minds', async () => {
 });
 
 it('is at the address of the form after any run of Back and Forward', async () => {
+  /* The looks of the question are most of the time here, and it is asked more than a thousand times. */
+  end();
+  written = false;
+  await start(plain);
   const events = ['back', 'forward', 'arrive', 'lose', 'settle'] as const;
   /* Every run of four of them: 625. */
   for (let run = 0; run < events.length ** 4; run += 1) {
