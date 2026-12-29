@@ -114,6 +114,20 @@ describe('InflowSheet', () => {
     wrapper.unmount();
   });
 
+  it('starts on the day the caller knows the money came on, and sends it', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-09-04' },
+    });
+    await flushPromises();
+    expect((row('inflow-date', 'input').element as HTMLInputElement).value).toBe('2026-09-04');
+    await amount().setValue('500');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/inflows')[0]).toHaveProperty('receivedOn', '2026-09-04');
+    wrapper.unmount();
+  });
+
   it('records an inflow without an account, and sends the date once it was touched', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto]), {

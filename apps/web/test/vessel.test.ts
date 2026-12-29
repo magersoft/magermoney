@@ -22,6 +22,8 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   uneven: [],
   dueToday: false,
   payToday: [],
+  payEarly: [],
+  payDue: false,
   yearlyDue: m('0'),
   outflows: m('400'),
   ahead: m('150'),
@@ -119,6 +121,21 @@ describe('the vessel with a fact', () => {
     expect(view(fact({ ...tight, until: '2026-12-29' })).perDay?.toString()).toBe('12');
     /* Nor while the figure itself may hold a pay nobody has recorded. */
     expect(view(fact({ payToday: ['salary'] })).perDay).toBeNull();
+  });
+
+  it('says nothing for the pace while a pay may be missing from what has gone', () => {
+    const early = { payEarly: [{ source: 'salary', on: '2026-12-25' }] };
+    for (const over of [{ payDue: true }, { payToday: ['salary'] }, early]) {
+      expect(view(fact(over)).pace).toBeNull();
+      expect(view(fact({ ...over, expected: m('400') })).pace).toBeNull();
+      /* What the pay does not take back stays: more has gone, and the money is short. */
+      expect(view(fact({ ...over, expected: m('300') })).pace).toMatchObject({ kind: 'more' });
+      expect(view(fact({ ...over, room: m('90'), free: m('90') })).pace).toEqual({ kind: 'cash' });
+    }
+    expect(view(fact()).pace).toMatchObject({ kind: 'less' });
+    /* Pay that is recorded, or of another day, is no reason to be silent about a share of a day. */
+    expect(view(fact({ payDue: true })).perDay).not.toBeNull();
+    expect(view(fact(early))).toMatchObject({ perDay: null, ...early });
   });
 
   it('has no layer for nothing', () => {
@@ -273,6 +290,11 @@ describe('the vessel with the amounts hidden', () => {
       }),
     ],
     ['that may hold the pay of today', fact({ payToday: ['salary'] })],
+    [
+      'that may hold pay that came early',
+      fact({ payEarly: [{ source: 'salary', on: '2026-12-25' }] }),
+    ],
+    ['on a pay day', fact({ payDue: true })],
     ['in doubt over a charge of today', fact({ dueToday: true })],
     ['by older balances', fact({ expectedOn: '2026-12-12', asOf: '2026-12-12' })],
     ['with money in the archive', plan('archived-money')],

@@ -31,6 +31,7 @@ const VIEW: VesselView = {
   untilToday: false,
   perDay: null,
   payToday: [],
+  payEarly: [],
   dueToday: false,
   paceOn: null,
 };

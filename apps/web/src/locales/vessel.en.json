@@ -82,6 +82,10 @@
         "free": "Today is pay day. If the money has arrived, record the inflow, or “Free” is too high.",
         "gone": "Today is pay day. If the money has arrived, record the inflow, or “Spent” is too low."
       },
+      "payEarly": {
+        "free": "Your pay may be in already: a balance has grown by about as much. If that is it, record the inflow, or “Free” is too high.",
+        "gone": "Your pay may be in already: a balance has grown by about as much. If that is it, record the inflow, or “Spent” is too low."
+      },
       "dueToday": "Today’s charges are counted as not yet paid. If they have gone through, more is free.",
       "heldAlready": "If the money is already in the balance, no account is needed. If the balance was written before it came, choose the account and it will be added."
     }

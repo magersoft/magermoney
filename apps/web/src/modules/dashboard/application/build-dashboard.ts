@@ -2,6 +2,7 @@ import {
   addDays,
   assetsTotal,
   daysBetween,
+  earlyPayAccounts,
   isActiveOn,
   mondayOf,
   nextPayday,
@@ -14,12 +15,14 @@ import {
   type Account,
   type Asset,
   type Budget,
+  type Currency,
   type CurrencyRegistry,
   type DatedAccount,
   type Expense,
   type IncomeSource,
   type Inflow,
   type IsoDate,
+  type Journals,
   type Money,
   type OwnTransfer,
   type PlanPeriod,
@@ -51,6 +54,8 @@ export interface DashboardInput {
   transfers: readonly OwnTransfer[] | null;
   /** Null for the same reason. */
   snapshots: readonly Snapshot[] | null;
+  /** The journals of the accounts `payJournals` names; absent until every one of them has come. */
+  journals?: Journals | undefined;
   /** Today's rates. */
   table: RateTable | undefined;
   registry: CurrencyRegistry;
@@ -208,13 +213,36 @@ function progressOf(
   return alone.kind === 'plan' ? { ...alone, why: { code: 'not-loaded' }, closable: null } : alone;
 }
 
+const planInput = (input: DashboardInput, table: RateTable, display: Currency) => ({
+  accounts: input.accounts,
+  assets: input.assets,
+  sources: input.sources,
+  expenses: input.expenses,
+  budgets: input.budgets,
+  inflows: input.inflows,
+  journals: input.journals,
+  table,
+  display,
+  today: input.today,
+  oldAfter: input.oldAfter,
+});
+
+/** Whose journals tell whether a pay came before its pay day: nobody's on an ordinary day. */
+export function payJournals(input: DashboardInput): string[] {
+  const { snapshots, transfers, table } = input;
+  const display = input.registry.get(input.display).unwrapOr(null);
+  return snapshots && transfers && table && display
+    ? earlyPayAccounts({ ...planInput(input, table, display), snapshots, transfers })
+    : [];
+}
+
 /** Pure: the whole home screen. Undefined while capital, rates or the display currency are missing. */
 export function buildDashboard(input: DashboardInput): DashboardModel | undefined {
   const { capital, accounts, assets, sources, expenses, budgets, inflows, table, today } = input;
   const display = input.registry.get(input.display).unwrapOr(null);
   if (!capital || !table || !display) return undefined;
 
-  const { snapshots, oldAfter, months = [] } = input;
+  const { snapshots, months = [] } = input;
   const closed = snapshots?.at(-1);
   const active = accounts.filter((a) => !a.archived);
   const spending = active.filter((a) => a.isSpending);
@@ -224,18 +252,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
 
   const period = closed?.kind === 'closed' ? planPeriod(closed.takenOn) : null;
 
-  const progress = progressOf(input, {
-    accounts,
-    assets,
-    sources,
-    expenses,
-    budgets,
-    inflows,
-    table,
-    display,
-    today,
-    oldAfter,
-  });
+  const progress = progressOf(input, planInput(input, table, display));
   const why = progress.kind === 'plan' ? progress.why : null;
   const recorded = why && 'inflows' in why ? why.inflows[0] : undefined;
 

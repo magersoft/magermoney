@@ -77,6 +77,30 @@ already: people look at the balance first and record the pay after. So on a pay
 day with nothing recorded that could be the pay, and a balance of today, the fact
 stands with a line under Free and a way to record the Inflow (`payToday`), and
 nothing is called on plan.
+The pace is silent on a pay day until its pay is recorded, whatever day the
+balances are from (`payDue`): what has gone may be too little by all of the pay,
+so neither «less than planned» nor «as planned» is said. «More than planned»
+stays, because pay that is not recorded can only make it more.
+
+**Pay that came before its pay day is noticed in the journal** (`earlyPay`).
+Nothing is recorded by the app and no figure is changed: there is a line under
+Free that the pay may be in already, and a way to record it on the day of that
+balance. A rise from one balance of an Account to the next is taken for the pay
+when all of this holds:
+
+- nothing that could be the pay is recorded, and no balance of the pay day or
+  later is there: those are asked about as `payToday` and `missing-inflow`;
+- the later balance is written by hand, after the close, 1 to 5 days before the
+  pay day (`PAYOUT_EARLY_DAYS`), on the Source's default Account, or on any
+  active one while it has none;
+- Inflows on no Account and what other Accounts have lost since the earlier
+  balance are taken off the rise, for they explain it;
+- the rest is at most 1.1 of the pay, at least half of it, and at least 0.9 of it
+  less what the plan lets go since the earlier balance;
+- one rise is the pay of one Source, and every journal and rate it takes is there.
+  Home does not wait for the journals: without them there is no line.
+
+A line on an ordinary day is worse than none, so the rule errs towards silence.
 
 **The plan of the period** (`planProgress`) may differ from the Planned monthly
 outgo. A charge counts by its own day, if the Expense was active on it. A yearly
@@ -141,8 +165,14 @@ Free is too low, up to «Over plan», until the balance is written down.
     balance of the close already, is counted by its order: as much reads as gone;
   - an Inflow put on an Account, or corrected, after the close keeps the moment it
     was first made;
-  - pay that came before its pay day and was not recorded hides as much spending
-    until the day after that pay day;
+  - pay that came before its pay day, was not recorded and was not noticed hides
+    as much spending until that pay day. It is not noticed when the balance is
+    written too rarely for the rise to stand out from the spending, when other
+    money came with it, or when a journal or a rate is missing;
+  - other money of about the size of the pay in the five days before it is taken
+    for the pay: a gift nobody recorded, a corrected typo, a Transfer with only
+    one of the two balances updated. The line says «may be», and the person who
+    knows better records nothing;
   - an Account opened with too small a first balance, or with zero, and corrected
     upwards later hides as much spending as the correction adds;
   - a card added without a balance, whose debt is first written down after the

@@ -131,12 +131,18 @@ const whyText = computed(() => {
 
 /** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
 const inflowOpen = ref(false);
-const inflowSource = computed(() =>
-  why.value?.code === 'missing-inflow' ? why.value.sources[0] : view.value.payToday[0],
-);
 /** «Free» may hold a pay nobody has recorded: said right under it, and nothing is called «on plan». */
-const askPay = computed(() => view.value.payToday.length > 0 && !inflowUnsaved.value);
-const pill = computed(() => !(view.value.state === 'ok' && view.value.payToday.length));
+const unrecorded = computed(() => {
+  const { payToday, payEarly } = view.value;
+  if (payToday.length) return { key: 'payToday', source: payToday[0], day: undefined };
+  const early = payEarly[0];
+  return early ? { key: 'payEarly', source: early.source, day: early.on } : null;
+});
+const askPay = computed(() => (inflowUnsaved.value ? null : unrecorded.value));
+const pill = computed(() => !(view.value.state === 'ok' && unrecorded.value));
+const inflowSource = computed(() =>
+  why.value?.code === 'missing-inflow' ? why.value.sources[0] : unrecorded.value?.source,
+);
 
 /** Whose balances the card waits for; the old ones are found by the list itself. */
 const toUpdate = computed(() => {
@@ -260,8 +266,8 @@ const paceAmount = computed(() => {
     />
     <!-- Next to the figure it takes back, before anything else is read. -->
     <template v-if="askPay">
-      <p class="text-sm text-ink" data-testid="vessel-pay-today">
-        {{ t(`dashboard.vessel.payToday.${view.headline === 'free' ? 'free' : 'gone'}`) }}
+      <p class="text-sm text-ink" data-testid="vessel-pay-today" :data-pay="askPay.key">
+        {{ t(`dashboard.vessel.${askPay.key}.${view.headline === 'free' ? 'free' : 'gone'}`) }}
       </p>
       <HomeAction
         class="my-2"
@@ -433,7 +439,10 @@ const paceAmount = computed(() => {
       v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || askPay || inflowOpen"
       v-model:open="inflowOpen"
       :held="t('dashboard.vessel.heldAlready')"
-      v-bind="inflowSource ? { sourceId: inflowSource } : {}"
+      v-bind="{
+        ...(inflowSource ? { sourceId: inflowSource } : {}),
+        ...(unrecorded?.day ? { day: unrecorded.day } : {}),
+      }"
     />
   </section>
 </template>
