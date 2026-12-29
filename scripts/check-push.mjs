@@ -94,7 +94,12 @@ try {
   };
   const listener = (await import('../apps/api/.vercel/output/functions/api.func/index.mjs'))
     .default;
+  let failState = false;
   const service = createServer((req, res) => {
+    if (failState && req.method === 'POST' && req.url === '/push/state') {
+      res.writeHead(503, { 'Access-Control-Allow-Origin': base });
+      return res.end('{}');
+    }
     if (req.url.startsWith('/auth/')) {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': base,
@@ -165,6 +170,7 @@ try {
             }
             static async requestPermission() {
               sessionStorage.asked = 'yes';
+              if (sessionStorage.mode === 'dismissed') return 'default';
               return (localStorage.permission = 'granted');
             }
           },
@@ -212,6 +218,19 @@ try {
         console.log('state', mode);
       }
       assert.equal(await page.evaluate(() => !!sessionStorage.asked), false);
+      const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+      await page.evaluate(() => (sessionStorage.mode = 'dismissed'));
+      await id('enabled').click();
+      await id('dismissed').waitFor();
+      assert.equal(await page.evaluate(() => !!localStorage.sub), false);
+      failState = true;
+      await retry.click();
+      await id('failed').waitFor();
+      failState = false;
+      await page.evaluate(() => (sessionStorage.mode = 'enabled'));
+      await retry.click();
+      await id('enabled').waitFor();
+      console.log('dismissed and API unavailable, then retry', name);
       await id('enabled').click();
       await id('test').waitFor();
       assert.match(await id('hour').innerText(), /10:00/);
@@ -276,6 +295,11 @@ try {
       assert.ok(JSON.parse(payload).notification.body === 'Уведомления работают');
       assert.equal(JSON.parse(payload).notification.navigate, base + '/settings/notifications');
       console.log('decrypted', name);
+      await id('test').click();
+      await id('testFailed').waitFor();
+      await retry.click();
+      await id('test').waitFor();
+      console.log('test rate limit and recovery', name);
       // The scheduled job operates on a whole database. Only run it on this isolated fixture.
       assert.equal((await sql`select id from push_subscriptions where user_id<>${user}`).length, 0);
       await sql`update push_subscriptions set preferences=jsonb_set(preferences,'{hour}','0') where user_id=${user}`;
@@ -315,6 +339,17 @@ try {
           ),
         );
         console.log('real SW visible notification');
+        await cdp.send('ServiceWorker.deliverPushMessage', {
+          origin: base,
+          registrationId,
+          data: 'invalid',
+        });
+        await page.waitForFunction(async () =>
+          (await (await navigator.serviceWorker.ready).getNotifications()).some(
+            (n) => n.title === 'Magermoney' && !n.body && n.data.navigate === '/',
+          ),
+        );
+        console.log('unreadable message still visible');
         version++;
         await page.evaluate(async () => {
           const r = await navigator.serviceWorker.ready;
