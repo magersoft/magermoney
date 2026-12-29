@@ -111,7 +111,7 @@ const api = createApiClient(
 app.provide(API_KEY, api);
 const notifications = () => import('@/shared/notifications/device');
 onAccountChange(async () => {
-  if (localStorage.getItem('mm:notifications')) await (await notifications()).disconnect();
+  if (localStorage.getItem('mm:notifications')) await (await notifications()).disconnect(ownerId());
 });
 function refreshNotifications() {
   try {

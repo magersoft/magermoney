@@ -47,8 +47,13 @@ export const PushPreferences = z.object({
 });
 export type Preferences = z.infer<typeof PushPreferences>;
 export const PushDevice = z.object({ id: z.uuid(), owner: z.uuid(), revoke: z.uuid() });
+export const PushHistory = z.object({
+  day: z.iso.date().nullable(),
+  balances: z.iso.date().nullable(),
+});
 export const PushRegistration = PushDevice.extend({
   revision: z.uuid().nullable(),
+  previous: PushHistory.optional(),
   preferences: PushPreferences,
   endpoint: PushEndpoint,
   keys: z.object({ auth: z.base64url().length(22), p256dh: z.base64url().length(87) }),

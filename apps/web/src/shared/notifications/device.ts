@@ -1,7 +1,16 @@
-import { PushConfig, PushDevice, PushState, type Preferences } from '@magermoney/contracts/push';
+import {
+  PushHistory,
+  PushConfig,
+  PushDevice,
+  PushState,
+  type Preferences,
+} from '@magermoney/contracts/push';
 import { parse, type ApiClient } from '@/shared/api/client';
 
 export const DEVICE = 'mm:notifications';
+// Only two calendar dates, never an identity or an endpoint. Re-enabling on
+// the same installation must not cause another reminder that day.
+const HISTORY = 'mm:notifications:dates';
 const SYNCED = 'mm:notifications:synced';
 const CANCEL = 'mm:notifications:cancel';
 type Device = ReturnType<typeof PushDevice.parse>;
@@ -49,15 +58,20 @@ export async function flushCancellation() {
       keepalive: true,
       signal: AbortSignal.timeout(6000),
     });
-    if (response.ok && localStorage.getItem(CANCEL) === raw) localStorage.removeItem(CANCEL);
+    if (response.ok && localStorage.getItem(CANCEL) === raw) {
+      const { previous } = await response.json();
+      if (previous) localStorage.setItem(HISTORY, JSON.stringify(PushHistory.parse(previous)));
+      localStorage.removeItem(CANCEL);
+    }
     return response.ok;
   } catch {
     return false;
   }
 }
-export async function disconnect() {
+export async function disconnect(nextOwner?: string | null) {
   const device = stored();
   if (!device) return flushCancellation();
+  if (device.owner === nextOwner) return true;
   localStorage.setItem(CANCEL, JSON.stringify(device));
   localStorage.removeItem(DEVICE);
   localStorage.removeItem(SYNCED);
@@ -101,6 +115,7 @@ export function connection(api: ApiClient, owner: string) {
         keys,
         preferences,
         revision: current?.revision ?? null,
+        previous: PushHistory.safeParse(JSON.parse(localStorage.getItem(HISTORY) ?? 'null')).data,
       }),
       PushState,
     );

@@ -338,16 +338,6 @@ async function signOut(): Promise<void> {
                 </li>
               </template>
               <template v-else-if="group.id === 'security'">
-                <li>
-                  <RouterLink
-                    to="/settings/notifications"
-                    data-testid="settings-notifications"
-                    :class="LINK"
-                  >
-                    {{ t('settings.notifications') }}
-                    <ChevronRightIcon class="text-muted-foreground" aria-hidden="true" :size="16" />
-                  </RouterLink>
-                </li>
                 <li :class="ROW" class="cursor-pointer" @click="hideAmounts(!hideSaved)">
                   <span id="hide-amounts-label">{{ t('privacy.setting') }}</span>
                   <Switch
@@ -366,6 +356,16 @@ async function signOut(): Promise<void> {
                       <span v-if="lockStatus">{{ t(`lockSettings.status.${lockStatus}`) }}</span>
                       <ChevronRightIcon aria-hidden="true" :size="16" />
                     </span>
+                  </RouterLink>
+                </li>
+                <li>
+                  <RouterLink
+                    to="/settings/notifications"
+                    data-testid="settings-notifications"
+                    :class="LINK"
+                  >
+                    {{ t('settings.notifications') }}
+                    <ChevronRightIcon class="text-muted-foreground" aria-hidden="true" :size="16" />
                   </RouterLink>
                 </li>
               </template>

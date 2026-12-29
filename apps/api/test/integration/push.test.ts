@@ -86,14 +86,23 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   expect(await sql`select id from push_subscriptions where user_id in (${a},${b})`).toEqual([
     { id: first.id },
   ]);
-  expect(
-    (
-      await app.request('/push/revoke', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(first),
-      })
-    ).status,
-  ).toBe(200);
+  const cancelled = await app.request('/push/revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(first),
+  });
+  expect(cancelled.status).toBe(200);
+  const { previous } = (await cancelled.json()) as { previous: unknown };
+  expect(previous).toEqual({ day: '2026-04-05', balances: '2026-04-05' });
+  expect(await sql`select id from push_subscriptions where user_id=${a}`).toHaveLength(0);
+  const again = device(a, 'again');
+  expect((await post('save', { ...again, previous })).status).toBe(200);
+  await job();
+  expect(calls).toHaveLength(4);
+  at.setUTCDate(6);
+  await job();
+  expect(calls).toHaveLength(4);
+  status = 404;
+  expect((await post('test', again)).status).toBe(502);
   expect(await sql`select id from push_subscriptions where user_id=${a}`).toHaveLength(0);
 });

@@ -63,13 +63,15 @@ export function pushService(sql: Sql, config: Config, transport = post) {
       const [row] = d.revision
         ? await sql`update push_subscriptions set endpoint=${d.endpoint},auth=${d.keys.auth},p256dh=${d.keys.p256dh},preferences=${preferences},revision=gen_random_uuid()
  where user_id=${d.owner} and id=${d.id} and revision=${d.revision} and revoke_hash=${hash(d.revoke)} returning revision,preferences`
-        : await sql`insert into push_subscriptions(id,user_id,endpoint,auth,p256dh,revoke_hash,preferences)
- values(${d.id},${d.owner},${d.endpoint},${d.keys.auth},${d.keys.p256dh},${hash(d.revoke)},${preferences})
+        : await sql`insert into push_subscriptions(id,user_id,endpoint,auth,p256dh,revoke_hash,preferences,last_day,last_balances)
+ values(${d.id},${d.owner},${d.endpoint},${d.keys.auth},${d.keys.p256dh},${hash(d.revoke)},${preferences},${d.previous?.day ?? null},${d.previous?.balances ?? null})
  on conflict do nothing returning revision,preferences`;
       return row;
     },
     async revoke(d: Device) {
-      await sql`delete from push_subscriptions where id=${d.id} and user_id=${d.owner} and revoke_hash=${hash(d.revoke)}`;
+      const [previous] =
+        await sql`delete from push_subscriptions where id=${d.id} and user_id=${d.owner} and revoke_hash=${hash(d.revoke)} returning last_day::text as day,last_balances::text as balances`;
+      return previous ?? null;
     },
     async test(d: Device) {
       const [row] = await sql<

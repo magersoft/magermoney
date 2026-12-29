@@ -22,8 +22,7 @@ export function pushRoutes(deps: AppDeps) {
   r.post('/push/revoke', async (c) => {
     const data = PushDevice.safeParse(await c.req.json());
     if (!data.success) return c.json({}, 400);
-    await deps.push!.revoke(data.data);
-    return c.json({ ok: true });
+    return c.json({ previous: await deps.push!.revoke(data.data) });
   });
   r.use('/push/*', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.post('/push/:action', async (c) => {
