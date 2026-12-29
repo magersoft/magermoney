@@ -10,14 +10,15 @@ import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
-import type { Goal, GoalProgress } from '@magermoney/domain';
+import type { FundingGoal } from '../application/funding';
+import type { GoalProgress } from '@magermoney/domain';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatOwnMoney } from '@/shared/money/format';
 import GoalVerdict from './GoalVerdict.vue';
 import { useGoalStory } from './use-goal-story';
 
 const props = defineProps<{
-  goal: Goal;
+  goal: FundingGoal;
   progress: GoalProgress | undefined;
   progressUnavailable?: boolean;
   /** The accounts funding this goal: the card measures its own pace by their journals. */
@@ -54,9 +55,15 @@ const percent = computed(() =>
       </div>
     </header>
 
-    <GoalVerdict v-if="words && !reached" :words="words" />
+    <p v-if="goal.basis" class="text-muted-foreground text-sm wrap-anywhere">
+      {{ goal.basis }}
+    </p>
+    <p v-if="goal.issue && goal.issue !== 'hidden'" class="text-sm">
+      {{ t('goals.issue.' + goal.issue) }}
+    </p>
+    <GoalVerdict v-else-if="words && !reached" :words="words" />
     <p
-      v-else-if="!words && !progress && !progressUnavailable"
+      v-else-if="!goal.issue && !words && !progress && !progressUnavailable"
       class="text-muted-foreground text-sm"
     >
       {{ t('goals.progressPending') }}

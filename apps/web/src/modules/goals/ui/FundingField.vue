@@ -7,9 +7,7 @@
  * Nothing is linked from here: the choice goes out with the goal, in the same
  * request, so there is never a goal without the accounts it was made with.
  *
- * An account funds at most one goal. One that is taken stands under the free
- * ones and says by what, rather than being absent: «where is my savings
- * account» is a question the list should answer, not raise.
+ * An account can fund several goals. Its existing goals are named here.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -32,6 +30,7 @@ import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { useCurrencies } from '@/modules/currencies';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { links } from '../application/funding';
 import { useGoals } from '../application/use-goals';
 
 /* Two roots, the field and its sheet: what the form puts on this belongs to the field. */
@@ -62,17 +61,24 @@ const said = computed(() => names.value || t('goals.form.accountsNone'));
 const isChosen = (a: AccountDto) => model.value.includes(a.id);
 const isGone = (a: AccountDto) => gone.includes(a);
 /** Not to be chosen. What was chosen while it was free can always be taken back. */
-const isLocked = (a: AccountDto) => a.goalId !== null && !isChosen(a);
+const isLocked = (a: AccountDto) => a.archivedAt !== null && !isChosen(a);
 const rows = computed(() => {
   const all = known.value.filter((a) => a.archivedAt === null || isChosen(a));
-  return [...all.filter((a) => !isLocked(a)), ...all.filter(isLocked)];
+  return [...all.filter((a) => !links(a).length), ...all.filter((a) => links(a).length)];
 });
-const noneFree = computed(() => rows.value.length > 0 && rows.value.every(isLocked));
+const noneFree = computed(
+  () => rows.value.length > 0 && rows.value.every((a) => links(a).length > 0),
+);
 /** What the account is not free for, where there is something to say. */
 function why(a: AccountDto): string | null {
   if (isGone(a)) return t('goals.form.accountDeleted');
-  if (a.goalId !== null)
-    return t('goals.takenBy', { name: goals.value.find((g) => g.id === a.goalId)?.name ?? '' });
+  if (links(a).length)
+    return t('goals.takenBy', {
+      name: goals.value
+        .filter((g) => links(a).includes(g.id))
+        .map((g) => g.name)
+        .join(', '),
+    });
   return a.archivedAt === null ? null : t('goals.inArchive');
 }
 

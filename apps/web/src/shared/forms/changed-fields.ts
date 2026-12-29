@@ -102,6 +102,8 @@ const LABELS: Readonly<Record<string, string>> = {
   billingMonth: 'expenses.form.billingMonth',
   isEssential: 'expenses.form.essential',
   targetAmount: 'goals.form.target',
+  targetRule: 'goals.mode',
+  goalIds: 'goals.title',
   targetDate: 'goals.form.by',
   grossAmount: 'income.form.gross',
   taxRate: 'income.form.tax',

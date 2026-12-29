@@ -68,7 +68,8 @@ describe('linking accounts from the goal screen', () => {
     const free = document.querySelector(`[data-testid="link-account-${ACC_A}"]`)!;
     const taken = document.querySelector(`[data-testid="link-account-${ACC_B}"]`)!;
     expect(free.hasAttribute('disabled')).toBe(false);
-    expect(taken.hasAttribute('disabled')).toBe(true);
+    expect(taken.hasAttribute('disabled')).toBe(false);
+    expect(taken.textContent).toContain('Машина');
     expect(taken.textContent).toContain('Велосипед');
     wrapper.unmount();
   });

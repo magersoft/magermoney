@@ -6,8 +6,7 @@
  *
  * Linking is done from this side rather than from the account's screen because
  * the question a person is answering is "what pays for this", not "what is this
- * account for". An account funds at most one goal, so the picker offers only
- * the free ones and the ones already here.
+ * account for". Shared balances are shown in goal order.
  */
 import { computed, ref } from 'vue';
 import { PencilIcon } from '@lucide/vue';
@@ -35,6 +34,8 @@ import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-mes
 import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
+import { links } from '../application/funding';
+import { useShares, linkChange } from './use-shares';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalSummary from './GoalSummary.vue';
@@ -50,6 +51,7 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 
 const id = computed(() => String(route.params.id));
 const { goals, dtos } = useGoals();
+const { shares } = useShares();
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const dto = computed(() => dtos.value.find((g) => g.id === id.value));
@@ -72,7 +74,7 @@ const {
 const { update } = useUpdateAccount();
 const { archive, isPending: deleting } = useArchiveGoal();
 
-const linked = computed(() => accounts.accounts.value.filter((a) => a.goalId === id.value));
+const linked = computed(() => accounts.accounts.value.filter((a) => links(a).includes(id.value)));
 const picking = ref(false);
 const question = useDeleteQuestion<GoalDto>();
 const missing = computed(() => state.value === 'ready' && !goal.value);
@@ -94,7 +96,7 @@ async function release(accountId: string) {
   const account = linked.value.find((a) => a.id === accountId);
   if (!account || !revealFirst()) return;
   try {
-    const outcome = await update(accountId, { goalId: null }, account);
+    const outcome = await update(accountId, linkChange(account, id.value), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
@@ -165,7 +167,11 @@ async function deleteGoal(record: GoalDto) {
     </p>
 
     <template v-else-if="goal">
+      <p v-if="goal.issue && goal.issue !== 'hidden'" role="status" data-testid="goal-unavailable">
+        {{ t('goals.issue.' + goal.issue) }}
+      </p>
       <GoalSummary
+        v-else-if="!goal.issue"
         :goal="goal"
         :progress="progress"
         :linked="linked"
@@ -219,6 +225,13 @@ async function deleteGoal(record: GoalDto) {
                   :locale="amountLocale"
                   class="self-start text-sm"
                 />
+                <span
+                  v-for="line in shares(a)"
+                  :key="line.id"
+                  class="text-sm wrap-anywhere tabular-nums"
+                  data-testid="goal-share"
+                  >{{ line.text }}</span
+                >
                 <span class="text-muted-foreground text-xs">
                   {{ a.bank }}
                   <span v-if="a.archivedAt" :data-testid="`goal-archived-${a.id}`"
@@ -270,7 +283,7 @@ async function deleteGoal(record: GoalDto) {
         :body="deleteBody"
         :confirm="t('goals.delete')"
         :cancel="t('goals.cancel')"
-        :names="['targetAmount', 'targetDate']"
+        :names="dto?.targetRule ? ['targetDate'] : ['targetAmount', 'targetDate']"
         destructive
         :busy="deleting"
         testid="goal-delete"

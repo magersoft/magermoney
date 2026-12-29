@@ -11,7 +11,7 @@ import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js'
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
- * A new goal takes its accounts with it (Q-11): only free ones, all in one
+ * A new goal takes its accounts with it (Q-11): including shared ones, all in one
  * request, and what they hold is counted on the very next screen.
  */
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe('the accounts of a new goal', () => {
-  it('offers the free ones, says by what the rest are taken, and leaves out the archive', async () => {
+  it('offers the free ones first, names the other goals, and leaves out the archive', async () => {
     await open();
     expect(get('goal-accounts').text()).toContain('Не выбраны');
     await get('goal-accounts').get('button').trigger('click');
@@ -133,7 +133,7 @@ describe('the accounts of a new goal', () => {
       'Вклад',
       'Занятый',
     ]);
-    expect([A, B, TAKEN].map((id) => box(id).disabled)).toEqual([false, false, true]);
+    expect([A, B, TAKEN].map((id) => box(id).disabled)).toEqual([false, false, false]);
     expect(rows[2]!.text()).toContain('Уже привязан к цели «Машина»');
     expect(rows[0]!.text()).not.toContain('Уже привязан к цели');
   });
@@ -373,4 +373,13 @@ it.each([
   expect(disc.text()).toContain('Значок');
   // The name read aloud holds the word that is seen.
   expect(disc.attributes('aria-label')!.toLowerCase()).toContain('значок');
+});
+
+it('confirms the occupants seen when sharing an account', async () => {
+  await open();
+  await fill();
+  await pick(TAKEN);
+  expect(get('goal-preview').text()).toContain('Машина');
+  await submit();
+  expect(sent[0]!.body).toMatchObject({ accountIds: [TAKEN], sharedWith: { [TAKEN]: [OTHER] } });
 });

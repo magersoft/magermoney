@@ -2,9 +2,7 @@
 /**
  * Choosing which accounts fund a goal.
  *
- * An account funds at most one goal, so an account already taken by another one
- * is shown and disabled rather than hidden: "where did my savings account go"
- * is a question the list should answer, not raise.
+ * Show the proposed split on the button before it changes the account.
  */
 import { computed } from 'vue';
 import type { AccountDto } from '@magermoney/contracts';
@@ -26,6 +24,8 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { useWriteWait } from '@/shared/api/use-write-wait';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
+import { links } from '../application/funding';
+import { useShares, linkChange } from './use-shares';
 import { useGoals } from '../application/use-goals';
 
 const props = defineProps<{ open: boolean; goalId: string }>();
@@ -35,6 +35,7 @@ const { t } = useI18n();
 const { toast } = useToast();
 const accounts = useAccounts();
 const { goals } = useGoals();
+const { shares } = useShares();
 const { update, isPending } = useUpdateAccount();
 const wait = useWriteWait(() => props.open);
 /** «No accounts yet» is said only by a list that was read: a failure is a failure, and can be tried again. */
@@ -52,19 +53,24 @@ const rows = computed(() =>
     .filter((a) => a.archivedAt === null)
     .map((a) => ({
       account: a,
-      here: a.goalId === props.goalId,
-      takenBy: a.goalId !== null && a.goalId !== props.goalId ? nameOfGoal(a.goalId) : null,
+      here: links(a).includes(props.goalId),
+      takenBy:
+        links(a)
+          .filter((id) => id !== props.goalId)
+          .map(nameOfGoal)
+          .join(', ') || null,
+      parts: shares(a, props.goalId),
     })),
 );
 
 /** How many could be linked right now: this goal's own, plus the untaken. */
 const freeCount = computed(() => rows.value.filter((r) => r.takenBy === null).length);
 
-async function toggle(account: AccountDto, here: boolean) {
+async function toggle(account: AccountDto) {
   if (!revealFirst()) return;
   const answered = wait.begin();
   try {
-    const outcome = await update(account.id, { goalId: here ? null : props.goalId }, account);
+    const outcome = await update(account.id, linkChange(account, props.goalId), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.linkFailed')));
@@ -92,14 +98,21 @@ async function toggle(account: AccountDto, here: boolean) {
           <Button
             variant="ghost"
             class="h-auto min-h-11 w-full flex-wrap justify-between gap-x-3 rounded-xl px-3 py-2 text-left whitespace-normal"
-            :disabled="isPending || row.takenBy !== null"
+            :disabled="isPending"
             :data-testid="`link-account-${row.account.id}`"
             :aria-pressed="row.here"
-            @click="toggle(row.account, row.here)"
+            @click="toggle(row.account)"
           >
             <span class="flex min-w-0 flex-col">
               <span class="text-sm font-medium wrap-anywhere">{{ row.account.name }}</span>
-              <span v-if="row.takenBy" class="text-muted-foreground text-xs">
+              <span
+                v-for="part in row.parts"
+                :key="part.id"
+                class="text-muted-foreground text-sm wrap-anywhere tabular-nums"
+                data-testid="goal-link-preview"
+                >{{ part.text }}</span
+              >
+              <span v-if="row.takenBy && !row.parts.length" class="text-muted-foreground text-xs">
                 {{ t('goals.takenBy', { name: row.takenBy }) }}
               </span>
             </span>
