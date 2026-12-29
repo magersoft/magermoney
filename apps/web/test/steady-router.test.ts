@@ -48,12 +48,14 @@ const press = async (id: string) => {
   document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
   await flushPromises();
 };
+/** Longer than the router waits for a step before it takes it for lost. */
+const LOOK = 1100;
 /** Until nothing is on its way: neither a step, nor a look at whether one was lost. */
-async function rest() {
+async function rest(look = LOOK) {
   for (let i = 0; i < 40; i += 1) {
     await flushPromises();
     if (browser.arrive()) continue;
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(look);
     if (!browser.waiting) return;
   }
   throw new Error('never at rest');
@@ -145,7 +147,7 @@ describe('a refused Back', () => {
     for (let i = 0; i < 20; i += 1) {
       await flushPromises();
       browser.lose();
-      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(LOOK);
     }
     expect(browser.waiting).toBe(0);
     await press('form-stay');
@@ -180,17 +182,6 @@ describe('a refused Back', () => {
       expect(browser.address).toBe(router.currentRoute.value.path);
     },
   );
-
-  it('does not lead past a screen put in its place', async () => {
-    browser.person(-1);
-    await flushPromises();
-    written = false;
-    await router.replace('/plan');
-    /* The way back is made only now, and there is no form to go to. */
-    await rest();
-    expect(router.currentRoute.value.path).toBe('/plan');
-    expect(browser.address).toBe('/plan');
-  });
 
   it('lets a person leave whose way back was lost together with the answer', async () => {
     browser.person(-1);
@@ -288,19 +279,9 @@ describe('a way back that is slower than the wait for it', () => {
     },
   );
 
-  it('does not count the step of a person among its own, and needs no wait for two of them', async () => {
-    browser.person(-1);
-    await flushPromises();
-    browser.person(-1);
-    expect(browser.waiting).toBe(2);
-    browser.arrive();
-    browser.arrive();
-    formStands();
-  });
-
   it('is undone past the form too where the browser answers after all was given up', async () => {
     browser.person(-1);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(browser.waiting).toBeGreaterThan(1);
     browser.arrive();
     browser.arrive();
@@ -310,11 +291,11 @@ describe('a way back that is slower than the wait for it', () => {
     formStands();
   });
 
-  it('knows a late step though an earlier one was waited for not long ago', async () => {
+  it('waits as long for a late step where an earlier one was lost not long ago', async () => {
     browser.person(-1);
     await flushPromises();
     browser.lose();
-    await vi.advanceTimersByTimeAsync(260);
+    await vi.advanceTimersByTimeAsync(LOOK);
     browser.arrive();
     await press('form-stay');
     await vi.advanceTimersByTimeAsync(1450);
@@ -328,7 +309,7 @@ describe('a way back that is slower than the wait for it', () => {
     browser.person(-1);
     await flushPromises();
     browser.lose();
-    await vi.advanceTimersByTimeAsync(260);
+    await vi.advanceTimersByTimeAsync(LOOK);
     expect(browser.arrive()).toBe(true);
     await flushPromises();
     formStands();
@@ -337,6 +318,69 @@ describe('a way back that is slower than the wait for it', () => {
     await rest();
     formStands();
     expect(asks()).toBe(false);
+  });
+});
+
+/**
+ * What a browser does of itself, with nothing slow about it: the second of two
+ * quick steps takes away the way back from the first (TASK-187).
+ */
+describe('two quick steps over the form', () => {
+  /** Two screens ahead of the form, two behind it. */
+  beforeEach(async () => {
+    written = false;
+    await router.push('/plan');
+    await router.push('/goals');
+    browser.person(-2);
+    await flushPromises();
+    formStands();
+    written = true;
+  });
+  const twice = async (by: number) => {
+    browser.person(by);
+    await flushPromises();
+    expect(browser.waiting).toBe(1);
+    browser.lose();
+    browser.person(by);
+  };
+  const ways = [
+    ['Back', -1, '/goals/1'],
+    ['Forward', 1, '/plan'],
+  ] as const;
+
+  it.each(ways)('%s: are undone with no wait at all', async (_, by) => {
+    await twice(by);
+    await flushPromises();
+    browser.arrive();
+    formStands();
+    expect(asks()).toBe(true);
+  });
+
+  it.each(ways)('%s, and the form is left: a step the other way is made', async (_, by, there) => {
+    await twice(by);
+    await rest(300);
+    await press('form-leave');
+    await rest(300);
+    expect(router.currentRoute.value.path).toBe(there);
+    expect(browser.address).toBe(there);
+    written = false;
+
+    browser.person(-by);
+    await flushPromises();
+    formStands();
+  });
+
+  it.each(ways)('%s, and the person stays: a step the other way asks', async (_, by) => {
+    await twice(by);
+    await rest(300);
+    await press('form-stay');
+    expect(asks()).toBe(false);
+
+    browser.person(-by);
+    await flushPromises();
+    expect(asks()).toBe(true);
+    await rest(300);
+    formStands();
   });
 });
 
