@@ -6,9 +6,10 @@ import { sourceDto } from './fixtures/income.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
-  return { ...actual, useToast: () => ({ toast: vi.fn() }) };
+  return { ...actual, useToast: () => ({ toast }) };
 });
 
 /** The currency list is portalled, so the form is read from the body too. */
@@ -126,6 +127,32 @@ describe('IncomeSourceFormPage', () => {
       wrapper.unmount();
     }
   });
+
+  it.each(['POST', 'PATCH'])(
+    'warns when an older server drops separate income on %s',
+    async (method) => {
+      toast.mockClear();
+      const { wrapper, router } = await mountAt(
+        IncomeSourceFormPage,
+        method === 'POST' ? '/plan/income/new' : '/plan/income/' + sourceDto.id + '/edit',
+        apiOf((path, init) => {
+          if (init?.method === method) return json(sourceDto, method === 'POST' ? 201 : 200);
+          return path === '/income-sources' ? json([sourceDto]) : undefined;
+        }),
+      );
+      try {
+        await flushPromises();
+        if (method === 'POST') await field('source-name').setValue('Salary');
+        await sheet().get('[data-testid="source-separate"] [role=switch]').trigger('click');
+        await save();
+        await flushPromises();
+        expect(router.currentRoute.value.path).toBe('/plan/income/' + sourceDto.id);
+        expect(toast).toHaveBeenCalledWith(expect.stringContaining('входит в план'));
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
 
   it('switching a primary source to separate removes its account and preserves its unused schedule', async () => {
     let body: unknown;

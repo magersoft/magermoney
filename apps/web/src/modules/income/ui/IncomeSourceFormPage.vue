@@ -18,6 +18,7 @@ import {
   PercentRow,
   SelectRow,
   SwitchRow,
+  useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
@@ -42,6 +43,7 @@ import {
 import { todayIso } from '@/shared/dates/today';
 
 const { t, locale } = useI18n();
+const { toast } = useToast();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
@@ -176,6 +178,8 @@ async function submit() {
     const saved = id
       ? await draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
       : await draft.send(() => create(input));
+    // An older API can save the source but omit the flag. Never invite a second creation.
+    if (saved && input.separate && !saved.separate) toast(t('income.form.notSeparate'));
     await draft.leave(`/plan/income/${saved?.id ?? id}`);
   } catch (e) {
     if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();

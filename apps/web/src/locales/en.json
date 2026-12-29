@@ -754,6 +754,7 @@
       "nameRequired": "Give it a name",
       "saveFailed": "Couldn’t save. Try again.",
       "separate": "Count separately",
+      "notSeparate": "The server didn’t confirm separate tracking. This income is currently included in your plan.",
       "separateHint": "Shown in Income and yearly results. Excluded from the plan, Free and savings. Changes also apply to closed months."
     },
     "separate": "Separate"
