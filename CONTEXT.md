@@ -56,7 +56,7 @@ A recurring origin of income with a monthly gross amount, tax rate, commission r
 _Avoid_: Salary, job
 
 **Pay schedule**:
-The days of the month on which an Income source is expected to pay. The monthly net is split evenly across them; the last payout of the month absorbs the rounding remainder. A pay day beyond the month's length falls on the month's last day. The active primary source sets the countdown when it has a payout ahead. Otherwise the earliest active personal schedule does. Payday today is zero. Payouts through the date marked received are no longer expected (ADR 0036).
+The days of the month on which an Income source is expected to pay. The monthly net is split evenly across them; the last payout of the month absorbs the rounding remainder. A pay day beyond the month's length falls on the month's last day. The primary source sets the countdown when it has a payout ahead. Otherwise the earliest personal schedule does. A source must be active on the payout date and may start after today. Payday today is zero. Payouts through the date marked received are no longer expected. Only an Inflow records money (ADR 0036).
 
 **Active period**:
 The dates between which an Income source, Expense or Budget counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
