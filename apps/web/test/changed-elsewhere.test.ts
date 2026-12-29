@@ -10,6 +10,8 @@ import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vu
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
+import countryEn from '../src/locales/country.en.json';
+import countryRu from '../src/locales/country.ru.json';
 import { changedRows, recordRows, type Changed } from '../src/shared/forms/changed-fields.js';
 import './fixtures/change-question.js';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
@@ -479,8 +481,8 @@ describe('a manual rate', () => {
 });
 
 describe.each([
-  ['ru', ru],
-  ['en', en],
+  ['ru', { ...ru, ...countryRu }],
+  ['en', { ...en, ...countryEn }],
 ] as const)('what each field is called and says, in %s', (locale, messages) => {
   const t = (key: string) => {
     const found = key

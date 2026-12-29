@@ -6,13 +6,14 @@
  * was when the person deleted it.
  */
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 import type { DateLocale } from '@/shared/dates/format';
+import { useCountryWords } from '@/shared/countries/words';
 import AmountText from '@/shared/money/AmountText.vue';
 import { changedRows, type Changed, type Say } from './changed-fields';
 
 const props = defineProps<{ changed: Changed; say?: Say | undefined; deletion?: boolean }>();
-const { t, locale } = useI18n();
+/* The country of an account is one of the things that change. */
+const { t, locale } = useCountryWords();
 const rows = computed(() =>
   changedRows(props.changed, {
     t,
