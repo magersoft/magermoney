@@ -336,4 +336,10 @@ describe('the pay of today', () => {
     expect(due({ today: '2027-01-04' })).toBe(false);
     expect(due({ today: DUE, inflows: [inflow('pay', m('3000'), DUE)] })).toBe(false);
   });
+  it('is due though the pay before it was recorded late, a few days ago', () => {
+    const twice = { today: '2026-12-28', sources: [source({ payDays: [22, 28] })] };
+    const late = inflow('late', m('1500'), '2026-12-26');
+    expect(due({ ...twice, inflows: [late] })).toBe(true);
+    expect(due({ ...twice, inflows: [late, inflow('pay', m('1500'), '2026-12-28')] })).toBe(false);
+  });
 });
