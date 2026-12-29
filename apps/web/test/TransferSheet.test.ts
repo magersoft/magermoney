@@ -8,6 +8,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import { toLocalInput } from '../src/shared/dates/format.js';
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import { said } from './fixtures/toasts.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /**
  * `vue-sonner` isn't a direct dependency of `apps/web` (only of
@@ -228,7 +229,7 @@ describe('TransferSheet', () => {
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
-    const postBody = JSON.parse(post?.[1]?.body as string);
+    const postBody = typedBody(post?.[1]?.body);
     expect(postBody).toMatchObject({
       fromAccountId: USD_ID,
       toAccountId: EUR_ID,
@@ -320,7 +321,7 @@ describe('TransferSheet', () => {
     await body.get('[data-slot="quick-action-confirm"]').trigger('click');
     await flushPromises();
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
-    const postBody = JSON.parse(post?.[1]?.body as string);
+    const postBody = typedBody(post?.[1]?.body);
     expect(postBody).toHaveProperty('occurredAt');
     w.unmount();
   });
@@ -432,10 +433,7 @@ describe('TransferSheet', () => {
         201,
       );
     const posted = (fetch: Fetch) =>
-      JSON.parse(
-        vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]
-          ?.body as string,
-      );
+      typedBody(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body);
     const body = () => new DOMWrapper(document.body);
     const valueOf = (selector: string) =>
       (body().get<HTMLInputElement>(selector).element as HTMLInputElement).value;

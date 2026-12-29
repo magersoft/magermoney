@@ -3,11 +3,13 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { WriteOutcome } from '@/shared/api/offline-write';
 import { useOwnerId } from '@/shared/api/use-api';
 import {
+  answerMoved,
   dismissUnsaved,
   keepPresent,
   ownerOf,
   retryUnsaved,
   UNSAVED_KEY,
+  type MovedAnswer,
   type UnsavedWrite,
 } from '@/shared/api/unsaved-writes';
 
@@ -27,6 +29,8 @@ export function useUnsavedWrites(): {
   retry: (id: string) => Promise<WriteOutcome>;
   /** Of an edit whose record was changed elsewhere: that one stays, and the rest of theirs goes out. */
   keepNow: (id: string) => Promise<WriteOutcome>;
+  /** Of a write refused over a balance: what the person has chosen. */
+  answer: (id: string, choice: MovedAnswer) => Promise<WriteOutcome>;
   dismiss: (id: string) => void;
 } {
   const qc = useQueryClient();
@@ -37,6 +41,7 @@ export function useUnsavedWrites(): {
     writes: computed(() => (data.value ?? []).filter((w) => ownerOf(w.variables) === ownerId())),
     retry: (id) => retryUnsaved(qc, id),
     keepNow: (id) => keepPresent(qc, id),
+    answer: (id, choice) => answerMoved(qc, id, choice),
     dismiss: (id) => dismissUnsaved(qc, id),
   };
 }

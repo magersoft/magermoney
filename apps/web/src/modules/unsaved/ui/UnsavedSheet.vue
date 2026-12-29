@@ -13,6 +13,10 @@
  * A deletion refused for the same reason shows what is there now and what it was, and
  * asks again: delete it or keep it.
  *
+ * A write that came late over a balance asks which number is right (ADR 0008): both
+ * stand in the card in words, and the buttons that record them name them. While amounts
+ * are hidden there is only the way to see them, for the numbers are the question.
+ *
  * When a card goes, focus moves to the card that takes its place, so a
  * keyboard does not fall out of the sheet; the last one closes it.
  *
@@ -40,6 +44,7 @@ import { ChangedRows } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatMoney } from '@/shared/money/format';
+import type { MovedAnswer } from '@/shared/api/unsaved-writes';
 import type { UnsavedRow } from '../application/describe-unsaved';
 import { useUnsavedRows } from '../application/use-unsaved-rows';
 import { useUnsavedWrites } from '../application/use-unsaved-writes';
@@ -52,7 +57,7 @@ const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const { toast } = useToast();
 const currencies = useCurrencies();
-const { writes, retry, keepNow, dismiss } = useUnsavedWrites();
+const { writes, retry, keepNow, answer, dismiss } = useUnsavedWrites();
 const { rows, problems } = useUnsavedRows(writes);
 const PROBLEM_KEYS = {
   accounts: 'accounts.balance.accountsProblem',
@@ -130,6 +135,8 @@ async function sendAgain(row: UnsavedRow, index: number, send = retry) {
     sending.value = sending.value.filter((id) => id !== row.id);
   }
 }
+
+const answerWith = (choice: MovedAnswer) => (id: string) => answer(id, choice);
 
 async function letGo(row: UnsavedRow, index: number) {
   if (row.changed) return sendAgain(row, index, keepNow);
@@ -211,7 +218,59 @@ async function letGo(row: UnsavedRow, index: number) {
           <p v-if="row.changed?.rest" class="mt-3 text-sm">
             {{ t('form.changed.rest') }}
           </p>
+          <template v-if="row.moved && !amountsHidden()">
+            <div
+              v-for="group in row.moved.groups"
+              :key="group.account ?? ''"
+              class="mt-3 text-sm"
+              :data-testid="`unsaved-moved-${row.id}`"
+            >
+              <p v-if="group.account" class="font-medium break-words">
+                {{ group.account }}
+              </p>
+              <dl class="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5">
+                <template v-for="line in group.rows" :key="line.key">
+                  <dt class="text-muted-foreground">
+                    {{ t(line.key) }}
+                  </dt>
+                  <dd class="tabular text-right">
+                    <AmountText :text="money(line)" :code="line.currency" />
+                  </dd>
+                </template>
+              </dl>
+            </div>
+            <p v-if="row.moved.other" class="mt-3 text-sm">
+              {{ t('unsaved.moved.other', { account: row.moved.other }) }}
+            </p>
+          </template>
           <div class="mt-3 flex flex-wrap gap-2">
+            <Button
+              v-if="row.moved && amountsHidden()"
+              type="button"
+              variant="outline"
+              class="min-h-9 px-3 pointer-coarse:min-h-11"
+              :aria-describedby="titleId(row)"
+              :data-testid="`unsaved-reveal-${row.id}`"
+              @click="revealFirst()"
+            >
+              {{ t('unsaved.moved.reveal') }}
+            </Button>
+            <template v-else-if="row.moved">
+              <Button
+                v-for="choice in row.moved.choices"
+                :key="choice.answer"
+                type="button"
+                variant="outline"
+                class="min-h-9 px-3 pointer-coarse:min-h-11"
+                :disabled="sending.includes(row.id)"
+                :aria-busy="sending.includes(row.id)"
+                :aria-describedby="titleId(row)"
+                :data-testid="`unsaved-${choice.answer}-${row.id}`"
+                @click="sendAgain(row, index, answerWith(choice.answer))"
+              >
+                {{ t(choice.key, choice.amount ? { amount: money(choice.amount) } : {}) }}
+              </Button>
+            </template>
             <Button
               v-if="row.fix"
               type="button"
@@ -240,7 +299,7 @@ async function letGo(row: UnsavedRow, index: number) {
               type="button"
               variant="ghost"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
-              :disabled="Boolean(row.changed) && sending.includes(row.id)"
+              :disabled="Boolean(row.changed || row.moved) && sending.includes(row.id)"
               :aria-describedby="titleId(row)"
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"

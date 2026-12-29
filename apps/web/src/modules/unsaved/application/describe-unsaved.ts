@@ -36,7 +36,7 @@ import {
   UPDATE_TRANSFER_KEY,
 } from '@/modules/transfers/offline';
 import { errorKeyForCode } from '@/shared/api/error-messages';
-import type { UnsavedWrite } from '@/shared/api/unsaved-writes';
+import type { MovedAnswer, UnsavedWrite } from '@/shared/api/unsaved-writes';
 import type { Changed, Say } from '@/shared/forms';
 
 export type UnsavedKind =
@@ -63,6 +63,24 @@ export type UnsavedFix =
   /** An edit of an inflow that went to another account since: what reached it is entered again. */
   | { form: 'inflow-edit'; inflow: InflowDto; over: UpdateInflowInput; key: undefined };
 
+interface Shown {
+  value: string;
+  currency: string;
+}
+
+/**
+ * The question of a write that came late over a balance (ADR 0008): the numbers to
+ * choose from, in words, and what the person can say. Nothing of it is shown while
+ * amounts are hidden.
+ */
+export interface MovedQuestion {
+  /** One group for each Account; its name is said where the card does not say it. */
+  groups: { account: string | null; rows: (Shown & { key: string })[] }[];
+  /** The other Account of a Transfer, whose balance nobody has written anew. */
+  other: string | null;
+  choices: { answer: MovedAnswer; key: string; amount: Shown | null }[];
+}
+
 export interface UnsavedRow {
   id: string;
   kind: UnsavedKind;
@@ -80,6 +98,8 @@ export interface UnsavedRow {
   reasonKey: string | null;
   /** The record was changed elsewhere: what is in it now and what this write has for it, to choose from. */
   changed?: Changed & { say: Say; rest: boolean; deletion: boolean };
+  /** The balance it is about has moved meanwhile: what to choose from. */
+  moved?: MovedQuestion;
   canRetry: boolean;
   /**
    * Creates, and an edit made in an account's form: what it holds is still on
@@ -166,7 +186,7 @@ export function namedBy(writes: readonly UnsavedWrite[]): {
 } {
   const accounts = new Set<string>();
   const sources = new Set<string>();
-  for (const { mutationKey, variables, changed } of writes) {
+  for (const { mutationKey, variables, changed, moved } of writes) {
     const kind = kindOf(mutationKey);
     const input = field(variables, 'input');
     const ids =
@@ -175,6 +195,7 @@ export function namedBy(writes: readonly UnsavedWrite[]): {
         : [accountOf(kind, variables)];
     for (const id of ids) if (id) accounts.add(id);
     for (const id of accountsIn(changed?.now)) accounts.add(id);
+    for (const { accountId } of moved ?? []) accounts.add(accountId);
     const source = text(kind === 'inflow-create' ? input : changed?.now, 'incomeSourceId');
     if (source) sources.add(source);
   }
@@ -225,10 +246,91 @@ function draftOf<T>(
 }
 
 export function describeUnsaved(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {
-  const row = describeWrite(write, lookups);
+  const row = askMoved(write, describeWrite(write, lookups), lookups);
   /* That the account is gone is said already. */
   const said = row.subjectGone && row.reasonKey === 'unsaved.reason.notFound';
   return said ? { ...row, reasonKey: null } : row;
+}
+
+/** The writes that ask, with why they do and what can be said to them. */
+const MOVED: Partial<Record<UnsavedKind, { why: string; choices: [MovedAnswer, string][] }>> = {
+  'balance-record': {
+    why: 'unsaved.moved.balance',
+    choices: [
+      ['together', 'unsaved.moved.record'],
+      ['typed', 'unsaved.moved.record'],
+    ],
+  },
+  'transfer-create': {
+    why: 'unsaved.moved.transfer',
+    choices: [['typed', 'unsaved.moved.recordTransfer']],
+  },
+  'inflow-create': {
+    why: 'unsaved.moved.inflow',
+    choices: [
+      ['typed', 'unsaved.moved.add'],
+      ['apart', 'unsaved.moved.apart'],
+    ],
+  },
+};
+
+/** Adds the question to a write refused over a balance. Without a currency there are no numbers to ask with. */
+function askMoved(write: UnsavedWrite, row: UnsavedRow, { accounts }: UnsavedLookups): UnsavedRow {
+  const known = MOVED[row.kind];
+  const moved = write.moved ?? [];
+  if (!known || moved.length === 0) return row;
+  const asked = { ...row, reasonKey: known.why, canRetry: false, fix: null };
+  const of = moved.map((m) => ({ ...m, account: accounts.list.find((a) => a.id === m.accountId) }));
+  if (of.some(({ account }) => !account)) return asked;
+
+  if (row.kind === 'balance-record') {
+    const [{ balance, together, account }] = of as [(typeof of)[number]];
+    const typed = text(field(write.variables, 'input'), 'amount');
+    if (typed === undefined) return asked;
+    const { currency } = account!;
+    const shown = { together, typed } as Record<string, string | null>;
+    const rows = [
+      { key: 'unsaved.moved.now', value: balance, currency },
+      ...(together === null
+        ? [{ key: 'unsaved.moved.typed', value: typed, currency }]
+        : [
+            { key: 'unsaved.moved.notCounted', value: together, currency },
+            { key: 'unsaved.moved.counted', value: typed, currency },
+          ]),
+    ];
+    return {
+      ...asked,
+      reasonKey: together === null ? 'unsaved.moved.balanceAnew' : known.why,
+      moved: {
+        groups: [{ account: null, rows }],
+        other: null,
+        choices: known.choices.flatMap(([answer, key]) => {
+          const value = shown[answer];
+          return value ? [{ answer, key, amount: { value, currency } }] : [];
+        }),
+      },
+    };
+  }
+
+  const input = field(write.variables, 'input');
+  const touched = [text(input, 'fromAccountId'), text(input, 'toAccountId')];
+  const apart = touched.find((id) => id && !moved.some((m) => m.accountId === id));
+  return {
+    ...asked,
+    moved: {
+      groups: of.map(({ account, balance, together }) => ({
+        account: account!.name,
+        rows: [
+          { key: 'unsaved.moved.now', value: balance, currency: account!.currency },
+          ...(together === null
+            ? []
+            : [{ key: 'unsaved.moved.with', value: together, currency: account!.currency }]),
+        ],
+      })),
+      other: accounts.list.find((a) => a.id === apart)?.name ?? null,
+      choices: known.choices.map(([answer, key]) => ({ answer, key, amount: null })),
+    },
+  };
 }
 
 function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow {

@@ -13,10 +13,12 @@ import {
 import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
+import { madeAfter } from '@/shared/api/written';
 import {
   balanceRecord,
   DELETE_BALANCE_KEY,
   EDIT_BALANCE_KEY,
+  JOURNAL_SCOPE,
   RECORD_BALANCE_KEY,
   registerAccountMutations,
   type DeleteBalanceVars,
@@ -46,7 +48,16 @@ export function useRecordBalance() {
     /** Resolves with the entry, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     record: (accountId: string, typed: RecordBalanceInput) =>
       intent.send({ id: accountId, input: typed }, (idempotencyKey, { id, input }) =>
-        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), id, input, idempotencyKey }), m),
+        answeredOrParked(
+          m.mutateAsync({
+            ownerId: ownerId(),
+            id,
+            input,
+            idempotencyKey,
+            ...madeAfter(qc, JOURNAL_SCOPE),
+          }),
+          m,
+        ),
       ),
     /** Takes back the entry just made, for its owner alone, when the sheet may be long gone. */
     undoOf: (made: BalanceEntryDto) => {

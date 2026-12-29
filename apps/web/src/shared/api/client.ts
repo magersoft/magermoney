@@ -11,6 +11,7 @@ import { answerInTime, SilentWriteError } from './write-time';
  */
 
 import {
+  type MovedBalance,
   CurrencyUsageSchema,
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -264,6 +265,8 @@ export class ApiError extends Error {
     readonly saved?: SavedBefore,
     /** The record a `record_changed` refusal is about, as it is now; `null` when it is gone. */
     readonly current?: object | null,
+    /** The balances a `balance_moved` or a `balance_written_since` refusal asks about. */
+    readonly moved?: readonly MovedBalance[],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -325,6 +328,7 @@ const RefusalSchema = ErrorDtoSchema.extend({
   usage: CurrencyUsageSchema.optional().catch(undefined),
   saved: SavedBeforeSchema.optional().catch(undefined),
   current: ErrorDtoSchema.shape.current.catch(undefined),
+  moved: ErrorDtoSchema.shape.moved.catch(undefined),
 });
 
 /** The record of a refusal, by the contract the answer would have had. One that does not fit it is not told of. */
@@ -352,6 +356,7 @@ export async function refusalIn(
         parsed.data.usage,
         parsed.data.saved,
         recordAs(record, parsed.data.current),
+        parsed.data.moved,
       )
     : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
 }

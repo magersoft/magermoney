@@ -1449,6 +1449,8 @@
     "entryNotLatest": "Only the latest entry can be edited. Add a new one with the right amount.",
     "entryNotManual": "A transfer made this entry. Edit the transfer instead.",
     "transferNotLatest": "One of the accounts has a later balance. Check the transfer date. If balances changed after the transfer, record a new transfer for the difference.",
+    "balanceMoved": "Another operation went through on this account while you were entering the balance. Check the amount and save again.",
+    "balanceWrittenSince": "The account’s balance was just entered again. Check that it doesn’t include this entry already, then save again.",
     "transferBackdated": "One of the accounts already has a later balance. Give the transfer a later date.",
     "insufficientFunds": "Insufficient funds in this account. Check the balance and amount.",
     "accountHasHistory": "This account already has entries. Its currency can’t change now.",
@@ -1507,11 +1509,13 @@
     "saved": "{what}: changes saved",
     "notSaved": "{what}: changes not saved",
     "savedEarlier": "{what}: saved with the earlier details",
+    "closedMonth": "{what}: recorded in a closed month",
     "unknown": "{what}: no answer from the server",
     "overtook": "{what}: check what’s saved",
     "deleted": "{what}: deleted",
     "notDeleted": "{what}: not deleted",
     "why": {
+      "closedMonth": "{month}: the month’s result has changed.",
       "refused": "The server didn’t accept it. Check the details and enter them again.",
       "failed": "Something went wrong on the server. Enter your changes again a bit later.",
       "notSent": "There was no connection. Enter your changes again when you’re back online.",
@@ -1584,7 +1588,24 @@
       "fix": "Fix",
       "dismiss": "Remove"
     },
-    "refusedAgain": "That didn’t work either. {reason}"
+    "refusedAgain": "That didn’t work either. {reason}",
+    "moved": {
+      "balance": "While this entry waited to be sent, other operations went through on the account. Does the balance you entered include them?",
+      "balanceAnew": "While this entry waited to be sent, the account’s balance was changed somewhere else. Which one is right?",
+      "transfer": "The account’s balance was entered again after this transfer. It may include the transfer already.",
+      "inflow": "The account’s balance was entered again after this inflow. It may include the money already.",
+      "now": "On the account now",
+      "notCounted": "If it doesn’t",
+      "counted": "If it does",
+      "typed": "You entered",
+      "with": "With this entry added",
+      "other": "The balance of “{account}” wasn’t entered again. If you remove the transfer, check that account.",
+      "record": "Record {amount}",
+      "recordTransfer": "Record the transfer",
+      "add": "Add to the balance",
+      "apart": "Record without an account",
+      "reveal": "Show amounts and choose"
+    }
   },
   "route": {
     "loading": "Loading the screen",
@@ -1811,6 +1832,7 @@
     "undoing": "Undoing…",
     "undone": "Undone",
     "sourceKept": "The source “{name}” is still in the list.",
+    "closedMonth": "{month} is already closed. Its result has changed.",
     "undoFailed": "Couldn’t undo that. The record is still there, and you can delete it yourself.",
     "undoTooLate": "Too late to undo: the account already has a newer record.",
     "balance": "Balance of “{account}”: {amount}",

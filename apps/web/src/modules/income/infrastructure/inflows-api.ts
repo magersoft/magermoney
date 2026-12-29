@@ -1,5 +1,7 @@
 import {
+  CreatedInflowSchema,
   InflowDtoSchema,
+  type CreatedInflowDto,
   type CreateInflowInput,
   type InflowDto,
   type UpdateInflowInput,
@@ -40,14 +42,14 @@ export const inflowsApi = (client: ApiClient) => ({
       before = `${last.receivedOn}|${last.id}`;
     }
   },
-  create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<InflowDto> =>
+  create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<CreatedInflowDto> =>
     parse(
       await client.fetch('/inflows', {
         method: 'POST',
         headers: idempotencyHeaders(idempotencyKey),
         body: JSON.stringify(input),
       }),
-      InflowDtoSchema,
+      CreatedInflowSchema,
     ),
   update: async (id: string, input: UpdateInflowInput, version?: string): Promise<InflowDto> =>
     parse(

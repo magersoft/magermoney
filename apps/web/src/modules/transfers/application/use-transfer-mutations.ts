@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { CreateTransferInput, TransferDto, UpdateTransferInput } from '@magermoney/contracts';
+import { JOURNAL_SCOPE } from '@/modules/accounts/offline';
 import {
   answeredOrParked,
   pendingUnlessParked,
@@ -9,6 +10,7 @@ import {
 import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
+import { madeAfter } from '@/shared/api/written';
 import {
   CREATE_TRANSFER_KEY,
   DELETE_TRANSFER_KEY,
@@ -36,7 +38,15 @@ export function useCreateTransfer() {
     /** Resolves with the transfer, or `'parked'` when it is waiting for a connection, so the sheet can close. */
     create: (typed: CreateTransferInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
+        answeredOrParked(
+          m.mutateAsync({
+            ownerId: ownerId(),
+            input,
+            idempotencyKey,
+            ...madeAfter(qc, JOURNAL_SCOPE),
+          }),
+          m,
+        ),
       ),
     /** Takes back the transfer just made, for its owner alone, when the sheet may be long gone. */
     undoOf: (made: TransferDto) => {

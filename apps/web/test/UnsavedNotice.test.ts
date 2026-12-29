@@ -19,6 +19,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -89,7 +90,7 @@ const balancePosts = (fetch: Fetch) =>
     )
     .map(([, init]) => ({
       key: new Headers(init?.headers).get('idempotency-key'),
-      body: JSON.parse(init?.body as string),
+      body: typedBody(init?.body),
     }));
 
 const mounted: { unmount(): void }[] = [];
@@ -201,7 +202,7 @@ describe('putting a refused write right over an old list of accounts', () => {
       });
       const fetch = apiOf((asked, init) => {
         if (init?.method === 'POST' && asked === path) {
-          sent.push(JSON.parse(String(init.body)));
+          sent.push(typedBody(init.body));
           return json({ code: 'x', message: '' }, 409);
         }
         if (asked === '/accounts') return list;
@@ -952,5 +953,106 @@ describe('the notice of writes that were not saved', () => {
       await flushPromises();
       expect(said()).toBe('');
     });
+  });
+});
+
+describe('a write that came late over a balance', () => {
+  const SHOWN = '44444444-4444-4444-8444-444444444441';
+  const EUR_ACC = '22222222-2222-4222-8222-222222222222';
+  const typed = (amount: string) => ({ amount, note: null });
+  const late = (now = '950', together: string | null = '350', amount = '300'): UnsavedWrite => ({
+    ...balance,
+    variables: { ownerId: OWNER, id: RUB_ACC, input: typed(amount), idempotencyKey: KEY },
+    code: 'balance_moved',
+    moved: [{ accountId: RUB_ACC, balance: now, together, entryId: SHOWN }],
+  });
+  const lateTransfer: UnsavedWrite = {
+    ...balance,
+    id: 'w-transfer',
+    mutationKey: ['transfers', 'create'],
+    variables: {
+      ownerId: OWNER,
+      input: {
+        fromAccountId: EUR_ACC,
+        toAccountId: RUB_ACC,
+        amountSent: '1',
+        amountReceived: '50',
+      },
+      idempotencyKey: KEY,
+    },
+    code: 'balance_written_since',
+    moved: [{ accountId: RUB_ACC, balance: '700', together: '750', entryId: SHOWN }],
+  };
+  const button = (name: string, id = 'w-balance') =>
+    body().find(`[data-testid="unsaved-${name}-${id}"]`);
+  const plain = (text: string) => text.replace(/\s+/g, ' ');
+  const rub = (value: string) => plain(formatMoney(value, 'RUB', 'ru'));
+  /* The buttons and the page have to be the same with any amounts. */
+  const twoAccounts = () =>
+    vi.fn(
+      apiOf((path) =>
+        path === '/accounts' ? json([acc(RUB_ACC, 'RUB'), acc(EUR_ACC, 'EUR')]) : undefined,
+      ),
+    );
+
+  it('shows both balances in words and records the one that is chosen', async () => {
+    const fetch = server();
+    const { qc } = await openApp([late()], fetch);
+    await openList();
+    const text = plain(row('w-balance').text());
+    expect(text).toContain(ru.unsaved.moved.balance);
+    expect(text).toContain(`${ru.unsaved.moved.now}${rub('950')}`);
+    expect(text).toContain(`${ru.unsaved.moved.notCounted}${rub('350')}`);
+    expect(text).toContain(`${ru.unsaved.moved.counted}${rub('300')}`);
+    expect(plain(button('together').text())).toBe(`Записать ${rub('350')}`);
+    expect(plain(button('typed').text())).toBe(`Записать ${rub('300')}`);
+    expect(button('retry').exists()).toBe(false);
+    expect(button('fix').exists()).toBe(false);
+
+    await button('together').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the balance is recorded');
+    expect(balancePosts(fetch)).toEqual([{ key: KEY, body: typed('350') }]);
+  });
+
+  it('asks about a transfer by the account that was entered again, and names the other one', async () => {
+    await openApp([lateTransfer], twoAccounts());
+    await openList();
+    const text = plain(row('w-transfer').text());
+    expect(text).toContain(ru.unsaved.moved.transfer);
+    expect(text).toContain(`${ru.unsaved.moved.with}${rub('750')}`);
+    expect(text).toContain('остаток заново не вводили');
+    expect(button('typed', 'w-transfer').text()).toBe('Записать перевод');
+  });
+
+  it('says nothing of the numbers while they are hidden, and offers to show them', async () => {
+    stillClock();
+    const ask = vi.fn();
+    const hidden = amountsSwitch(true, ask);
+    const pages = new Set<string>();
+    for (const numbers of [
+      ['1234567', '7654321', '300'],
+      ['300', '-1234567', '7654321'],
+    ] as const) {
+      const fetch = server();
+      await openApp([late(...numbers)], fetch);
+      await openList();
+      expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+      expect(button('together').exists()).toBe(false);
+      expect(button('typed').exists()).toBe(false);
+      await button('reveal').trigger('click');
+      await flushPromises();
+      expect(balancePosts(fetch)).toEqual([]);
+      pages.add(wholePage());
+      for (const w of mounted.splice(0)) w.unmount();
+      document.body.innerHTML = '';
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(pages.size).toBe(1);
+    hidden.value = false;
+    await openApp([late()]);
+    await openList();
+    expect(button('reveal').exists()).toBe(false);
+    expect(button('together').exists()).toBe(true);
+    amountsSwitch();
   });
 });

@@ -10,6 +10,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import { inflowDto, SOURCE_ID, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /**
  * The list of accounts is saved on the device, so it can be here and still not
@@ -92,7 +93,7 @@ async function open(
     '/',
     apiOf((path, init) => {
       if (init?.method && init.method !== 'GET') {
-        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const body = typedBody(init.body);
         writes.push([`${init.method} ${path}`, body]);
         return json({ ...(path.startsWith('/transfers') ? transfer : credited), ...body });
       }

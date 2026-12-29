@@ -1,6 +1,7 @@
 import { IDEMPOTENT_REPLAYED_HEADER } from '@magermoney/contracts';
 import { createApiClient } from '../../src/shared/api/client.js';
 import { apiOf, json, type Fetch } from './income-mount.js';
+import { typedBody } from './typed-body.js';
 
 export interface Write {
   path: string;
@@ -71,7 +72,7 @@ export function idempotentServer(
     const write = {
       path,
       key: new Headers(init.headers).get('idempotency-key'),
-      body: JSON.parse(String(init.body)) as Record<string, unknown>,
+      body: typedBody(init.body),
     };
     writes.push(write);
     const stopped = server.stop(write);

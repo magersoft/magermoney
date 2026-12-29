@@ -9,6 +9,7 @@ import { resetDisplayCurrency } from '../src/modules/rates/application/use-displ
 import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import { inflowDto, SOURCE_ID, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /**
  * What a record points at is known from the record, and its name comes with a
@@ -55,7 +56,7 @@ async function open(
     at,
     apiOf((path, init) => {
       if (init?.method && init.method !== 'GET') {
-        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const body = typedBody(init.body);
         writes.push([`${init.method} ${path}`, body]);
         return json({ ...(Object.values(rows)[0] as object[])[0], ...body });
       }

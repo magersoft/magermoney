@@ -50,6 +50,8 @@ export interface LateAnswer {
   overtook?: boolean;
   /** The address of what was written over, for one record to be told of once. Never shown. */
   record?: string;
+  /** It is written into a month that was closed, and has changed its result: `YYYY-MM`. */
+  closedMonth?: string;
   /** Why it is not saved, or not known to be; without it, it is. */
   failure?: unknown;
 }

@@ -15,6 +15,7 @@ import {
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
+import { writtenBy, type WrittenVars } from '@/shared/api/written';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { editedJournal, standingOf } from './optimistic-balances';
 import { ACCOUNTS_KEY, balancesKey } from './use-accounts';
@@ -89,7 +90,7 @@ export interface AccountsSnapshot {
   prev: AccountDto[] | undefined;
 }
 
-export interface RecordBalanceVars {
+export interface RecordBalanceVars extends WrittenVars {
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   id: string;
@@ -268,14 +269,11 @@ export function registerAccountMutations(
     scope: JOURNAL_SCOPE,
     // The owner id travels with the mutation, not in the request: it decides
     // whether the write may be sent at all, and the API knows the user from the token.
-    mutationFn: ({
-      ownerId,
-      id,
-      input,
-      idempotencyKey,
-    }: RecordBalanceVars): Promise<BalanceEntryDto> => {
+    mutationFn: (vars: RecordBalanceVars, { meta }): Promise<BalanceEntryDto> => {
+      const { ownerId, id, input, idempotencyKey } = vars;
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).recordBalance(id, input, idempotencyKey);
+      const written = writtenBy(queryClient, vars, meta);
+      return apiAs(ownerId).recordBalance(id, { ...input, ...written }, idempotencyKey);
     },
     // The new number is shown before the POST answers and taken back if it
     // fails. A backdated entry does not touch the shown balance: the server

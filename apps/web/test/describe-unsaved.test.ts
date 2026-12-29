@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
 import {
   describeUnsaved,
+  namedBy,
   type UnsavedLookups,
 } from '../src/modules/unsaved/application/describe-unsaved.js';
 
@@ -404,5 +405,91 @@ describe('an unsaved write, as the list tells it', () => {
       canRetry: true,
       fix: null,
     });
+  });
+});
+
+describe('a write that came late over a balance', () => {
+  const E1 = '44444444-4444-4444-8444-444444444441';
+  const E2 = '44444444-4444-4444-8444-444444444442';
+  const asked = (write: UnsavedWrite, moved: UnsavedWrite['moved']): UnsavedWrite => ({
+    ...write,
+    status: 409,
+    code: 'balance_moved',
+    moved,
+  });
+  const onAlfa = { accountId: ALFA, balance: '950', together: '350', entryId: E1 };
+  const onWise = { accountId: WISE, balance: '80', together: '82.5', entryId: E2 };
+  const transfer = unsaved(['transfers', 'create'], {
+    ownerId: OWNER,
+    input: transferInput(WISE),
+    idempotencyKey: KEY,
+  });
+
+  it('asks which of two balances is right, with both in the words of the question', () => {
+    const row = describeUnsaved(asked(recordBalance(ALFA), [onAlfa]), lookups);
+    const rub = (value: string) => ({ value, currency: 'RUB' });
+    expect(row).toMatchObject({
+      reasonKey: 'unsaved.moved.balance',
+      canRetry: false,
+      fix: null,
+      moved: {
+        groups: [
+          {
+            account: null,
+            rows: [
+              { key: 'unsaved.moved.now', ...rub('950') },
+              { key: 'unsaved.moved.notCounted', ...rub('350') },
+              { key: 'unsaved.moved.counted', ...rub('1520.40') },
+            ],
+          },
+        ],
+        choices: [
+          { answer: 'together', key: 'unsaved.moved.record', amount: rub('350') },
+          { answer: 'typed', key: 'unsaved.moved.record', amount: rub('1520.40') },
+        ],
+      },
+    });
+  });
+
+  it('offers only what was typed over a balance somebody has entered anew', () => {
+    const row = describeUnsaved(
+      asked(recordBalance(ALFA), [{ ...onAlfa, together: null }]),
+      lookups,
+    );
+    expect(row.reasonKey).toBe('unsaved.moved.balanceAnew');
+    expect(row.moved?.choices.map((c) => c.answer)).toEqual(['typed']);
+    expect(row.moved?.groups[0]?.rows.map((r) => r.key)).toEqual([
+      'unsaved.moved.now',
+      'unsaved.moved.typed',
+    ]);
+  });
+
+  it('names each account of a transfer, or the one that was not entered again', () => {
+    const both = describeUnsaved(asked(transfer, [onAlfa, onWise]), lookups);
+    expect(both.moved?.groups.map((g) => g.account)).toEqual(['Альфа', 'Wise']);
+    expect(both.moved?.other).toBeNull();
+    const one = describeUnsaved(asked(transfer, [onWise]), lookups);
+    expect(one.moved?.other).toBe('Альфа');
+    expect(one.moved?.choices).toEqual([
+      { answer: 'typed', key: 'unsaved.moved.recordTransfer', amount: null },
+    ]);
+  });
+
+  it('lets an inflow be recorded without the account that counts it', () => {
+    const inflow = unsaved(['inflows', 'create'], {
+      ownerId: OWNER,
+      input: { ...inflowInput, accountId: ALFA, creditedAmount: '270000' },
+      idempotencyKey: KEY,
+    });
+    const row = describeUnsaved(asked(inflow, [onAlfa]), lookups);
+    expect(row.reasonKey).toBe('unsaved.moved.inflow');
+    expect(row.moved?.choices.map((c) => c.answer)).toEqual(['typed', 'apart']);
+    expect(namedBy([asked(inflow, [onAlfa])]).accounts).toEqual([ALFA]);
+  });
+
+  it('asks nothing it cannot put a number to: the account is not known here', () => {
+    const row = describeUnsaved(asked(recordBalance(GONE), [{ ...onAlfa, accountId: GONE }]), old);
+    expect(row.moved).toBeUndefined();
+    expect(row.canRetry).toBe(false);
   });
 });

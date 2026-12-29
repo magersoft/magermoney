@@ -8,6 +8,7 @@ import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { lateAnswers, type LateAnswer } from '@/shared/api/late-answers';
 import { waitedLong } from '@/shared/api/use-write-wait';
+import { formatMonth, type DateLocale } from '@/shared/dates/format';
 import { usePrivacy } from '@/shared/privacy';
 
 /** It answers a question the person may have left a while ago. For each, up to four of them. */
@@ -26,7 +27,7 @@ interface Words {
  * There may be no form to press «Save» on any more: it says what to look at or to
  * enter anew, and never to try again.
  */
-function wordsOf({ deletes, overtook, failure }: LateAnswer): Words {
+function wordsOf({ deletes, overtook, closedMonth, failure }: LateAnswer): Words {
   if (overtook) return { title: 'write.overtook', why: 'write.why.overtook' };
   const broke = failure instanceof ApiError && failure.status >= 500;
   if (deletes) {
@@ -36,6 +37,7 @@ function wordsOf({ deletes, overtook, failure }: LateAnswer): Words {
     const otherwise = broke ? 'write.why.deleteFailed' : 'write.why.deleteRefused';
     return { title: 'write.notDeleted', why: deleteErrorKeyFor(failure, otherwise) };
   }
+  if (closedMonth) return { title: 'write.closedMonth', why: 'write.why.closedMonth' };
   if (failure === undefined) return { title: 'write.saved' };
   if (failure instanceof SavedBeforeError)
     return failure.same
@@ -60,7 +62,7 @@ function wordsOf({ deletes, overtook, failure }: LateAnswer): Words {
  * others, and a refusal under it would go unread.
  */
 export function useWriteWords(): void {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { toast } = useToast();
   const { closed } = usePrivacy();
   const qc = useQueryClient();
@@ -103,7 +105,10 @@ export function useWriteWords(): void {
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });
   const why = (one: LateAnswer) => {
     const key = wordsOf(one).why;
-    return key === undefined ? '' : t(key);
+    if (key === undefined) return '';
+    const month =
+      one.closedMonth && formatMonth(`${one.closedMonth}-01`, locale.value as DateLocale);
+    return t(key, { month: month ?? '' });
   };
 
   watch(

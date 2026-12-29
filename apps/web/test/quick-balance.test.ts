@@ -7,6 +7,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import QuickActions from '../src/app/QuickActions.vue';
 import ru from '../src/locales/ru.json';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /** What the "+" is opened for: a balance, written from any screen (Q-1). */
 const DAILY = '11111111-1111-4111-8111-111111111111';
@@ -85,7 +86,7 @@ async function open(rows?: Row[]) {
     '/',
     apiOf((path, init) => {
       if (init?.method === 'POST') {
-        sent.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        sent.push({ path, body: typedBody(init.body) });
         return json(
           {
             id: '99999999-9999-4999-8999-999999999999',
