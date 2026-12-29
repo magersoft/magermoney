@@ -4,7 +4,7 @@ import { setAccountArchived } from '../../src/modules/accounts/application/archi
 import { updateAccount } from '../../src/modules/accounts/application/update-account.js';
 import { createGoal, deleteGoal, updateGoal } from '../../src/modules/goals/application/goals.js';
 import type { UnitOfWork } from '../../src/shared/db/unit-of-work.js';
-import { asUser, deps, newUser, usd } from './helpers.js';
+import { asUser, deps, newUser, sql, usd } from './helpers.js';
 
 const { repos } = deps;
 const car = { name: 'Car', targetAmount: '10000', currency: 'USD' };
@@ -168,4 +168,29 @@ it('keeps both links across account archive, protects them by owner and can unch
   expect((await save([b.id]))._unsafeUnwrap().goalIds).toEqual([b.id]);
   expect((await save([]))._unsafeUnwrap().goalIds).toEqual([]);
   expect(await rows(uid)).toHaveLength(0);
+});
+
+it('relinks after a legacy archive without accepting a new link to an archived goal', async () => {
+  const uid = await newUser('goal-rollback');
+  const a = await repos.accounts.create(uid, usd('saved'));
+  const old = (
+    await createGoal(deps)(uid, { ...car, accountIds: [a.id], sharedWith: {} })
+  )._unsafeUnwrap();
+  const live = (await createGoal(deps)(uid, { ...car, name: 'Trip' }))._unsafeUnwrap();
+  // The pre-migration application archives the goal and only clears the old slot.
+  await sql.begin(async (tx) => {
+    await tx`update goals set archived_at=now() where user_id=${uid} and id=${old.id}`;
+    await tx`update accounts set goal_id=null where user_id=${uid} and goal_id=${old.id}`;
+  });
+  const stale = (await repos.accounts.findById(uid, a.id))!;
+  expect(stale).toMatchObject({ goalId: null, goalIds: [old.id] });
+  const patch = (goalIds: string[]) => updateAccount(deps)(uid, a.id, { goalIds });
+  const result = await patch([...stale.goalIds!, live.id]);
+  expect(result.isOk()).toBe(true);
+  const linked = result._unsafeUnwrap();
+  expect(linked).toMatchObject({ goalId: live.id, goalIds: [live.id] });
+  expect((await patch([live.id, old.id]))._unsafeUnwrapErr()).toMatchObject({
+    code: 'goal_archived',
+  });
+  expect((await repos.accounts.findById(uid, a.id))!.goalIds).toEqual([live.id]);
 });

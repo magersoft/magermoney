@@ -56,12 +56,18 @@ const write =
           'The currency cannot change once balances are recorded',
         ),
       );
-    if (input.goalIds) {
-      for (const goalId of input.goalIds) {
+    const selected = input.goalIds && new Set(input.goalIds);
+    if (selected) {
+      for (const goalId of selected) {
         const goal = await deps.repos.goals.findById(userId, goalId);
         if (!goal) return err(new NotFoundError('goal'));
-        if (goal.archivedAt !== null)
-          return err(new ConflictError('goal_archived', 'That goal is archived'));
+        if (goal.archivedAt !== null) {
+          // A legacy archive cleared only goal_id. Retire that stale link on
+          // the next explicit edit, but still refuse a new link to an archive.
+          if (!current.goalIds?.includes(goalId))
+            return err(new ConflictError('goal_archived', 'That goal is archived'));
+          selected.delete(goalId);
+        }
         if (current.archivedAt !== null && !current.goalIds?.includes(goalId))
           return err(new ConflictError('account_archived', 'That account is archived'));
       }
@@ -87,7 +93,7 @@ const write =
     }
     const kind = input.kind ?? current.kind;
     const patch = { ...input, ...(kind === 'card' ? {} : CARD_NULLS) } as AccountPatch;
-    if (input.goalIds) patch.goalIds = [...new Set(input.goalIds)].sort();
+    if (selected) patch.goalIds = [...selected].sort();
     const row = await deps.repos.accounts.update(userId, id, patch);
     if (!row) return err(new NotFoundError('account'));
     if (patch.goalIds?.length === 1) await stampFromSameCurrency(deps)(userId, patch.goalIds[0]!);
