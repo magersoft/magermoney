@@ -113,7 +113,8 @@ const words = computed(() => title?.split(' '));
 const titled = computed(() =>
   action?.form
     ? {
-        row: 'max-md:@max-[22rem]/bar:flex max-md:@max-[13rem]/bar:px-[16px]',
+        // Leave room for the fallback font while the button and the typeface arrive.
+        row: 'transition-none @max-[24rem]/bar:gap-x-1 max-md:@max-[22rem]/bar:flex max-md:@max-[13rem]/bar:px-[16px]',
         beside: 'max-md:@max-[22rem]/bar:hidden',
         under: '@max-[22rem]/bar:block',
       }
@@ -284,10 +285,11 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       </Button>
     </div>
   </header>
-  <!-- Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
+  <!-- The line keeps its height when a name replaces the longer placeholder.
+       Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
   <div v-if="title" class="@container/bar md:hidden">
     <h2
-      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
+      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-[1.375rem] font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
       :class="[titled.under, titleSize]"
       data-testid="page-title-under"
     >
