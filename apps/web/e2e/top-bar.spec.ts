@@ -14,6 +14,8 @@ const LONG = 'Совместный накопительный счёт на пу
 /** The longest name the bar takes itself. */
 const SHORT = 'Накопительный';
 
+const idOf = async (made: Promise<Response>) => ((await (await made).json()) as { id: string }).id;
+
 type Fault = string;
 
 /** What is wrong with the bar on the screen now. Empty is right. */
@@ -101,6 +103,8 @@ for (const locale of ['ru', 'en'])
       '/accounts/new',
       `/accounts/${account}`,
       `/accounts/${account}/edit`,
+      `/assets/${asset}/edit`,
+      `/plan/income/${source}/edit`,
       '/transfers',
       '/plan',
       '/plan/income/new',
@@ -140,6 +144,87 @@ for (const locale of ['ru', 'en'])
         }
     }
     expect(looked).toBe(screens.length * 4);
+    expect(wrong).toEqual([]);
+  });
+
+/*
+ * A wide window has the sections in its bar, and with large text they leave no room for
+ * the one thing the screen is open for: the menu gives way and the action never does.
+ * Asked before any click: `click()` would bring a button from beyond the edge by itself.
+ */
+for (const locale of ['ru', 'en'])
+  test(`keeps the action whole beside the menu of a wide window, in ${locale}`, async ({
+    page,
+    person,
+  }) => {
+    test.setTimeout(90_000);
+    await person.api('GET', '/me');
+    await person.api('PATCH', '/me', { locale });
+    const { id: account } = await person.createAccount(LONG);
+    const source = await idOf(
+      person.api('POST', '/income-sources', {
+        name: LONG,
+        grossAmount: '600',
+        currency: 'USD',
+        payDays: [12],
+        activeFrom: '2026-01-01',
+      }),
+    );
+    const screens = [
+      { path: '/', form: false },
+      { path: '/accounts', form: false },
+      { path: `/accounts/${account}`, form: false },
+      { path: '/accounts/new', form: true },
+      { path: `/accounts/${account}/edit`, form: true },
+      { path: '/plan', form: false },
+      { path: `/plan/income/${source}`, form: false },
+      { path: `/plan/income/${source}/edit`, form: true },
+      { path: '/settings', form: false },
+    ];
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    const wrong: string[] = [];
+    for (const { path, form } of screens) {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      // No placeholders is also what an app that has not been drawn yet has.
+      await expect(page.locator('main > *').first()).toBeAttached();
+      await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0, { timeout: 15_000 });
+      if (form) await expect(page.getByTestId('form-submit')).toBeAttached();
+      for (const width of [768, 844, 1024])
+        for (const text of [100, 108, 150, 175, 200]) {
+          await page.setViewportSize({ width, height: 390 });
+          await page.evaluate(
+            (size) => (document.documentElement.style.fontSize = size),
+            `${text}%`,
+          );
+          const found = await page.evaluate(() => {
+            const parts = [
+              ...document.querySelector('header')!.querySelectorAll('button, a'),
+            ].filter((el) => el.getClientRects().length > 0);
+            const boxes = parts.map((el) => el.getBoundingClientRect());
+            const bad = parts.flatMap((el, i) => {
+              const name = el.getAttribute('data-testid') ?? el.textContent!.trim();
+              const { left, right, top, bottom } = boxes[i]!;
+              const over = boxes.some(
+                (b, j) =>
+                  j > i && left < b.right && b.left < right && top < b.bottom && b.top < bottom,
+              );
+              const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              return [
+                ...(left < 0 || right > innerWidth ? [`${name} is off the screen`] : []),
+                ...(over ? [`${name} lies on another one`] : []),
+                ...(hit && el.contains(hit) ? [] : [`${name} cannot be pressed`]),
+              ];
+            });
+            return { bad, links: parts.filter((el) => el.closest('nav')).length };
+          });
+          const at = `${path} ${width} ${text}%`;
+          wrong.push(...found.bad.map((fault) => `${at}: ${fault}`));
+          // Only a form may take the sections away: it has a way back to them.
+          if ((text === 100 || !form) && found.links !== 5) wrong.push(`${at}: no sections`);
+        }
+    }
     expect(wrong).toEqual([]);
   });
 
@@ -247,7 +332,6 @@ async function openCold(
   }
 }
 
-const idOf = async (made: Promise<Response>) => ((await (await made).json()) as { id: string }).id;
 const RECORDS = {
   Счёт: {
     hold: /\/accounts$/,

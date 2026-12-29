@@ -25,7 +25,7 @@ const dto = {
 describe('BudgetFormPage — a new budget', () => {
   type Routes = Parameters<typeof apiOf>[0];
   const openNew = async (routes: Routes = () => undefined) => {
-    const opened = await mountAt(BudgetFormPage, '/plan/budgets/new', apiOf(routes));
+    const opened = await mountAt(BudgetFormPage, '/plan/budgets/new', apiOf(routes), {}, true);
     await flushPromises();
     return opened;
   };
@@ -54,7 +54,9 @@ describe('BudgetFormPage — a new budget', () => {
   it('has the category, the limit, the currency and the dates on the one screen', async () => {
     const { wrapper } = await openNew();
     expect(wrapper.get('h1').text()).toBe('Новый бюджет');
-    expect(wrapper.get('[data-testid="form-submit"]').text()).toBe('Создать бюджет');
+    const create = wrapper.get('header [data-testid="form-submit"]');
+    expect(create.text()).toBe('Создать');
+    expect(create.attributes('aria-label')).toBe('Создать бюджет');
     expect(value(wrapper, 'budget-name')).toBe('');
     expect(value(wrapper, 'budget-limit')).toBe('');
     /* What is suggested is in sight and can be changed. */
@@ -160,7 +162,7 @@ describe('BudgetFormPage — a new budget', () => {
     await chip(wrapper, 'groceries').trigger('click');
     await field(wrapper, 'budget-limit').setValue('300');
     await save(wrapper);
-    expect(wrapper.find('form [role="alert"]').text()).not.toBe('');
+    expect(wrapper.find('[data-testid="form-words"] [role="alert"]').text()).not.toBe('');
     expect(value(wrapper, 'budget-name')).toBe('Продукты');
     expect(value(wrapper, 'budget-limit')).toBe('300');
 

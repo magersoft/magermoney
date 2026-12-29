@@ -100,7 +100,7 @@ const { hidden, focus } = useHiddenField(useTemplateRef<HTMLElement>('field'));
           :maxlength="SNAPSHOT_COMMENT_MAX"
           :required="retake"
           :aria-describedby="hintId"
-          class="block w-full resize-none bg-transparent text-sm text-ink outline-none placeholder:text-muted-foreground"
+          class="block w-full resize-none bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground"
           data-testid="close-comment"
         />
       </div>

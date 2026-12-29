@@ -225,13 +225,13 @@ describe('AccountFormPage', () => {
   /*
    * The button never refuses in silence (Q-6): pressed on an empty form it
    * marks every required field at once, puts the cursor in the first, and lets
-   * a field go as soon as it is right. The bar carries no second «Создать».
+   * a field go as soon as it is right. It stands in the bar and nowhere else.
    */
   it('marks everything missing at once, starts at the first, and has one button', async () => {
     const { w, fetch } = await mountForm(undefined, true);
     await flushPromises();
     const submit = w.get('[data-testid="form-submit"]');
-    expect(w.findAll('button').filter((b) => b.text() === ru.accounts.form.create)).toHaveLength(1);
+    expect(w.findAll('button').filter((b) => b.text() === 'Создать')).toHaveLength(1);
     expect(submit.attributes('disabled')).toBeUndefined();
 
     await w.get('[data-testid="account-form"]').trigger('submit');

@@ -147,11 +147,15 @@ describe.each(forms)('$path while amounts are hidden', ({ path, list, screen, ro
     await wrapper.get('form [data-testid$="-name"] input').setValue('Моё');
     await wrapper.get('form').trigger('submit');
     await vi.waitFor(() =>
-      expect(wrapper.get('form [role="alert"]').text()).toBe(ru.errors.insufficientFunds),
+      expect(wrapper.get('[data-testid="form-words"] [role="alert"]').text()).toBe(
+        ru.errors.insufficientFunds,
+      ),
     );
     hidden.value = true;
     await flushPromises();
-    expect(wrapper.get('form [role="alert"]').text()).toBe(ru.errors.amountsHidden);
+    expect(wrapper.get('[data-testid="form-words"] [role="alert"]').text()).toBe(
+      ru.errors.amountsHidden,
+    );
     wrapper.unmount();
   });
 

@@ -40,6 +40,61 @@ it('lets go a tap on what has come under the finger, and the third one of them',
   ).toEqual(['a', 'a', 'b']);
 });
 
+describe('what is not one gesture', () => {
+  const tapAt = (guard: (event: MouseEvent) => void, x: number, press = true) => {
+    if (press) window.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: 20 }));
+    const event = new MouseEvent('click', { cancelable: true, detail: 1, clientX: x, clientY: 20 });
+    guard(event);
+    return !event.defaultPrevented;
+  };
+  let scope = effectScope();
+  let aim = '';
+  const guarding = () => {
+    scope = effectScope();
+    return scope.run(() => doubleTapGuard(() => aim))!;
+  };
+  afterEach(() => scope.stop());
+  /** Taps the place of the first one again, on what has come there since. */
+  const second = (guard: (event: MouseEvent) => void, x = 300) => {
+    now += 100;
+    aim = 'b';
+    return tapAt(guard, x);
+  };
+  const first = (guard: (event: MouseEvent) => void) => {
+    aim = 'a';
+    expect(tapAt(guard, 300)).toBe(true);
+  };
+
+  it('is one in the same place, a finger’s width counted', () => {
+    const guard = guarding();
+    first(guard);
+    expect(second(guard, 320)).toBe(false);
+    // And the third one of them.
+    expect(second(guard, 310)).toBe(false);
+  });
+
+  it('is not one in two places', () => {
+    const guard = guarding();
+    first(guard);
+    expect(second(guard, 214)).toBe(true);
+  });
+
+  it('is not one with a tap elsewhere on the page in between', () => {
+    const guard = guarding();
+    first(guard);
+    now += 100;
+    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 400 }));
+    expect(second(guard)).toBe(true);
+  });
+
+  it('is not one with a key in between', () => {
+    const guard = guarding();
+    first(guard);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '7' }));
+    expect(second(guard)).toBe(true);
+  });
+});
+
 it('goes one way where only one aim is protected', () => {
   expect(
     through(

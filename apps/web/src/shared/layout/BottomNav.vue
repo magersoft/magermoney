@@ -30,6 +30,10 @@
  * (`meta.quickAdd`). It raises `quick` rather than
  * owning a sheet: the quick actions live once, in the composition root.
  *
+ * A keyboard lies over it, but iOS may move the page so that the pill comes out above
+ * the keyboard, where what is typed needs the room. It is not seen then; it stays in the
+ * document, because a sheet that closes gives the focus back to the "+".
+ *
  * Wide windows use the bar in the header instead; this is `md:hidden`.
  */
 import { useI18n } from 'vue-i18n';
@@ -45,7 +49,7 @@ const route = useRoute();
 
 <template>
   <nav
-    class="fixed inset-x-0 bottom-0 z-20 px-[16px] md:hidden"
+    class="fixed inset-x-0 bottom-0 z-20 px-[16px] md:hidden [[data-keyboard]_&]:pointer-events-none [[data-keyboard]_&]:opacity-0"
     style="padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem)"
     :aria-label="t('a11y.primaryNav')"
   >

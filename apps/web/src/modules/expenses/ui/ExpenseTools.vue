@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch, useTemplateRef } from 'vue';
 import { XIcon } from '@lucide/vue';
+import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
 import type { ExpenseCategoryDto, ExpenseDto, MoveExpenses } from '@magermoney/contracts';
 import { Button, InputRow, Portal, SelectRow, revealFirst, amountsHidden } from '@magermoney/ui';
 import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
+import { keyboardUp, roomOver } from '@/shared/layout/view-edges';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useMoveExpenses } from '../application/use-category-mutations';
@@ -87,8 +89,45 @@ function toggle(id: string) {
       ? chosen.value.filter((e) => e.id !== id)
       : [...chosen.value, row];
 }
+/**
+ * The panel is held in sight over the list only where a whole row still fits between the
+ * bar and it. The name of a new category is counted from the start, so that choosing one
+ * moves nothing. In a low window with large text the panel stands before the list and
+ * goes with the page. A keyboard changes nothing: the field would leave the cursor.
+ */
+const tools = useTemplateRef<HTMLElement>('tools');
+const panel = useTemplateRef<HTMLElement>('panel');
+const fields = useTemplateRef<HTMLElement>('fields');
+const inPlace = ref(false);
+const highest = ref<string>();
+async function place() {
+  const el = panel.value;
+  if (!el || keyboardUp()) return;
+  const rows = [...tools.value!.parentElement!.querySelectorAll<HTMLElement>('li, h3')];
+  const room = Math.floor(roomOver(el) - Math.max(0, ...rows.map((row) => row.offsetHeight)));
+  const list = fields.value;
+  const hidden = list ? list.scrollHeight - list.clientHeight : 0;
+  const name =
+    list && target.value !== 'new' ? (list.firstElementChild as HTMLElement).offsetHeight + 8 : 0;
+  const whole = Math.min(el.offsetHeight + hidden + name, window.innerHeight * 0.6);
+  highest.value = `min(60dvh, ${room}px)`;
+  if (inPlace.value === whole > room) return;
+  const focused = el.contains(document.activeElement) ? document.activeElement : null;
+  inPlace.value = whole > room;
+  await nextTick();
+  if (focused instanceof HTMLElement) {
+    focused.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'nearest' });
+  }
+}
+useEventListener('resize', place);
+useResizeObserver([panel, () => tools.value?.parentElement], () => {
+  if (selecting.value) void place();
+});
 defineExpose({
   selecting,
+  /** The end of the list has to come out from under the panel. */
+  over: computed(() => selecting.value && !inPlace.value),
   toggle,
   selected: computed(() => new Set(chosen.value.map((e) => e.id))),
 });
@@ -143,7 +182,7 @@ const action =
   'min-h-11 rounded-lg px-1 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring';
 </script>
 <template>
-  <div class="w-full min-w-0">
+  <div ref="tools" class="w-full min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-x-2">
       <button
         type="button"
@@ -179,13 +218,16 @@ const action =
     <ExpenseCategories v-if="manage" :categories="ordered" :used="used" />
     <!-- The animated tab can establish a containing block. Stay with the
          viewport, on the same private layer as sheets when the app locks. -->
-    <Portal v-if="selecting || undo || refused">
+    <Portal v-if="selecting || undo || refused" :disabled="inPlace">
       <div
-        class="@container fixed inset-x-[12px] bottom-[calc(70px+1.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-h-[60dvh] max-w-md flex-col overflow-y-auto rounded-xl border border-border bg-surface p-[12px] shadow-card md:bottom-4"
+        ref="panel"
+        class="@container inset-x-[12px] bottom-[calc(70px+1.75rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md flex-col rounded-xl border border-border bg-surface p-[12px] shadow-card md:bottom-4"
+        :class="inPlace ? 'static mt-2' : 'fixed z-20 max-h-[60dvh] overflow-y-auto'"
+        :style="{ maxHeight: inPlace ? undefined : highest }"
         data-testid="move-panel"
       >
         <form v-if="selecting" class="flex min-h-0 flex-col gap-[8px]" @submit.prevent="submit()">
-          <div class="flex min-h-0 flex-col gap-[8px] overflow-y-auto p-[2px]">
+          <div ref="fields" class="flex min-h-0 flex-col gap-[8px] overflow-y-auto p-[2px]">
             <SelectRow
               v-model="target"
               data-testid="move-target"

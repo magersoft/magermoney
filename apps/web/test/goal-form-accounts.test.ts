@@ -220,7 +220,7 @@ describe('a save that does not go through', () => {
       await submit();
       expect(goals).toHaveLength(1);
       expect(router.currentRoute.value.path).toBe('/goals/new');
-      expect(get('goal-form').text()).toContain(words);
+      expect(get('form-words').text()).toContain(words);
       expect(get('goal-accounts').text()).toContain('Счёт «Вклад» больше не свободен');
       expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
 
@@ -250,7 +250,7 @@ describe('a save that does not go through', () => {
     await submit();
     expect(get('goal-accounts').text()).toContain('Копилка, Вклад');
     expect(get('goal-accounts').text()).toContain(deleted);
-    expect(get('goal-form').text()).not.toContain('Цель не сохранилась');
+    expect(get('form-words').text()).not.toContain('Цель не сохранилась');
     expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
 
     // Pressed again, nothing goes out: which accounts it is saved on is the person's to say.
@@ -302,7 +302,7 @@ describe('a save that does not go through', () => {
       missing,
     ];
     await submit();
-    expect(get('goal-form').text()).toContain('Цель не сохранилась');
+    expect(get('form-words').text()).toContain('Цель не сохранилась');
     await submit();
     expect(sent.map((s) => s.body.accountIds)).toEqual([[B], [B]]);
     expect(goals).toHaveLength(1);

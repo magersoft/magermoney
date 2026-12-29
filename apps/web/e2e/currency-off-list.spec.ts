@@ -35,7 +35,7 @@ test('a form says the currency has left the list, and offers the ones there are'
   const listed = page.waitForResponse(
     (r) => r.url().endsWith('/me/currencies') && r.request().method() === 'GET',
   );
-  const save = page.locator('main form button[type="submit"]');
+  const save = page.getByTestId('form-submit');
   await save.click();
   await expect(page.getByText(REFUSED)).toBeVisible();
   // The refusal is final: it is not sent again by itself, and what was typed is still here.

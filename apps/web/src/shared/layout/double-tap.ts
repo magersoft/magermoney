@@ -1,7 +1,12 @@
-import { onScopeDispose, watch } from 'vue';
+import { getCurrentScope, onScopeDispose, watch } from 'vue';
 
 /** Two taps closer than this are one gesture. */
 export const DOUBLE_TAP_MS = 350;
+/** In CSS px, the least a target measures: taps closer than this are in one place. */
+const ONE_PLACE = 44;
+type Place = { x: number; y: number };
+const isNear = (event: MouseEvent, { x, y }: Place) =>
+  Math.hypot(event.clientX - x, event.clientY - y) < ONE_PLACE;
 
 /**
  * Lets a tap go when it lands on something else than the one before it did, a
@@ -14,6 +19,11 @@ export const DOUBLE_TAP_MS = 350;
  * goes with what it is on. A tap that was let go still belongs to the gesture,
  * so a third one does not get through either.
  *
+ * A gesture stays in one place and has nothing in between. A tap somewhere else or a
+ * key is another thing done on purpose, wherever on the page it was, and what comes
+ * after it is meant however soon it comes. Hence the listeners on the window, for as
+ * long as the component that made the guard is there.
+ *
  * With `only` it is one way: just a tap with that aim is let go, whatever comes
  * right after it goes through.
  */
@@ -21,22 +31,35 @@ export function doubleTapGuard(
   aim: (event: MouseEvent) => string | null | undefined,
   only?: string,
 ): (event: MouseEvent) => void {
-  let last = { aim: '', at: Number.NEGATIVE_INFINITY };
+  let last = { aim: '', at: Number.NEGATIVE_INFINITY, x: 0, y: 0 };
+  const forget = () => (last.at = Number.NEGATIVE_INFINITY);
+  const pressed = (event: PointerEvent) => {
+    if (!isNear(event, last)) forget();
+  };
+  if (getCurrentScope()) {
+    window.addEventListener('pointerdown', pressed, true);
+    window.addEventListener('keydown', forget, true);
+    onScopeDispose(() => {
+      window.removeEventListener('pointerdown', pressed, true);
+      window.removeEventListener('keydown', forget, true);
+    });
+  }
   return (event) => {
     const now = aim(event);
     if (!now || event.detail === 0) return;
     const at = performance.now();
     const stray =
-      now !== last.aim && at - last.at < DOUBLE_TAP_MS && (only === undefined || now === only);
-    last = { aim: stray ? last.aim : now, at };
+      now !== last.aim &&
+      at - last.at < DOUBLE_TAP_MS &&
+      isNear(event, last) &&
+      (only === undefined || now === only);
+    last = { aim: stray ? last.aim : now, at, x: event.clientX, y: event.clientY };
     if (!stray) return;
     event.preventDefault();
     event.stopPropagation();
   };
 }
 
-/** In CSS px, the least a target measures: taps closer than this are in one place. */
-const ONE_PLACE = 44;
 /** A tap ends in its click well within this. A click later than that came some other way. */
 const TAP_LASTS = 1000;
 
@@ -57,8 +80,7 @@ export function usePressBegan(watching: () => boolean): () => number {
   let y = 0;
   function tapped(event: PointerEvent) {
     const at = event.timeStamp;
-    const near = Math.hypot(event.clientX - x, event.clientY - y) < ONE_PLACE;
-    if (!near || at - last >= DOUBLE_TAP_MS) first = at;
+    if (!isNear(event, { x, y }) || at - last >= DOUBLE_TAP_MS) first = at;
     last = at;
     x = event.clientX;
     y = event.clientY;

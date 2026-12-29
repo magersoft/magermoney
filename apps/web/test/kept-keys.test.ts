@@ -87,7 +87,14 @@ const realFetch = globalThis.fetch;
 
 async function mountSheet(sheet: Component, props: object, at = '/', client?: QueryClient) {
   const global = { provide: { [OWNER_KEY as unknown as string]: () => server.owner } };
-  const mounted = await mountAt(sheet, at, server.fetch, { props, global } as never, false, client);
+  const mounted = await mountAt(
+    sheet,
+    at,
+    server.fetch,
+    { props, global } as never,
+    at !== '/',
+    client,
+  );
   wrapper = mounted.wrapper as unknown as VueWrapper;
   router = mounted.router;
   await flushPromises();
@@ -199,7 +206,7 @@ describe('an expense in a category that is not there yet', () => {
     await newExpense();
     await control('expense-amount').setValue('10');
     const press = async () => {
-      await body().get('[data-testid="form-submit"]').trigger('submit');
+      (body().get('[data-testid="form-submit"]').element as HTMLElement).click();
       await settle();
     };
     lose('/expenses');
@@ -297,7 +304,7 @@ describe.each(KINDS)('the «+» closed after a lost answer and opened again: $ki
 
 describe('a form left after a lost answer and filled in again', () => {
   const press = async () => {
-    await body().get('[data-testid="form-submit"]').trigger('submit');
+    (body().get('[data-testid="form-submit"]').element as HTMLElement).click();
     await settle();
   };
   it('does not write the same goal a second time', async () => {

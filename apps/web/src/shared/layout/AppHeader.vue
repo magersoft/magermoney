@@ -23,6 +23,14 @@
  * with the page, and only the buttons stay. Both steps are measured in `rem`
  * against the bar, so a small phone and a large text ask the same question.
  *
+ * What a form is sent with stands here too and stays a word at every width: a
+ * glyph for «Save» is a guess, and it is the one thing the screen is open for. So
+ * there the title gives way first, and in the largest text the word of the way back.
+ *
+ * A wide window with large text is narrow in the same sense, and there the menu gives
+ * way to the action: the wordmark goes and the links take a line of their own. Over a
+ * form they go too: the way back leads to them, and the screen is short enough.
+ *
  * The left corner belongs to the way back whenever there is one. Where there
  * is not — a tab's own screen — the `lead` slot fills it, and the composition
  * root puts the person there, because `shared/` may not reach into a module to
@@ -39,6 +47,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
+import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { backShown, backTarget, isCurrent, NAV } from '@/shared/layout/nav';
 import type { PageAction } from '@/shared/layout/page-bar';
 
@@ -95,12 +104,37 @@ const narrow = computed(() =>
     ? { word: '@max-[22rem]/bar:hidden', glyph: '@max-[22rem]/bar:block' }
     : { word: '@max-[18rem]/bar:hidden', glyph: '@max-[18rem]/bar:block' },
 );
+/** Where the title leaves the bar for the line under it. */
+const titled = computed(() =>
+  action?.form
+    ? {
+        row: 'max-md:@max-[22rem]/bar:flex max-md:@max-[13rem]/bar:px-[16px]',
+        beside: 'max-md:@max-[22rem]/bar:hidden',
+        under: '@max-[22rem]/bar:block',
+      }
+    : {
+        row: 'max-md:@max-[18rem]/bar:flex',
+        beside: 'max-md:@max-[18rem]/bar:hidden',
+        under: '@max-[18rem]/bar:block',
+      },
+);
+
+/*
+ * «Edit» opens a form whose «Save» comes to the same place, and a saved form gives
+ * way to «Edit». The second tap of two in that place was meant for neither.
+ * The whole bar hears them: while a save is in flight its button hears nothing, and
+ * the tap after that would look like the first one. The way back is its own.
+ */
+const guardTap = doubleTapGuard((event) =>
+  (event.target as Element).closest('[data-testid="nav-back"], a') ? null : route.path,
+);
+onMounted(() => bar.value?.addEventListener('click', guardTap, true));
 </script>
 
 <template>
   <header
     ref="bar"
-    class="@container/bar sticky top-0 z-20 border-b border-border bg-background"
+    class="@container/bar sticky top-(--view-top,0px) z-20 border-b border-border bg-background"
     :class="bare ? 'hidden md:block' : ''"
     style="padding-top: env(safe-area-inset-top)"
   >
@@ -110,7 +144,8 @@ const narrow = computed(() =>
       left. Pinned there it used to run under them; here it moves aside instead.
     -->
     <div
-      class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 max-md:@max-[18rem]/bar:flex md:flex md:px-6"
+      class="mx-auto grid min-h-14 w-full max-w-6xl grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-x-2 px-4 md:flex md:px-6"
+      :class="[titled.row, 'md:@max-[44rem]/bar:flex-wrap']"
     >
       <Button
         v-if="wayBack !== 'never'"
@@ -118,12 +153,17 @@ const narrow = computed(() =>
         size="sm"
         type="button"
         class="col-start-1 -ms-2 min-h-11 shrink-0 gap-0.5 justify-self-start rounded-full ps-1 pe-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground"
-        :class="wayBack === 'phone' ? 'md:hidden' : ''"
+        :class="[
+          wayBack === 'phone' && 'md:hidden',
+          action?.form && 'max-md:@max-[13rem]/bar:pe-1',
+        ]"
         data-testid="nav-back"
         @click="goBack"
       >
         <ChevronLeftIcon :size="22" aria-hidden="true" />
-        {{ t('action.back') }}
+        <span :class="action?.form && 'max-md:@max-[13rem]/bar:sr-only'">{{
+          t('action.back')
+        }}</span>
       </Button>
 
       <!--
@@ -139,7 +179,8 @@ const narrow = computed(() =>
       -->
       <h2
         v-if="title"
-        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere max-md:@max-[18rem]/bar:hidden md:hidden"
+        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere md:hidden"
+        :class="titled.beside"
         data-testid="page-title"
       >
         {{ title }}
@@ -149,14 +190,23 @@ const narrow = computed(() =>
       <RouterLink v-slot="{ href, navigate }" to="/" custom>
         <a
           :href="href"
-          class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline"
+          class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline md:@max-[44rem]/bar:hidden"
           @click="navigate"
         >
           {{ t('app.name') }}
         </a>
       </RouterLink>
 
-      <nav class="hidden gap-4 md:flex" :aria-label="t('a11y.primaryNav')">
+      <nav
+        class="hidden gap-x-4 gap-y-2 md:flex"
+        :class="[
+          action?.form
+            ? 'md:@max-[44rem]/bar:hidden'
+            : 'md:@max-[44rem]/bar:order-last md:@max-[44rem]/bar:basis-full md:@max-[44rem]/bar:flex-wrap',
+          (action || wayBack === 'always') && 'md:@max-[44rem]/bar:pb-3',
+        ]"
+        :aria-label="t('a11y.primaryNav')"
+      >
         <RouterLink
           v-for="item in NAV"
           :key="item.to"
@@ -183,23 +233,36 @@ const narrow = computed(() =>
       <!--
         A running action says so where it was pressed. `aria-busy` alone is a
         promise to a screen reader that the eye never collects — the spinner is
-        the same statement, made visibly, and it takes the word's place so the
-        bar does not shuffle while the save is in flight.
+        the same statement, made visibly. It stands over the word, which keeps its
+        room, so the bar does not shuffle while the save is in flight.
       -->
       <Button
         v-if="action"
         variant="ghost"
         size="sm"
-        type="button"
-        class="col-start-3 -me-2 ms-auto min-h-11 min-w-11 shrink-0 justify-self-end rounded-full px-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground disabled:text-muted-foreground disabled:opacity-100"
+        :type="action.form ? 'submit' : 'button'"
+        :form="action.form"
+        class="relative col-start-3 -me-2 ms-auto min-h-11 min-w-11 shrink-0 justify-self-end rounded-full px-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground disabled:text-muted-foreground disabled:opacity-100"
+        :class="action.form && 'font-semibold'"
         :aria-label="action.ariaLabel ?? action.label"
         :disabled="action.disabled || action.pending"
         :aria-busy="action.pending ? 'true' : undefined"
+        :aria-describedby="action.describedBy"
         :data-testid="action.testid ?? 'page-action'"
-        @click="action.onSelect"
+        @click="action.onSelect?.()"
       >
-        <Loader2Icon v-if="action.pending" :size="18" class="animate-spin" aria-hidden="true" />
-        <template v-else>
+        <span
+          v-if="action.pending"
+          class="absolute inset-0 grid place-items-center text-accent-foreground"
+          data-testid="page-action-pending"
+        >
+          <Loader2Icon
+            :size="20"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        </span>
+        <span :class="action.pending && 'invisible'" data-slot="page-action-word">
           <component
             :is="action.icon"
             v-if="action.icon"
@@ -210,14 +273,15 @@ const narrow = computed(() =>
             data-testid="page-action-icon"
           />
           <span :class="action.icon ? narrow.word : ''">{{ action.label }}</span>
-        </template>
+        </span>
       </Button>
     </div>
   </header>
   <!-- Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
   <div v-if="title" class="@container/bar md:hidden">
     <h2
-      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere @max-[18rem]/bar:block"
+      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere"
+      :class="titled.under"
       data-testid="page-title-under"
     >
       {{ title }}

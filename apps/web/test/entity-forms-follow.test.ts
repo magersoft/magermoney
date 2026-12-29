@@ -385,7 +385,7 @@ async function open(form: Form, { answer, cached, after, versioned }: Setup = {}
   /** The form as it opens on what is in the cache by now. */
   const mountForm = async () => {
     mounted?.unmount();
-    const { wrapper, router } = await mountAt(form.screen, form.edit, fetch, {}, false, client);
+    const { wrapper, router } = await mountAt(form.screen, form.edit, fetch, {}, true, client);
     mounted = wrapper;
     await settle();
     return router;
@@ -492,7 +492,7 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
 
     refuse();
     await settle();
-    expect(page().find('form [role="alert"]').exists()).toBe(true);
+    expect(page().find('[data-testid="form-words"] [role="alert"]').exists()).toBe(true);
     expect(form.fields.map(shown)).toEqual(before);
     expect(nameOf(form)).toBe('Моё');
 
@@ -577,7 +577,7 @@ describe.each(FORMS)('$thing that changes elsewhere while its form is open', (fo
     await elsewhere(undefined, false);
     await submit();
     expect(writes).toHaveLength(1);
-    expect(page().get('form [role="alert"]').text()).toBe(ru.form.gone);
+    expect(page().get('[data-testid="form-words"] [role="alert"]').text()).toBe(ru.form.gone);
     expect(page().text().split(ru.form.gone)).toHaveLength(2);
     expect(at('form-submit').attributes('disabled') !== undefined).toBe(after === undefined);
     expect(nameOf(form)).toBe('Моё');
@@ -650,7 +650,9 @@ describe.each(FORMS)('$thing whose field was changed elsewhere (ADR 0031)', (for
     expect(has('changed-elsewhere')).toBe(false);
     expect(shown(field)).toBe(field.mine);
     expect(nameOf(form)).toBe('Моё');
-    expect(page().get('form [role="alert"]').text()).toBe(ru.errors.recordChanged);
+    expect(page().get('[data-testid="form-words"] [role="alert"]').text()).toBe(
+      ru.errors.recordChanged,
+    );
     await submit();
     expect(writes).toHaveLength(2);
     expect(has('changed-elsewhere')).toBe(true);
@@ -759,7 +761,7 @@ describe.each(
     expect([shown(start), shown(end)]).toEqual(['2026-08-08', '2026-06-30']);
     expect(problem()).toContain(ru.errors.activePeriodInvalid);
     expect(document.activeElement).toBe(control(end.testId).element);
-    expect(page().find('form [data-testid="form-offline"] ~ [role="alert"]').exists()).toBe(false);
+    expect(page().find('[data-testid="form-words"] [role="alert"]').exists()).toBe(false);
     expect(page().get('form').text().split(ru.errors.activePeriodInvalid)).toHaveLength(2);
 
     await write(start, '2026-02-02');
@@ -775,7 +777,9 @@ describe.each(
     await write(start, '2026-02-02');
     await write(end, '2026-03-03');
     await submit();
-    expect(page().get('form [role="alert"]').text()).toBe(ru.errors.activePeriodInvalid);
+    expect(page().get('[data-testid="form-words"] [role="alert"]').text()).toBe(
+      ru.errors.activePeriodInvalid,
+    );
   });
 });
 

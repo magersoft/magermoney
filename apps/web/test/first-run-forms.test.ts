@@ -60,9 +60,7 @@ async function type(id: string, value: string) {
   await settle();
 }
 async function save() {
-  at('form-submit')!
-    .closest('form')!
-    .dispatchEvent(new Event('submit', { cancelable: true }));
+  at('form-submit')!.click();
   await settle();
 }
 async function goTo(path: string) {
@@ -228,16 +226,17 @@ describe('a form in the first run', () => {
     expect(at('goal-funding')!.textContent!.trim()).toBe('Свободные счета: Наличные');
   });
 
-  it('does not open the record for a tap too many on the button that saved it', async () => {
+  it('does not end the run for a tap too many on the button that saved the form', async () => {
     await goTo('/start/goal');
     await press('step-add');
     await there('goal-name');
     await type('goal-name', 'Отпуск');
     await type('goal-target', '6000');
     await tap('form-submit');
-    await vi.waitFor(() => expect(at(`entry-${ID}`)).not.toBeNull(), { interval: 10 });
-    await tap(`entry-${ID}`);
-    await tap(`entry-${ID}`);
+    /* The way out of the whole run comes to where the button was. */
+    await vi.waitFor(() => expect(at('first-run-skip')).not.toBeNull(), { interval: 10 });
+    await tap('first-run-skip');
+    await tap('first-run-skip');
     expect(here()).toBe('/start/goal');
     expect(written).toHaveLength(1);
     await aWhile();

@@ -27,7 +27,7 @@ import {
   type ShallowRef,
 } from 'vue';
 
-export type PageAction = {
+type PageWord = {
   /**
    * The word on the button, and short enough to sit in a bar: "Edit", "Add".
    * Ten letters at most: what needs more is the first row of a list or a button
@@ -47,13 +47,29 @@ export type PageAction = {
    * naming two different buttons.
    */
   readonly ariaLabel?: string;
-  readonly onSelect: () => void;
   /** The action exists but cannot run yet — an incomplete form, most often. */
   readonly disabled?: boolean;
   /** The action is running: the button says so and refuses a second press. */
   readonly pending?: boolean;
+  /** The id of the words that say why it cannot be pressed. */
+  readonly describedBy?: string | undefined;
+  /**
+   * The same in two or three words, where the words themselves have no room to be in
+   * sight from everywhere. The shell holds these under the bar then.
+   */
+  readonly heldBy?: string | undefined;
   readonly testid?: string;
 };
+/**
+ * What a press does. The action of a form names the form by its id and is its button
+ * wherever it stands: Enter in a field presses it, and the form hears its own `submit`.
+ * It is a word at every width, so there the title gives way (`AppHeader`).
+ */
+export type PageAction = PageWord &
+  (
+    | { readonly onSelect: () => void; readonly form?: undefined }
+    | { readonly form: string; readonly onSelect?: undefined; readonly icon?: undefined }
+  );
 
 export type PageBar = {
   readonly title: ShallowRef<string | null>;
@@ -86,14 +102,17 @@ export function providePageBar(): PageBar {
   return bar;
 }
 
+/** Everyone who has a claim to a place, in the order they came. */
+const CLAIMS = new WeakMap<object, { says: unknown }[]>();
+
 /**
  * Claims one of the bar's places for as long as this screen is mounted.
  *
- * The cleanup only clears what it put there. Vue mounts the arriving screen
- * before the departing one is torn down, so an unconditional clear on unmount
- * would wipe the new screen's claim a tick after it was set — which is exactly
- * the kind of bug that only shows up on a real navigation and never in a test
- * that mounts one screen.
+ * The last to come with something to say has the place, and whoever held it before
+ * gets it back. Vue mounts the arriving screen before the departing one is torn down,
+ * so a clear on unmount would wipe the new screen's claim a tick after it was set. And
+ * a form inside a screen that has an action of its own is still there, and may still
+ * change its word, when that screen asks for the place again.
  */
 function claim<T>(
   pick: (bar: PageBar) => ShallowRef<T | null>,
@@ -104,18 +123,24 @@ function claim<T>(
   if (!bar) return;
 
   const slot = pick(bar);
-  let mine: T | null = null;
+  const claims = CLAIMS.get(slot) ?? [];
+  CLAIMS.set(slot, claims);
+  const mine: { says: unknown } = { says: null };
+  claims.push(mine);
+  const show = () => {
+    slot.value = (claims.filter(({ says }) => says !== null).at(-1)?.says ?? null) as T | null;
+  };
   watch(
     () => toValue(source),
     (next) => {
-      /* Nothing to say is said about its own words only: another part of the screen may hold the place. */
-      if (next !== null || slot.value === mine) slot.value = next;
-      mine = next;
+      mine.says = next;
+      show();
     },
     { immediate: true },
   );
   onScopeDispose(() => {
-    if (slot.value === mine) slot.value = null;
+    claims.splice(claims.indexOf(mine), 1);
+    show();
   });
 }
 

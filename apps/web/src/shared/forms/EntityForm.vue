@@ -5,29 +5,40 @@
  * sheet instead.
  *
  * It owns what all of them share: the name in the bar and in the heading, one
- * column of fields no wider than 32rem, the button as the last thing in it, why
- * the server refused above that button, and what is shown while the record
- * being edited is still on its way. The fields are the screen's, and so is
- * saving: this only says when it was asked for.
+ * column of fields no wider than 32rem, the button in the bar's right-hand corner,
+ * why the server refused, and what is shown while the record being edited is still
+ * on its way. The fields are the screen's, and so is saving: this only says when it
+ * was asked for.
+ *
+ * The button is there, and not under the last field, so that nobody scrolls a long
+ * form to its end to save one change (TASK-194). It is the form's own button by the
+ * form's id: Enter in a field presses it too.
  *
  * There is no «Cancel». The back button of the bar leaves, and leaving writes
  * nothing: with something written, it asks first (`LeaveGuard`).
  *
- * With no connection a save that cannot wait for one is not offered, and the
- * line above the button says why (Q-6). What is typed stays where it is.
+ * What there is to say about the save, why it failed or why it cannot be pressed
+ * with no connection (Q-6), stands at the end of the form and is held at the foot of
+ * what can be seen, over the pill or the keyboard, for as long as the end is further
+ * down. So it is in sight from any place of the form, and no field moves when it
+ * comes. What is typed stays where it is. Only a field with the cursor in it moves, and
+ * only when they would lie over it. Where the words and a field do not both have room they
+ * are not held: a refusal puts the keyboard away and is brought into view instead, and why
+ * the button is held the shell says in two words under the bar (`heldBy`).
  *
  * So it does when the record is deleted from another device: the form cannot be
  * saved any more, but what was written in it is not taken away in mid-word.
  */
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
-import { askUnfinished, Button, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
-import { LoaderCircleIcon } from '@lucide/vue';
+import { useElementSize } from '@vueuse/core';
+import { askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
-import { usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { keyboardUp, roomOver, seenHeight } from '@/shared/layout/view-edges';
 import type { ScreenState } from '@/shared/query/screen-state';
 import ChangedElsewhere from './ChangedElsewhere.vue';
 import type { Say } from './changed-fields';
@@ -41,7 +52,11 @@ const props = withDefaults(
   defineProps<{
     /** «Новый счёт», «Изменить счёт». */
     title: string;
-    /** What the button does, with the thing it does it to: «Создать счёт». */
+    /**
+     * What the button does, with the thing it does it to: «Создать счёт». It is the
+     * button's name; the bar has room for the first word of it, «Создать», beside the
+     * title that says the thing.
+     */
     submitLabel: string;
     /** From `useDraft`: whether there is something here to lose, and whether its save is done with the form. */
     draft?: FormDraft | undefined;
@@ -94,7 +109,7 @@ const props = withDefaults(
 const emit = defineEmits<{ submit: []; retry: [] }>();
 defineSlots<{
   default(): unknown;
-  /** Under the button, quieter than it: «Завершить сегодня», «Удалить». */
+  /** Under the fields, and never in the bar: «Завершить сегодня», «Удалить». */
   after?(): unknown;
   /** Where to go from a record that is not there. */
   missing?(): unknown;
@@ -119,13 +134,88 @@ const shown = computed(() => (orphaned.value ? 'ready' : props.state));
 const held = computed(() => orphaned.value || (!online.value && !props.keptOffline));
 /** From the press until the form is gone, not only until the answer. */
 const writing = computed(() => props.busy || props.draft?.held.value === true);
+const formId = useId();
 const heldId = useId();
 const errorId = useId();
 /* A save refused for this very reason has just said the same thing. */
 const reason = computed(() => {
   if (orphaned.value) return props.error === t('form.gone') ? '' : t('form.gone');
-  return held.value && props.error !== t('offline.notSaved') ? t('form.offline') : '';
+  if (!held.value || props.error === t('offline.notSaved')) return '';
+  /* Beside a refusal there is no room for more, and the field with the cursor needs it. */
+  return props.error ? t('connection.offline') : t('form.offline');
 });
+
+usePageAction(() =>
+  shown.value === 'ready'
+    ? {
+        label: props.submitLabel.split(' ')[0]!,
+        ariaLabel: props.submitLabel,
+        form: formId,
+        disabled: held.value,
+        pending: writing.value,
+        describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
+        heldBy:
+          held.value && !fits.value
+            ? t(orphaned.value ? 'form.goneShort' : 'connection.offline')
+            : undefined,
+        testid: 'form-submit',
+      }
+    : null,
+);
+
+const words = useTemplateRef<HTMLElement>('words');
+const { width, height } = useElementSize(words, undefined, { box: 'border-box' });
+const root = document.documentElement;
+/**
+ * Whether the words and a field both have room between the bar and the keyboard, or the
+ * lower edge. Nothing else decides where the words are: not how wide the form is, nor
+ * how large the text. With room they are held at the foot; without it they stand at the
+ * end of the form.
+ */
+const fits = ref(true);
+/** A refusal is on its way into view, and the keyboard goes to make room for it. */
+let givingRoom = false;
+/**
+ * The browser brings a field into view as the cursor goes in. After that the words may
+ * come, grow or rise, and the bar may come down over it with the top of what is seen.
+ */
+async function settle(refused = false) {
+  if (!words.value) return;
+  const active = document.activeElement;
+  const field = active instanceof HTMLElement && form.value?.contains(active) ? active : null;
+  const row = (field ?? form.value?.querySelector('input'))?.closest<HTMLElement>(
+    '[data-field-shell]',
+  );
+  const need = (row ?? field)?.offsetHeight ?? 0;
+  fits.value = !height.value || roomOver(words.value) - height.value >= need;
+  root.style.setProperty('--form-word', `${fits.value ? Math.ceil(height.value) : 0}px`);
+  if (refused && !fits.value && field && keyboardUp()) {
+    givingRoom = true;
+    field.blur();
+    return;
+  }
+  await nextTick();
+  if (refused && !fits.value) words.value?.scrollIntoView({ block: 'nearest' });
+  else if (field && (height.value || keyboardUp())) {
+    if (fits.value) row?.scrollIntoView({ block: 'nearest' });
+    field.scrollIntoView({ block: 'nearest' });
+  }
+}
+watch([width, height], () => settle());
+watch(seenHeight, () => {
+  void settle(givingRoom);
+  givingRoom = false;
+});
+watch(
+  [() => props.error, reason],
+  ([error], [was]) => {
+    /* Its size is told a moment later, and whether there is room depends on it. */
+    height.value = words.value?.offsetHeight ?? 0;
+    void settle(!!error && error !== was);
+  },
+  { flush: 'post' },
+);
+onScopeDispose(() => root.style.removeProperty('--form-word'));
 
 /** A date half written is known only to its control, so the fields are asked first. */
 function somethingToLose(): boolean {
@@ -169,13 +259,15 @@ const pressed = ref(false);
 watch(
   writing,
   async (busy) => {
-    const button = form.value?.querySelector<HTMLElement>('[type="submit"]');
+    const button = document.querySelector<HTMLElement>(`[type="submit"][form="${formId}"]`);
     if (busy) {
       pressed.value = document.activeElement === button;
       return;
     }
     await nextTick();
-    if (pressed.value && document.activeElement === document.body) button?.focus();
+    /* It is always in sight, and a browser that brings it there would move the form instead. */
+    if (pressed.value && document.activeElement === document.body)
+      button?.focus({ preventScroll: true });
   },
   { flush: 'sync' },
 );
@@ -209,9 +301,10 @@ watch(
       @retry="emit('retry')"
     />
 
-    <div v-else class="flex flex-col gap-6">
+    <div v-else class="@container/form flex flex-col gap-6">
       <!-- `novalidate`: the browser stops at the first field and speaks its own language. -->
       <form
+        :id="formId"
         ref="form"
         novalidate
         class="flex flex-col gap-6"
@@ -219,44 +312,36 @@ watch(
         @submit.prevent="press"
       >
         <slot />
-
-        <div class="flex flex-col gap-3">
-          <p v-if="props.error" :id="errorId" role="alert" class="text-destructive text-sm">
-            {{ props.error }}
-          </p>
-          <!-- Always there, so that a screen reader hears it fill in. -->
-          <p
-            :id="heldId"
-            role="status"
-            class="text-ink text-sm empty:-mb-3"
-            data-testid="form-offline"
-          >
-            {{ reason }}
-          </p>
-          <Button
-            type="submit"
-            size="lg"
-            class="h-auto min-h-12 w-full rounded-xl text-base whitespace-normal"
-            :disabled="writing || held"
-            :aria-describedby="held ? (reason ? heldId : errorId) : undefined"
-            :aria-busy="writing ? 'true' : undefined"
-            data-testid="form-submit"
-          >
-            <LoaderCircleIcon
-              v-if="writing"
-              aria-hidden="true"
-              class="size-5 animate-spin motion-reduce:animate-none"
-            />
-            {{ props.submitLabel }}
-          </Button>
-        </div>
       </form>
-      <!-- With large text a word is wider than a small phone: the button grows instead. -->
+      <!-- With large text a word is wider than a small phone: a button grows instead. -->
       <div
         v-if="$slots.after && !orphaned"
         class="border-line flex flex-col gap-2 border-t pt-4 [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:whitespace-normal"
       >
         <slot name="after" />
+      </div>
+      <!--
+        Last of all, so that its coming moves nothing, a «Delete» under the finger
+        included. The live line is there from the start, to be heard as it fills in.
+        No transition: with less motion every change is one of a tick, and the words
+        would be measured before their padding has come.
+      -->
+      <div
+        ref="words"
+        class="bottom-[calc(var(--page-foot)+8px)] z-10 flex flex-col gap-2 text-sm leading-[min(1.43em,1rem+4px)] transition-none"
+        :class="[
+          fits ? 'sticky' : 'static',
+          (props.error || reason) &&
+            'bg-surface-raised shadow-card border-line rounded-xl border px-[12px] py-[10px]',
+        ]"
+        data-testid="form-words"
+      >
+        <p v-if="props.error" :id="errorId" role="alert" class="text-destructive">
+          {{ props.error }}
+        </p>
+        <p :id="heldId" role="status" class="text-ink empty:-mt-2" data-testid="form-offline">
+          {{ reason }}
+        </p>
       </div>
       <SavedBefore :failure="props.failure" @open="openSaved($event.id)" @another="press" />
       <ChangedElsewhere

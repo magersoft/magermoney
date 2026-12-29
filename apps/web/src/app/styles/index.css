@@ -18,25 +18,33 @@
    * What stands over the page: the bar at the top and, on a phone, the pill with
    * its "+" at the bottom. A field the browser or `focusFirstInvalid` brings into
    * view stops short of them, with 8px to spare. The bar says its own height
-   * (`AppHeader`); before it does, it is one line. The rest is in `em`: here it
+   * (`AppHeader`); before it does, it is one line. A phone's keyboard takes its part
+   * too (`view-edges.ts`), and so do the words over the foot of a form
+   * (`EntityForm`). The rest is in `em`: here it
    * is the `rem` the pill is drawn in, but WebKit keeps the old one in this
    * property when the text is made larger.
    */
   html {
-    scroll-padding-block: calc(var(--top-bar, calc(env(safe-area-inset-top) + 3.5em + 1px)) + 8px)
-      calc(env(safe-area-inset-bottom) + 0.75em + 88px);
+    --under-bar: calc(
+      var(--view-top, 0px) + var(--top-bar, calc(env(safe-area-inset-top) + 3.5em + 1px)) + 8px
+    );
+    --over-pill: calc(env(safe-area-inset-bottom) + 0.75em + 80px);
+    --page-foot: max(var(--over-pill), var(--view-bottom, 0px));
+    scroll-padding-block: var(--under-bar) calc(var(--page-foot) + var(--form-word, 0px) + 8px);
   }
   @media (width >= 48rem) {
     html {
-      scroll-padding-bottom: 8px;
+      --over-pill: 0px;
     }
   }
 
+  html[data-keyboard] {
+    --over-pill: 0px;
+  }
+
   /* The line on the connection stands under the bar too. */
-  html:has([data-mark]) {
-    scroll-padding-top: calc(
-      var(--top-bar, calc(env(safe-area-inset-top) + 3.5em + 1px)) + 1.5em + 8px
-    );
+  html:has([data-mark], [data-testid='held-by']) {
+    scroll-padding-top: calc(var(--under-bar) + 1.5em);
   }
 
   main h1[tabindex='-1']:focus {

@@ -154,7 +154,7 @@ async function open(
     at,
     fetch,
     { props, global: { stubs: { Motion: { template: '<div><slot /></div>' } } } },
-    false,
+    screen === AccountFormPage,
     undefined,
     locale,
   );
@@ -456,7 +456,7 @@ describe('the account form', () => {
     await note().setValue('теперь 7654321');
     await show(false);
     expect(disabled(get('form-submit'))).toBe(false);
-    await get('form-submit').trigger('submit');
+    (get('form-submit').element as HTMLElement).click();
     await flushPromises();
     expect(ask).toHaveBeenCalledOnce();
     expect(sentTo(fetch, 'PATCH')).toEqual([]);

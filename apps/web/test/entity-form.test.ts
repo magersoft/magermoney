@@ -61,7 +61,7 @@ const Screen = defineComponent({
   },
 });
 
-const open = async (inShell = false) => {
+const open = async (inShell = true) => {
   const { wrapper } = await mountAt(
     Screen,
     '/',
@@ -126,28 +126,41 @@ describe('the form of an entity', () => {
     expect(wrapper.get('form').attributes('novalidate')).toBeDefined();
   });
 
-  it('ends its fields with one button as wide as they are; what is quieter stands under it', async () => {
+  it('is saved from the bar, and what ends the record stays under the fields', async () => {
     const { wrapper, submit } = await open();
-    expect(submit().classes()).toEqual(expect.arrayContaining(['w-full', 'min-h-12']));
-    const order = submit().element.compareDocumentPosition(
-      wrapper.get('[data-testid="delete"]').element,
-    );
-    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.findAll('[type="submit"]')).toHaveLength(1);
+    expect(submit().element.closest('header')).not.toBeNull();
+    expect(submit().text()).toBe('Создать');
+    expect(submit().attributes('aria-label')).toBe('Создать счёт');
+    expect(submit().attributes('form')).toBe(wrapper.get('form').attributes('id'));
+    expect(wrapper.get('header').text()).not.toContain('Удалить');
+    expect(wrapper.get('main [data-testid="delete"]').text()).toBe('Удалить');
+  });
+
+  it('sends the form it belongs to', async () => {
+    const { wrapper, field, submit } = await open();
+    await field('name').setValue('Карман');
+    await field('bank').setValue('Банк');
+    (submit().element as HTMLElement).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[aria-invalid="true"]')).toHaveLength(0);
   });
 
   it('while saving it keeps its word, turns, and cannot be pressed twice', async () => {
     const { wrapper, submit } = await open();
     busy.value = true;
     await flushPromises();
-    expect(submit().text()).toBe('Создать счёт');
+    expect(submit().text()).toBe('Создать');
     expect(submit().attributes('aria-busy')).toBe('true');
     expect(submit().attributes('disabled')).toBeDefined();
-    expect(submit().find('svg').exists()).toBe(true);
+    expect(submit().find('[data-testid="page-action-pending"]').exists()).toBe(true);
     await wrapper.get('form').trigger('submit');
     expect(wrapper.text()).not.toContain('Впишите название');
   });
 
-  it('says why the server refused above the button, and gives the button its focus back', async () => {
+  /* After everything else, so nothing on the screen moves as it comes; where it is seen, a browser knows. */
+  it('says why the server refused at the very end, and gives the button its focus back', async () => {
     const { wrapper, submit } = await open();
     (submit().element as HTMLButtonElement).focus();
     busy.value = true;
@@ -156,11 +169,13 @@ describe('the form of an entity', () => {
     failure.value = 'Не сохранилось';
     busy.value = false;
     await flushPromises();
-    const alert = wrapper.get('[role="alert"]');
+    const alert = wrapper.get('[data-testid="form-words"] [role="alert"]');
     expect(alert.text()).toBe('Не сохранилось');
     expect(
-      alert.element.compareDocumentPosition(submit().element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.element.compareDocumentPosition(wrapper.get('[data-testid="delete"]').element) &
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
+    expect(wrapper.get('[data-testid="form-words"]').classes()).toContain('sticky');
     expect(document.activeElement).toBe(submit().element);
   });
 

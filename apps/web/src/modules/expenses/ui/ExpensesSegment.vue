@@ -381,10 +381,7 @@ const STEP =
           </Button>
         </div>
       </div>
-      <div
-        class="month-groups flex min-w-0 flex-col gap-2"
-        :class="tools?.selecting && 'pb-[60dvh]'"
-      >
+      <div class="month-groups flex min-w-0 flex-col gap-2" :class="tools?.over && 'pb-[60dvh]'">
         <ExpenseTools
           ref="tools"
           :categories="categories"
