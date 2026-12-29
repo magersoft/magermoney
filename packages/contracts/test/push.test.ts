@@ -19,3 +19,18 @@ it('allows only direct https service URLs', () => {
     expect(PushEndpoint.safeParse(url).success).toBe(false);
   expect(PushPreferences.safeParse({ hour: 24 }).success).toBe(false);
 });
+it('rejects invalid local times independently of required fields', () => {
+  const preferences = {
+    balances: true,
+    payday: true,
+    expenses: true,
+    details: false,
+    hour: 10,
+    locale: 'en',
+    zone: 'Asia/Kathmandu',
+  };
+  expect(PushPreferences.safeParse(preferences).success).toBe(true);
+  for (const change of [{ hour: 24 }, { hour: -1 }, { hour: 1.5 }, { zone: 'Not/AZone' }]) {
+    expect(PushPreferences.safeParse({ ...preferences, ...change }).success).toBe(false);
+  }
+});

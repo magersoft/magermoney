@@ -55,3 +55,48 @@ it('keeps the subscription when a fresh query cache is claimed by the same perso
   expect(localStorage.getItem(DEVICE)).toBeNull();
   expect(request).toHaveBeenCalledOnce();
 });
+it('sends replacement encryption keys under the saved revision without a permission prompt', async () => {
+  const device = {
+    id: crypto.randomUUID(),
+    owner: crypto.randomUUID(),
+    revoke: crypto.randomUUID(),
+  };
+  localStorage.setItem(DEVICE, JSON.stringify(device));
+  const preferences = {
+    balances: true,
+    payday: true,
+    expenses: false,
+    details: false,
+    hour: 11,
+    locale: 'ru',
+    zone: 'UTC',
+  };
+  const revision = crypto.randomUUID();
+  const sub = {
+    options: {},
+    toJSON: () => ({
+      endpoint: 'https://web.push.apple.com/updated',
+      keys: { auth: 'changed', p256dh: 'changed' },
+    }),
+  };
+  const requestPermission = vi.fn();
+  vi.stubGlobal('Notification', { permission: 'granted', requestPermission });
+  vi.stubGlobal('navigator', {
+    serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }),
+    },
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ publicKey: 'test', current: { revision, preferences } }))
+    .mockResolvedValueOnce(Response.json({ revision: crypto.randomUUID(), preferences }));
+  const { connection } = await import('@/shared/notifications/device');
+  await connection({ fetch }, device.owner).load('ru');
+  expect(requestPermission).not.toHaveBeenCalled();
+  expect(fetch.mock.calls[1]?.[0]).toBe('/push/save');
+  expect(JSON.parse(fetch.mock.calls[1]?.[1].body)).toMatchObject({
+    ...device,
+    ...sub.toJSON(),
+    revision,
+  });
+});
