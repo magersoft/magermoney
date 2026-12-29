@@ -38,7 +38,7 @@ _Avoid_: Card, current account
 _Avoid_: Card (a card is a kind of Account), balance (that is the Account's amount)
 
 **Pinned account**:
-An Account the user chose to see on the Home screen, in the short list under the currencies. Once anything is pinned, the list is exactly the pinned Accounts. Nothing is pinned by default: until the first star the list is there only for a person with three Accounts or fewer, and the others open from their currency or on the Accounts screen. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
+An Account the user chose to see in the row of cards under the Home total. With no pins the row shows the first six active Accounts in the user’s order. Once anything is pinned, it shows exactly the pinned Accounts. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
