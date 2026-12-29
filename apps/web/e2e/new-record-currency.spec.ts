@@ -38,7 +38,7 @@ for (const { path, name, amount, currency } of FORMS)
     await page.goto(path);
     await page.getByTestId(name).locator('input').fill('Copper kettle');
     await page.getByTestId(amount).locator('input').fill('250');
-    const save = page.locator('main form button[type="submit"]');
+    const save = page.getByTestId('form-submit');
     await save.click();
     await expect(page.getByTestId(currency)).toContainText('Выберите валюту');
     expect(sent).toEqual([]);
