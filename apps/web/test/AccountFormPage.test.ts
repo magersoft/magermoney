@@ -78,7 +78,7 @@ const json = (body: unknown) =>
 async function mountForm(
   editing?: typeof created,
   inShell = false,
-  api: { profile?: unknown; currencies?: unknown[]; offline?: boolean } = {},
+  api: { accounts?: unknown[]; profile?: unknown; currencies?: unknown[]; offline?: boolean } = {},
 ) {
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     // With no connection the screen still has what it read before; only a write finds no network.
@@ -87,7 +87,7 @@ async function mountForm(
     if (path === '/me/currencies') return json(api.currencies ?? currencies);
     if (path === '/me') return json(await (api.profile ?? profileOf('USD', ['USD', 'EUR'])));
     if (path === '/accounts' && init?.method === 'POST') return json(created);
-    if (path === '/accounts' && editing) return json([editing]);
+    if (path === '/accounts') return json(api.accounts ?? (editing ? [editing] : []));
     return json([]);
   });
   const router = createRouter({
@@ -296,6 +296,47 @@ describe('AccountFormPage', () => {
     expect(style()).toContain('--mm-card-hue: 242');
     await w.get('[data-testid="form-bank"] input').setValue('');
     expect(style()).toContain('--mm-card-hue: 265');
+  });
+
+  it('previews the replacement in the full order, including archived banks', async () => {
+    const account = {
+      ...created,
+      kind: 'card',
+      firstBalance: { amount: '1', createdAt: '2025-01-03T00:00:00.000Z' },
+    };
+    const peer = {
+      ...account,
+      bank: 'Earlier',
+      id: '21111111-1111-4111-8111-111111111111',
+      archivedAt: '2025-01-05T00:00:00.000Z',
+      firstBalance: { amount: '1', createdAt: '2025-01-02T00:00:00.000Z' },
+    };
+    const later = {
+      ...account,
+      bank: 'Later',
+      id: '31111111-1111-4111-8111-111111111111',
+      firstBalance: { amount: '1', createdAt: '2025-01-04T00:00:00.000Z' },
+    };
+    const { w } = await mountForm(account, false, { accounts: [later, account, peer] });
+    await flushPromises();
+    const style = () => w.get('[data-testid="colorway-preview"]').attributes('style');
+    expect(style()).toContain('--mm-card-hue: 335');
+    await w.get('[data-testid="form-bank"] input').setValue('Z');
+    expect(style()).toContain('--mm-card-hue: 335');
+    await w.get('[data-testid="form-bank"] input').setValue('Earlier');
+    expect(style()).toContain('--mm-card-hue: 242');
+  });
+
+  it('inserts a new bank before undated banks only once an opening balance is typed', async () => {
+    const { w } = await mountForm(undefined, false, {
+      accounts: [{ ...created, kind: 'card', bank: 'Alpha' }],
+    });
+    await flushPromises();
+    const style = () => w.get('[data-testid="colorway-preview"]').attributes('style');
+    await w.get('[data-testid="form-bank"] input').setValue('Zulu');
+    expect(style()).toContain('--mm-card-hue: 335');
+    await w.get('[data-testid="form-opening"] input').setValue('5');
+    expect(style()).toContain('--mm-card-hue: 242');
   });
 
   it('opens an account on the colour it is already painted in', async () => {

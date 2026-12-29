@@ -56,3 +56,15 @@ it('settles ties by name and puts banks without dates last', () => {
   ]);
   expect(['B', 'C', 'A'].map((name) => colours.bank(name))).toEqual(BANK_FILLS.slice(0, 3));
 });
+
+it('uses the instant, even for an older record without milliseconds', () => {
+  const first = {
+    ...entry(1, 'Zulu'),
+    firstBalance: { amount: '0', createdAt: '2026-04-04T12:00:00Z' },
+  };
+  const next = {
+    ...entry(2, 'Alpha'),
+    firstBalance: { amount: '0', createdAt: '2026-04-04T12:00:00.001Z' },
+  };
+  expect(bankColours([next, first]).account(first.id)).toEqual(BANK_FILLS[0]);
+});

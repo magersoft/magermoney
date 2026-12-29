@@ -16,7 +16,7 @@
  * hairline edge) still belongs to the theme.
  *
  * Two kinds of colour live here, and they earn their guarantees differently.
- * The named colorways are design decisions — eight hand-picked fills, each
+ * The named colorways and bank colours are hand-picked fills, each
  * carrying its own contrast test. The colour a currency gets is a rule applied
  * to a hue, so it is proven across all 360° instead, the way the pastel wheel
  * was (`test/tokens-contrast.test.ts`).

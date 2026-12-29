@@ -1,3 +1,4 @@
+import { bankShares } from '../src/modules/accounts/application/bank-shares';
 import { describe, expect, it } from 'vitest';
 import type { AccountDto } from '@magermoney/contracts';
 import { CurrencyRegistry, Decimal, RateTable, type Currency } from '@magermoney/domain';
@@ -145,7 +146,6 @@ describe('the list of accounts by provider', () => {
   });
 });
 
-import { bankShares } from '../src/modules/accounts/application/bank-shares';
 describe('bank shares', () => {
   const groups = (balances: string[]) =>
     sections(balances.map((balance, i) => dto(String(i), { bank: 'B' + i, balance })));

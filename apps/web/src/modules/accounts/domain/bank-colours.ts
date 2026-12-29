@@ -3,8 +3,8 @@ import { BANK_FILLS, GRAPHITE, cardFill, type CardFill } from '@magermoney/ui';
 
 type Entry = Pick<AccountDto, 'id' | 'bank' | 'kind' | 'firstBalance' | 'colorway'>;
 const key = (name: string) => name.trim().normalize('NFC').toLowerCase();
-const before = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const time = (a: Entry) => a.firstBalance?.createdAt ?? '~';
+const before = <T extends number | string>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
+const time = (a: Entry) => (a.firstBalance ? Date.parse(a.firstBalance.createdAt) : Infinity);
 
 /** The entire /accounts answer, including the archive. No filters or amount ordering. */
 export function bankColours(accounts: readonly Entry[]) {
