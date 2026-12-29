@@ -16,6 +16,9 @@ export function browserHistory(first: string) {
   const location = at(first);
   /** Steps the page itself has asked for, not made yet. */
   let asked: number[] = [];
+  /** How long each of the next steps takes; with none left they wait for `arrive`. */
+  let slow: number[] = [];
+  let made: ReturnType<typeof setTimeout>[] = [];
   const put = (state: unknown, url: string) => {
     entries[index] = { url: new URL(url, 'https://app.test').href, state: structuredClone(state) };
     Object.assign(location, at(url));
@@ -32,7 +35,11 @@ export function browserHistory(first: string) {
       put(state, url);
     },
     replaceState: (state: unknown, _: string, url: string) => put(state, url || location.pathname),
-    go: (steps: number) => void asked.push(steps),
+    go(steps: number) {
+      const wait = slow.length ? slow.shift() : undefined;
+      if (wait === undefined) asked.push(steps);
+      else made.push(setTimeout(() => step(steps), wait));
+    },
   };
   const step = (by: number): boolean => {
     if (!by || !entries[index + by]) return false;
@@ -50,8 +57,14 @@ export function browserHistory(first: string) {
     person: step,
     /** The first step the page has asked for is made. */
     arrive: () => (asked.length ? step(asked.shift()!) : false),
+    /** The next steps the page asks for are made by themselves, each after so many milliseconds. */
+    takes: (...waits: number[]) => void (slow = waits),
     /** What the page has asked for never happens: another move has taken its place. */
-    lose: () => void (asked = []),
+    lose() {
+      made.forEach(clearTimeout);
+      made = [];
+      asked = [];
+    },
     get waiting() {
       return asked.length;
     },

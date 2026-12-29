@@ -18,8 +18,13 @@ import { createRouter, type Router, type RouterHistory, type RouterOptions } fro
 type Listener = Parameters<RouterHistory['listen']>[0];
 type Move = Parameters<Listener>[2];
 
-/** Longer than a step takes on a slow phone: one asked for twice may go too far. */
-const LOST = 250;
+/**
+ * Longer than any step takes: one asked for twice goes too far where a screen is
+ * ahead (TASK-187). Nobody waits for it: a way back that a quick step took away
+ * is asked for again by the event of that step, and this is only for one that
+ * was lost with no event.
+ */
+const LOST = 1000;
 /** A browser that will not go back is not asked for ever: the next move is measured from the screen all the same. */
 const TRIES = 8;
 
@@ -37,6 +42,7 @@ export function createSteadyRouter(options: RouterOptions): Router {
   function stop(): void {
     returning = false;
     clearTimeout(timer);
+    next = 0;
   }
   function goHome(): void {
     clearTimeout(timer);
@@ -46,9 +52,8 @@ export function createSteadyRouter(options: RouterOptions): Router {
       browser.go(steps);
       return;
     }
-    stop();
     const after = next;
-    next = 0;
+    stop();
     if (after) browser.go(after);
   }
 
