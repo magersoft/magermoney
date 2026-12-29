@@ -187,7 +187,10 @@ async function settle(refused = false) {
     '[data-field-shell]',
   );
   const need = (row ?? field)?.offsetHeight ?? 0;
+  const inSight = fits.value;
   fits.value = !height.value || roomOver(words.value) - height.value >= need;
+  /* Turned, or with a taller bar, the page lets the refusal go, and it must not go from sight. */
+  if (inSight && !fits.value && props.error && !field) refused = true;
   root.style.setProperty('--form-word', `${fits.value ? Math.ceil(height.value) : 0}px`);
   if (refused && !fits.value && field && keyboardUp()) {
     givingRoom = true;

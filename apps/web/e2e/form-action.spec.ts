@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
-import { withKeyboard } from './support/phone-keyboard';
+import { keyboardStands, pageStands, withKeyboard } from './support/phone-keyboard';
 
 /**
  * What a form is sent with stands in the bar (TASK-194), in Chromium and WebKit:
@@ -295,6 +295,7 @@ test('a refusal never lies over the field that is being typed in', async ({
   await onSave(page, refuse);
   const amount = page.locator('[data-testid="source-gross"] input');
   await amount.focus();
+  await keyboardStands(page, 280, 50);
   await scrollTo(page, 0);
   await amount.fill('4100');
   await amount.press('Enter');
@@ -310,6 +311,7 @@ test('a refusal never lies over the field that is being typed in', async ({
   await context.setOffline(false);
   // The keyboard comes back over words that are there already.
   await amount.blur();
+  await keyboardStands(page, 0);
   await scrollTo(page, 0);
   await amount.focus();
   await expect.poll(() => cursorSeen(page)).toBe(true);
@@ -327,6 +329,7 @@ test('with large text on a small phone a refusal is seen to its last word', asyn
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   await nameOf(page).fill('Work 2');
   await nameOf(page).blur();
+  await keyboardStands(page, 0);
   const { x, y, width, height } = (await save(page).boundingBox())!;
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await expect(words(page).getByRole('alert')).toBeVisible();
@@ -436,6 +439,27 @@ test('where there is no room for a refusal beside the field, the two take turns'
   await expect.poll(() => cursorSeen(page)).toBe(true);
 });
 
+test('a refusal that has lost its room as the phone was turned is still in sight', async ({
+  page,
+  person,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await withKeyboard(page, 300, 50);
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await onSave(page, refuse);
+  await expect(nameOf(page)).toHaveValue('Work');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await nameOf(page).fill('Work 2');
+  await nameOf(page).blur();
+  await keyboardStands(page, 0);
+  await save(page).tap();
+  await expect.poll(() => read(page)).toBe(true);
+  await expect(words(page)).toHaveCSS('position', 'sticky');
+  await page.setViewportSize({ width: 844, height: 320 });
+  await expect(words(page)).toHaveCSS('position', 'static');
+  await expect.poll(() => read(page)).toBe(true);
+});
+
 /*
  * iOS shares what the keyboard takes between the two edges as it likes. What is left
  * of the screen is the same, so what becomes of the field and the refusal is too.
@@ -462,8 +486,10 @@ for (const { width, height, text, keys, moves, both } of ROOMS)
       const amount = page.locator(`[data-testid="${name}"] input`);
       await expect(amount).toHaveValue(/\d/);
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+      await pageStands(page);
       await amount.focus();
       await amount.fill('41');
+      await keyboardStands(page, keys, moved);
       await amount.evaluate((el) => {
         const bar = document.querySelector('header')!.getBoundingClientRect().bottom;
         window.scrollBy(0, el.getBoundingClientRect().top - bar - 21);

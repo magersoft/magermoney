@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
+import { pageStands } from './support/phone-keyboard';
 
 /**
  * The Plan as the audit read it: two expenses are in sight on a phone without
@@ -550,6 +551,7 @@ test('move stays within the panel with large type on a small phone', async ({ pa
   await page.getByTestId('expenses-select').click();
   await page.getByRole('checkbox', { name: /Музыка/ }).press('Space');
   await page.getByTestId('move-target').locator('select').selectOption('new');
+  await pageStands(page);
   const panel = page.getByTestId('move-panel');
   const submit = page.getByTestId('move-submit');
   // Over the rows it would leave none of them whole, so it stands before them.
@@ -598,6 +600,7 @@ for (const [width, height] of [
     await page.getByTestId('expenses-select').click();
     const panel = page.getByTestId('move-panel');
     await expect(panel).toBeVisible();
+    await pageStands(page);
     const row = page.locator('[data-testid^="expense-row-"]').filter({ hasText: 'Музыка' });
     /* In the middle of what is seen: Playwright's own scrolling is content with an edge. */
     await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -640,6 +643,7 @@ test('on a phone held upright the panel of a move stays in sight over the pill',
     await page.getByTestId('expenses-select').click();
     for (const target of ['', 'new']) {
       if (target) await page.getByTestId('move-target').locator('select').selectOption(target);
+      await pageStands(page);
       for (const y of [0, 99_999]) {
         await page.evaluate((y) => window.scrollTo(0, y), y);
         const at = await around(page);
