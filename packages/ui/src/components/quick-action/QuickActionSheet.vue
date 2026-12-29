@@ -291,14 +291,29 @@ const amountInput = useTemplateRef<InstanceType<typeof MoneyInput>>('amountInput
 function startOver() {
   amountInput.value?.forget();
   written.forget();
-  showStart();
-  resumeAmount();
-}
-function showStart() {
   panel()?.scrollTo(0, 0);
   panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
+  resumeAmount();
 }
-defineExpose({ resumeAmount, startOver, showStart });
+
+/** Keep the kinds in sight unless they would push the amount below the fold at large text sizes. */
+function showAccount() {
+  const sheet = panel();
+  const room = whole.value ? sheet : sheet?.querySelector('[data-slot="quick-action-body"]');
+  const account = sheet?.querySelector('[data-slot="quick-action-accounts"]');
+  const amount = sheet?.querySelector('[data-slot="quick-action-amount"]');
+  if (!room || !account || !amount) return;
+  const view = room.getBoundingClientRect();
+  const top = account.getBoundingClientRect().top;
+  const bottom = amount.getBoundingClientRect().bottom;
+  /* Share the spare room on a short screen. Even the usual scroll padding can hide the last digit. */
+  const inset = Math.max(0, Math.min(16, (view.height - (bottom - top)) / 2));
+  room.scrollTo(
+    0,
+    bottom + room.scrollTop > view.bottom ? room.scrollTop + top - view.top - inset : 0,
+  );
+}
+defineExpose({ resumeAmount, startOver, showAccount });
 </script>
 
 <template>

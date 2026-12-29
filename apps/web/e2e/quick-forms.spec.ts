@@ -613,6 +613,30 @@ const sideways = (page: Page) =>
   });
 const FITS = { sheet: 0, field: 0, digits: 0 };
 
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  test(`choosing an account shows it and the amount together at 200% on ${width}px`, async ({
+    page,
+    person,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await person.createAccount('First');
+    const daily = await person.createAccount('На каждый день');
+    await largeText(page, person, 'ru');
+    await plus(page);
+    await page.getByTestId(`balance-pick-${daily.id}`).click();
+
+    await expect(page.getByTestId('balance-account')).toBeInViewport({ ratio: 1 });
+    await expect(sheetOf(page).locator('[data-slot="quick-action-amount"]')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(amountOf(page)).not.toBeFocused();
+    await expect(confirmOf(page)).toBeInViewport({ ratio: 1 });
+  });
+
 for (const locale of ['ru', 'en'] as const)
   test(`with the text twice as large the whole amount is in sight on 320px, ${locale}`, async ({
     page,

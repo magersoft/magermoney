@@ -190,7 +190,7 @@ async function pick(id: string, keyboard = false) {
   picked.value = id;
   listOpen.value = false;
   await nextTick();
-  sheet.value?.showStart();
+  sheet.value?.showAccount();
   if (keyboard) sheet.value?.resumeAmount();
 }
 async function pickAnother() {
@@ -647,6 +647,7 @@ function openSaved() {
         :label="t('accounts.balance.account')"
         :value="account.name"
         :error="lost"
+        class="gap-[12px] py-[8px] [&_[data-slot=row-chevron]]:size-[20px]"
         data-testid="balance-account"
         @open="pickAnother"
       />
