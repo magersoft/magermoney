@@ -297,6 +297,16 @@ describe('how a write ended after its form was let go of', () => {
     expect(words()).toEqual([title, description]);
   });
 
+  it('names the closed month an inflow has gone into, for its result is another one now', async () => {
+    inScope(useWriteWords);
+    tellLate({ kind: 'inflow', closedMonth: '2026-11' });
+    await nextTick();
+    expect(words()).toEqual([
+      'Поступление: записано в закрытый месяц',
+      'Ноябрь 2026: выросли «Поступило» и «Ушло», остатки прежние.',
+    ]);
+  });
+
   it('never tells to try again what is not there any more, nor to check the data of a broken server', () => {
     for (const { write } of [ru, en]) {
       const all = Object.values(write.why).join(' ');

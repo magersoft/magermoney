@@ -15,7 +15,7 @@
  */
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatDayAndMonth } from '@/shared/dates/format';
+import { formatDayAndMonth, formatMonth } from '@/shared/dates/format';
 import { formatMoney, formatRate } from '@/shared/money/format';
 import SuggestedAmount from '@/shared/money/SuggestedAmount.vue';
 import { useTaken } from '@/shared/money/use-taken';
@@ -557,6 +557,13 @@ function wordsFor(from: string): () => string {
   };
 }
 
+/** It goes into a month the person has seen closed: they are told that its result is another one now. */
+const withClosed = (what: () => string, month: string | null | undefined) =>
+  month
+    ? () =>
+        `${what()} ${t('written.closedMonth', { month: formatMonth(`${month}-01`, locale.value as DateLocale) })}`
+    : what;
+
 /** What the person has changed of an inflow that is there. */
 const changesOf = (seen: InflowDto) =>
   inflowChanges(seen, {
@@ -622,7 +629,7 @@ async function submit() {
             ? { parked: true, what }
             : {
                 parked: false,
-                what,
+                what: withClosed(what, made.closedMonth),
                 undo: undoOf(made),
                 left: newSource ? () => t('written.sourceKept', { name: from }) : undefined,
               },

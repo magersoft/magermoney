@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
+import enCountry from '../src/locales/country.en.json';
+import ruCountry from '../src/locales/country.ru.json';
 import enEntry from '../src/locales/en.json';
 import ruEntry from '../src/locales/ru.json';
 import enVessel from '../src/locales/vessel.en.json';
@@ -10,9 +12,10 @@ import { appTranslationKeys, translationReferences } from './locale-source';
 
 type Dictionary = { [key: string]: string | Dictionary };
 
-// The words of the vessel come with Home (`useVesselWords`), not with the entry.
-const ru = { ...ruEntry, dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard } };
-const en = { ...enEntry, dashboard: { ...enEntry.dashboard, ...enVessel.dashboard } };
+// The words of the vessel come with Home (`useVesselWords`), and the countries with the
+// screens that name them (`useCountryWords`), not with the entry.
+const ru = { ...ruEntry, ...ruCountry, dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard } };
+const en = { ...enEntry, ...enCountry, dashboard: { ...enEntry.dashboard, ...enVessel.dashboard } };
 
 function leaves(dictionary: Dictionary, prefix = ''): Map<string, string> {
   const entries = Object.entries(dictionary).flatMap(([name, value]): [string, string][] => {

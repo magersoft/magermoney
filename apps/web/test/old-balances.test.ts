@@ -15,6 +15,7 @@ import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vu
 import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap.js';
 import { NoAnswerError } from '../src/shared/api/read-time.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /** Balances nobody has updated for long, and the round that puts them right (TASK-158). */
 const COLD = '11111111-1111-4111-8111-111111111111';
@@ -129,7 +130,7 @@ const tap = async (
 const save = () => press(body().get('[data-slot="quick-action-confirm"]'));
 
 const write = async (id: string, init: RequestInit) => {
-  const input = JSON.parse(String(init.body)) as { amount: string };
+  const input = typedBody(init.body) as { amount: string };
   sent.push({ id, body: input, key: new Headers(init.headers).get('idempotency-key') });
   const refused = await answer?.();
   if (refused) return refused;

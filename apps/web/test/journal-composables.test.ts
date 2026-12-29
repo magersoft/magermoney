@@ -11,9 +11,11 @@ import {
   useEditBalance,
 } from '../src/modules/accounts/application/use-record-balance.js';
 import {
+  useCreateInflow,
   useDeleteInflow,
   useUpdateInflow,
 } from '../src/modules/income/application/use-inflow-mutations.js';
+import type { DeleteInflowVars } from '../src/modules/income/application/mutation-defaults.js';
 import {
   useDeleteTransfer,
   useUpdateTransfer,
@@ -27,6 +29,18 @@ const TRANSFER_ID = '55555555-5555-4555-8555-555555555555';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const transferDto: TransferDto = {
+  id: TRANSFER_ID,
+  fromAccountId: A,
+  toAccountId: '33333333-3333-4333-8333-333333333333',
+  amountSent: '7',
+  amountReceived: '7',
+  occurredAt: '2026-09-11T00:00:00.000Z',
+  note: 'rent',
+  realisedRate: null,
+  fee: '0',
+};
 
 /** Each sheet's edit and delete, called the way the sheet calls it. */
 const writes = [
@@ -56,7 +70,8 @@ const writes = [
   {
     name: 'correcting an inflow',
     use: useUpdateInflow,
-    send: (w: ReturnType<typeof useUpdateInflow>) => w.update(INFLOW_ID, { amount: '450' }, [], {}),
+    send: (w: ReturnType<typeof useUpdateInflow>) =>
+      w.update(INFLOW_ID, { amount: '450' }, [], inflowDto),
     answer: () => json({ ...inflowDto, amount: '450' }),
   },
   {
@@ -68,19 +83,9 @@ const writes = [
   {
     name: 'correcting a transfer',
     use: useUpdateTransfer,
-    send: (w: ReturnType<typeof useUpdateTransfer>) => w.update(TRANSFER_ID, { note: 'rent' }, {}),
-    answer: () =>
-      json({
-        id: TRANSFER_ID,
-        fromAccountId: A,
-        toAccountId: '33333333-3333-4333-8333-333333333333',
-        amountSent: '7',
-        amountReceived: '7',
-        occurredAt: '2026-09-11T00:00:00.000Z',
-        note: 'rent',
-        realisedRate: null,
-        fee: '0',
-      }),
+    send: (w: ReturnType<typeof useUpdateTransfer>) =>
+      w.update(TRANSFER_ID, { note: 'rent' }, transferDto),
+    answer: () => json(transferDto),
   },
   {
     name: 'deleting a transfer',
@@ -116,6 +121,47 @@ function mountWrite<W>(
 
 afterEach(() => {
   onlineManager.setOnline(true);
+});
+
+it('takes back an inflow by its own fields, and not by what the answer said of a closed month', async () => {
+  const { write, queryClient } = mountWrite(useCreateInflow, async () =>
+    json({ code: 'internal', message: '' }, 500),
+  );
+  const undo = write().undoOf({ ...inflowDto, version: '7', closedMonth: '2026-11' });
+  await undo().catch(() => undefined);
+  const [deletion] = queryClient.getMutationCache().getAll();
+  const { edit } = deletion!.state.variables as DeleteInflowVars;
+  expect(edit?.known).toHaveLength(1);
+  expect(edit!.known[0]).toMatchObject({ amount: inflowDto.amount });
+  expect(edit!.known[0]).not.toHaveProperty('closedMonth');
+});
+
+describe('a change says what it leaves on the Accounts', () => {
+  /* By this the server tells it from a change made elsewhere (ADR 0008). */
+  const movesOf = (qc: QueryClient) =>
+    (qc.getMutationCache().getAll()[0]!.state.variables as { moves?: object }).moves;
+  const lost = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each([
+    { of: 'a new amount', input: { amount: '450' }, moves: { [A]: '450' } },
+    { of: 'the note alone', input: { note: 'mine' }, moves: { [A]: '500' } },
+    { of: 'no account', input: { accountId: null, creditedAmount: null }, moves: {} },
+  ])('an inflow: $of', async ({ input, moves }) => {
+    const { write, queryClient } = mountWrite(useUpdateInflow, lost);
+    onlineManager.setOnline(false);
+    const seen = { ...inflowDto, accountId: A, creditedAmount: '500' };
+    await write().update(INFLOW_ID, input, [A], seen);
+    expect(movesOf(queryClient)).toEqual(moves);
+  });
+
+  it('a transfer: on both, with a sign', async () => {
+    const { write, queryClient } = mountWrite(useUpdateTransfer, lost);
+    onlineManager.setOnline(false);
+    await write().update(TRANSFER_ID, { amountSent: '9', amountReceived: '8' }, transferDto);
+    expect(movesOf(queryClient)).toEqual({ [A]: '-9', [transferDto.toAccountId]: '8' });
+  });
 });
 
 describe('an edit or a delete from a sheet', () => {

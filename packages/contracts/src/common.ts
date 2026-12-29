@@ -28,6 +28,47 @@ export const SavedBeforeSchema = z.object({
 });
 export type SavedBefore = z.infer<typeof SavedBeforeSchema>;
 
+/** How many of the operations in question are named; of the rest only the number is told. */
+export const MOVED_BY_SHOWN = 3;
+/** One operation the person did not know of when they wrote theirs. */
+export const MovedBySchema = z.object({
+  kind: z.enum(['transfer', 'inflow', 'balance']),
+  /** They knew of the record, and it was changed since: `amount` is what it is now. */
+  edited: z.boolean(),
+  /** What it puts on the Account, with a sign. Of a balance written anew, that balance. */
+  amount: DecimalString,
+  /** The other Account of a Transfer, the source of an Inflow. */
+  name: z.string().nullable(),
+  /** When it reached the server. */
+  cameAt: z.iso.datetime(),
+  /** What it is dated by: an Inflow by a day, the others by a moment. */
+  recordedAt: z.iso.datetime(),
+  receivedOn: IsoDateSchema.nullable(),
+});
+export type MovedBy = z.infer<typeof MovedBySchema>;
+
+/**
+ * With `balance_moved` and `balance_written_since`: an Account in question, what has come
+ * there since, and what to choose from.
+ */
+export const MovedBalanceSchema = z.object({
+  accountId: z.uuid(),
+  /** What is on the Account now. */
+  balance: DecimalString,
+  /**
+   * What it would be with this write and with all that has come since. Null where that
+   * is not to be worked out: the balance itself was written anew, or a record the person
+   * knew of was changed, and what it was before is not kept.
+   */
+  together: DecimalString.nullable(),
+  /** The newest entry of it: goes back in `written.over` with the answer. Null when none is left. */
+  entryId: z.uuid().nullable(),
+  /** What the question is about, newest first, and how many more there are. */
+  since: z.array(MovedBySchema),
+  more: z.number().int().min(0),
+});
+export type MovedBalance = z.infer<typeof MovedBalanceSchema>;
+
 export const ErrorDtoSchema = z
   .object({
     code: z.string(),
@@ -40,6 +81,8 @@ export const ErrorDtoSchema = z
     saved: SavedBeforeSchema.optional(),
     /** With `record_changed`: the record as it is now, or null when it is not there any more. */
     current: z.looseObject({}).nullable().optional(),
+    /** With `balance_moved` and `balance_written_since`: what to choose from. */
+    moved: z.array(MovedBalanceSchema).optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;

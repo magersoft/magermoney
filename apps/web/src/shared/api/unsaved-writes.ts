@@ -6,9 +6,11 @@ import {
   type NetworkMode,
   type QueryClient,
 } from '@tanstack/vue-query';
+import { MOVED_BY_SHOWN, type MovedBalance } from '@magermoney/contracts';
 import { ApiError, isNetworkFailure } from './client';
 import { deletionOver, editOver, RecordChangedError, type Conflict, type EditStamp } from './edits';
 import { KEY_LIFETIME, settleKey } from './idempotency';
+import { tellLate } from './late-answers';
 import {
   followWrite,
   markListed,
@@ -20,6 +22,7 @@ import {
 import { OFFLINE_KEY, UnsentRowError } from './pending-ids';
 import { mayWait } from './session-hold';
 import { afterWaiting, isSilentWrite, LET_GO_AFTER } from './write-time';
+import type { WrittenVars } from './written';
 
 /**
  * Where the writes that never got saved are kept. Under `OFFLINE_KEY`, like the
@@ -52,6 +55,11 @@ export interface UnsavedWrite {
    * to over it (ADR 0031).
    */
   changed?: { now: object | null } & Conflict;
+  /**
+   * With `balance_moved` and `balance_written_since`: the balances as they were then, to
+   * choose from (ADR 0008).
+   */
+  moved?: readonly MovedBalance[];
   /** When the person made it (`Date.now()` at the time). */
   madeAt: number;
   /** When it was refused. */
@@ -129,12 +137,15 @@ const forget = (qc: QueryClient, id: string): void => {
  * reads is the screen's to word. A failure that is not the server's answer gets
  * the client's own code.
  */
-function reasonOf(error: unknown): Pick<UnsavedWrite, 'status' | 'code' | 'changed'> {
+function reasonOf(error: unknown): Pick<UnsavedWrite, 'status' | 'code' | 'changed' | 'moved'> {
   if (error instanceof RecordChangedError) {
     const { status, code, now, mine, rest, fields, again } = error;
     return { status, code, changed: { now, mine, rest, fields, again } };
   }
-  if (error instanceof ApiError) return { status: error.status, code: error.code };
+  if (error instanceof ApiError) {
+    const { status, code, moved } = error;
+    return { status, code, ...(moved?.length ? { moved } : {}) };
+  }
   if (error instanceof UnreplayableWriteError) return { status: null, code: 'unreplayable' };
   if (error instanceof UnsentRowError) return { status: null, code: 'unsent_row' };
   if (isNetworkFailure(error)) return { status: null, code: 'network' };
@@ -275,7 +286,7 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
   // mapping, but before the mutation's onSettled awaits its screen's GET.
   const cache = qc.getMutationCache();
   const previous = cache.config.onSettled;
-  const commit = async (mutation: AnyMutation, error: unknown) => {
+  const commit = async (mutation: AnyMutation, error: unknown, answer: unknown) => {
     if (!unattended.has(mutation) || answered.has(mutation)) return;
     const retry = retryOf(mutation.meta);
     const mutationKey = mutation.options.mutationKey ?? [];
@@ -296,6 +307,9 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
       if (retry) forget(qc, retry.id);
       const { variables } = mutation.state;
       if (hasKey(variables)) settleKey(qc, variables.idempotencyKey);
+      /* The form that would have said it is long gone, and the person has seen that month closed. */
+      const closedMonth = closedMonthOf(answer);
+      if (closedMonth) tellLate({ kind: 'inflow', closedMonth });
       return savers.get(qc)?.();
     }
     const reason = reasonOf(error);
@@ -303,17 +317,20 @@ export function watchUnsavedWrites(qc: QueryClient, signedIn: () => string | nul
     // Told here alone, not by a form that still waits for it. A write sent
     // again from the list is the list's own, and its refusal goes back to it.
     if (!retry) markListed(error);
-    keep(qc, {
-      ...refusalIdentity(mutation),
-      mutationKey,
-      variables: mutation.state.variables,
-      ...reason,
-      refusedAt: Date.now(),
-    });
+    keep(
+      qc,
+      asTyped({
+        ...refusalIdentity(mutation),
+        mutationKey,
+        variables: mutation.state.variables,
+        ...reason,
+        refusedAt: Date.now(),
+      }),
+    );
     await savers.get(qc)?.();
   };
   cache.config.onSettled = async (...args) => {
-    await commit(args[4], args[1]);
+    await commit(args[4], args[1], args[0]);
     return previous?.(...args);
   };
   return () => {
@@ -373,6 +390,15 @@ export function setAside(qc: QueryClient, m: Mutation, code: string): void {
   qc.getMutationCache().remove(m);
 }
 
+/** The closed month a new Inflow has gone into, as the server says it. */
+const closedMonthOf = (answer: unknown): string | undefined =>
+  typeof answer === 'object' &&
+  answer !== null &&
+  'closedMonth' in answer &&
+  typeof answer.closedMonth === 'string'
+    ? answer.closedMonth
+    : undefined;
+
 const hasKey = (variables: unknown): variables is { idempotencyKey: string } =>
   typeof variables === 'object' &&
   variables !== null &&
@@ -389,8 +415,9 @@ function madeAgain({ variables, changed }: UnsavedWrite, over = changed?.mine): 
   const { edit } = variables as { edit?: EditStamp };
   if (!edit) return variables;
   const now = changed.now ?? {};
+  /* What it leaves on the Accounts is another amount now, and only the server knows it. */
   return 'input' in variables!
-    ? { ...variables, input: over, edit: editOver(edit.record, now, over) }
+    ? { ...variables, input: over, edit: editOver(edit.record, now, over), moves: undefined }
     : { ...variables, edit: deletionOver(edit.record, now) };
 }
 
@@ -418,6 +445,75 @@ export function retryUnsaved(
   id: string,
   over?: Conflict['mine'],
 ): Promise<WriteOutcome> {
+  return sendUnsaved(qc, id, (write) => madeAgain(write, over));
+}
+
+/**
+ * What the person says to a question about balances: the balance with all that has come
+ * since, what they typed as it is, or an Inflow left off the Account that counts it.
+ */
+export type MovedAnswer = 'together' | 'typed' | 'apart';
+
+/**
+ * Sends a write refused over a balance the way the person has chosen, over the balances
+ * the card has shown them. What has come since the card is asked about anew.
+ */
+export function answerMoved(
+  qc: QueryClient,
+  id: string,
+  choice: MovedAnswer,
+): Promise<WriteOutcome> {
+  return sendUnsaved(qc, id, ({ variables, moved = [], refusedAt }) => {
+    const vars = variables as { input: Record<string, unknown> } & WrittenVars;
+    if (choice === 'apart') {
+      const input = { ...vars.input };
+      delete input.accountId;
+      delete input.creditedAmount;
+      return { ...vars, input, answer: undefined };
+    }
+    const input = { ...vars.input };
+    /* It is what is on the Account as of the question, whatever day was typed. */
+    delete input.recordedAt;
+    const over = moved.flatMap(({ accountId, entryId }) =>
+      entryId === null ? [] : [{ accountId, entryId }],
+    );
+    const [asked] = moved;
+    const answer: WrittenVars['answer'] = { at: refusedAt, over };
+    if (choice === 'together' && asked?.together) {
+      answer.typed = String(input.amount);
+      answer.since = { since: asked.since, more: asked.more };
+      input.amount = asked.together;
+    }
+    return { ...vars, input, answer };
+  });
+}
+
+/**
+ * Asked again after «they are not in it», the question is about all that has come since the
+ * person typed their number, and shows that number: the sum was the app's, not theirs. What
+ * has come since then is not in what they typed either.
+ */
+function asTyped(write: UnsavedWrite): UnsavedWrite {
+  const { input, answer, ...vars } = write.variables as {
+    input: Record<string, unknown>;
+  } & WrittenVars;
+  const [asked] = write.moved ?? [];
+  if (!asked || !answer?.since || answer.typed === undefined) return write;
+  const all = [...asked.since, ...answer.since.since];
+  const since = all.slice(0, MOVED_BY_SHOWN);
+  const more = asked.more + answer.since.more + all.length - since.length;
+  return {
+    ...write,
+    variables: { ...vars, input: { ...input, amount: answer.typed } },
+    moved: [{ ...asked, since, more }],
+  };
+}
+
+function sendUnsaved(
+  qc: QueryClient,
+  id: string,
+  again: (write: UnsavedWrite) => unknown,
+): Promise<WriteOutcome> {
   const write = unsavedWrites(qc).find((w) => w.id === id);
   if (!write) return Promise.resolve('sent');
   const mutation = qc.getMutationCache().build<unknown, Error, unknown, unknown>(qc, {
@@ -440,7 +536,7 @@ export function retryUnsaved(
       release();
     }
   });
-  return settledOrParked(Promise.race([mutation.execute(madeAgain(write, over)), retired]), state)
+  return settledOrParked(Promise.race([mutation.execute(again(write)), retired]), state)
     .then((outcome) => {
       if (outcome === 'parked') forget(qc, id);
       return outcome;

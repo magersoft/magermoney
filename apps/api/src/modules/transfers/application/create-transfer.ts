@@ -14,8 +14,10 @@ import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { latestOf, writtenAt } from '../../../shared/written-at.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import { notInFuture } from '../../accounts/application/dto.js';
+import { countedSince } from '../../accounts/application/unseen.js';
 import { toTransferDto } from './dto.js';
 
 export interface TransferDeps {
@@ -73,14 +75,17 @@ export function resolveAmounts(
 
 export const createTransfer =
   (deps: TransferDeps) =>
-  (userId: string, input: CreateTransferInput): Promise<Result<TransferDto, TransferFailure>> =>
-    deps.uow(async (repos) => {
+  (userId: string, input: CreateTransferInput): Promise<Result<TransferDto, TransferFailure>> => {
+    /* Counted back from the moment it has come in: it may wait for the locks below. */
+    const written = writtenAt(deps.clock, input.written);
+    return deps.uow(async (repos) => {
       const pair = await lockPair(deps, repos, userId, input.fromAccountId, input.toAccountId);
       if (pair.isErr()) return err(pair.error);
       const { from, to, fromCur, toCur } = pair.value;
-      const now = deps.clock.now();
-      const occurredAt = input.occurredAt ?? now.toISOString();
-      if (!notInFuture(occurredAt, now))
+      /* What has come on either Account since it was written lies under it: both are sums. */
+      const occurredAt =
+        input.occurredAt ?? latestOf(written.at, from.balanceRecordedAt, to.balanceRecordedAt);
+      if (input.occurredAt !== undefined && !notInFuture(occurredAt, deps.clock.now()))
         return err(
           new ValidationError('A transfer cannot be dated in the future', 'recorded_in_future'),
         );
@@ -98,6 +103,19 @@ export const createTransfer =
       if (amounts.isErr()) return err(amounts.error);
       const sent = Money.of(input.amountSent, fromCur);
       const received = Money.of(amounts.value.amountReceived, toCur);
+      if (input.occurredAt === undefined) {
+        const [has, had] = [balanceOf(from, fromCur), balanceOf(to, toCur)];
+        const counted = await countedSince(
+          repos,
+          userId,
+          [
+            { account: from, now: has, then: has.subtract(sent)._unsafeUnwrap() },
+            { account: to, now: had, then: had.add(received)._unsafeUnwrap() },
+          ],
+          written,
+        );
+        if (counted) return err(counted);
+      }
       const derived = deriveTransfer({ amountSent: sent, amountReceived: received });
       if (derived.isErr()) return err(derived.error);
       const applied = applyTransfer({
@@ -133,3 +151,4 @@ export const createTransfer =
       });
       return ok(toTransferDto(row, fromCur, toCur));
     });
+  };

@@ -4,6 +4,7 @@ import {
   Decimal,
   Money,
   RateHistory,
+  closedMonthOf,
   monthResult,
   monthResults,
   parseMonthKey,
@@ -130,6 +131,38 @@ describe('an Inflow of the day of a close', () => {
   it('counts for the month being closed while no order is known', () => {
     const list = [{ ...pay(CUR_DAY, '08'), createdAt: undefined }, pay(PREV_DAY, '18')];
     expect(s(run(november(), december(), USD, list).inflows)).toBe('1000');
+  });
+});
+
+describe('the closed month an Inflow goes into', () => {
+  const nov = november({ takenAt: `${PREV_DAY}T09:00:00.000Z` });
+  const dec = december({ takenAt: `${CUR_DAY}T09:00:00.000Z` });
+  const on = (receivedOn: string, createdAt: string, accountId: string | null = null) => ({
+    receivedOn,
+    accountId,
+    createdAt,
+  });
+
+  it('is the one whose result counts it from then on', () => {
+    expect(closedMonthOf([nov, dec], on(CUR_DAY, `${CUR_DAY}T08:00:00.000Z`))).toEqual(dec.month);
+    expect(closedMonthOf([dec, nov], on('2026-12-20', '2027-02-01T00:00:00.000Z'))).toEqual(
+      dec.month,
+    );
+  });
+
+  it('is none for one that came after the last close', () => {
+    expect(closedMonthOf([nov, dec], on(CUR_DAY, `${CUR_DAY}T18:00:00.000Z`))).toBeNull();
+    expect(closedMonthOf([nov, dec], on('2027-01-20', '2027-01-20T08:00:00.000Z'))).toBeNull();
+    expect(closedMonthOf([], on(CUR_DAY, `${CUR_DAY}T08:00:00.000Z`))).toBeNull();
+  });
+
+  it('is none for one that moves a balance now, and for a month that counts no Inflows', () => {
+    const late = '2027-01-20T08:00:00.000Z';
+    expect(closedMonthOf([nov, dec], on('2026-12-20', late, 'usd'))).toBeNull();
+    /* The first month has nothing before it, and the sheet's has only totals. */
+    expect(closedMonthOf([nov, dec], on('2026-12-01', late))).toBeNull();
+    expect(closedMonthOf([legacy(), dec], on('2026-12-01', late))).toBeNull();
+    expect(closedMonthOf([legacy(), dec], on('2026-12-20', late))).toEqual(dec.month);
   });
 });
 

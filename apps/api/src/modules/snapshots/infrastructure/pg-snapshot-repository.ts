@@ -52,6 +52,15 @@ export class PgSnapshotRepository implements SnapshotRepository {
     return rows.map(fromRaw);
   }
 
+  async closes(userId: string) {
+    const rows = await this.sql<Pick<Raw, 'month' | 'kind' | 'takenOn' | 'takenAt'>[]>`
+      select to_char(s.month, 'YYYY-MM') as month, s.kind, to_char(s.taken_on, 'YYYY-MM-DD') as taken_on,
+             (select max(b.created_at) from snapshot_balances b
+              where b.snapshot_id = s.id and b.user_id = s.user_id) as taken_at
+      from snapshots s where s.user_id = ${userId} order by s.month`;
+    return rows.map((r) => ({ ...r, takenAt: r.takenAt?.toISOString() ?? null }));
+  }
+
   async findById(userId: string, id: string) {
     const [row] = await this.sql<
       Raw[]

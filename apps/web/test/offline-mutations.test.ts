@@ -20,6 +20,7 @@ import {
   CREATE_TRANSFER_KEY,
   registerTransferMutations,
 } from '../src/modules/transfers/offline.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
 const OWNER = '99999999-9999-4999-8999-999999999999';
@@ -247,7 +248,7 @@ describe('mutations made offline', () => {
       .execute({ ownerId: OWNER, id: ACCOUNT_ID, input: { amount: '99' } });
 
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(post?.[1]?.body as string)).toEqual({ amount: '99' });
+    expect(typedBody(post?.[1]?.body)).toEqual({ amount: '99' });
   });
 });
 

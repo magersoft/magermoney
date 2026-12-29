@@ -1,5 +1,7 @@
 import {
+  CreatedInflowSchema,
   InflowDtoSchema,
+  type CreatedInflowDto,
   type CreateInflowInput,
   type InflowDto,
   type UpdateInflowInput,
@@ -7,6 +9,7 @@ import {
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
 import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
+import { agedBody } from '@/shared/api/written';
 
 const inflowList = listOf(InflowDtoSchema);
 /** The API's largest page. A month of inflows is a handful of rows; a longer window — a source's whole history, every closed month — follows the cursor. */
@@ -40,14 +43,14 @@ export const inflowsApi = (client: ApiClient) => ({
       before = `${last.receivedOn}|${last.id}`;
     }
   },
-  create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<InflowDto> =>
+  create: async (input: CreateInflowInput, idempotencyKey?: string): Promise<CreatedInflowDto> =>
     parse(
       await client.fetch('/inflows', {
         method: 'POST',
         headers: idempotencyHeaders(idempotencyKey),
-        body: JSON.stringify(input),
+        ...agedBody(input),
       }),
-      InflowDtoSchema,
+      CreatedInflowSchema,
     ),
   update: async (id: string, input: UpdateInflowInput, version?: string): Promise<InflowDto> =>
     parse(

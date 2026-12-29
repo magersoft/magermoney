@@ -11,6 +11,7 @@ import { answerInTime, SilentWriteError } from './write-time';
  */
 
 import {
+  type MovedBalance,
   CurrencyUsageSchema,
   ErrorDtoSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -33,6 +34,12 @@ export interface ApiRequestInit extends RequestInit {
    * was made (see `createApiClient`).
    */
   owner?: string | null;
+  /**
+   * The body as of the moment it is asked for. A write that says how old it is waits for
+   * a token before it goes, and a phone may sleep through that wait. Asked for last, and
+   * sent in place of `body`.
+   */
+  bodyNow?: () => string;
 }
 
 export interface ApiClient {
@@ -170,7 +177,7 @@ export function createApiClient(
 
   async function send(
     path: string,
-    { owner, ...init }: ApiRequestInit,
+    { owner, bodyNow, ...init }: ApiRequestInit,
     read: boolean,
   ): Promise<Response> {
     const following = owner === undefined ? signedIn() : null;
@@ -188,8 +195,9 @@ export function createApiClient(
     const headers = new Headers(init.headers);
     if (token) headers.set('authorization', `Bearer ${token}`);
     if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-    const request = { ...init, headers, cache: 'no-store' } as const;
+    const request: RequestInit = { ...init, headers, cache: 'no-store' };
     if (read) return fetch(`${base}${path}`, request);
+    if (bodyNow) request.body = bodyNow();
 
     const method = (init.method ?? 'GET').toUpperCase();
     const id = writeId(method, path, headers);
@@ -264,6 +272,8 @@ export class ApiError extends Error {
     readonly saved?: SavedBefore,
     /** The record a `record_changed` refusal is about, as it is now; `null` when it is gone. */
     readonly current?: object | null,
+    /** The balances a `balance_moved` or a `balance_written_since` refusal asks about. */
+    readonly moved?: readonly MovedBalance[],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -325,6 +335,7 @@ const RefusalSchema = ErrorDtoSchema.extend({
   usage: CurrencyUsageSchema.optional().catch(undefined),
   saved: SavedBeforeSchema.optional().catch(undefined),
   current: ErrorDtoSchema.shape.current.catch(undefined),
+  moved: ErrorDtoSchema.shape.moved.catch(undefined),
 });
 
 /** The record of a refusal, by the contract the answer would have had. One that does not fit it is not told of. */
@@ -352,6 +363,7 @@ export async function refusalIn(
         parsed.data.usage,
         parsed.data.saved,
         recordAs(record, parsed.data.current),
+        parsed.data.moved,
       )
     : new ApiError(res.status, 'UNKNOWN', res.statusText || 'Request failed');
 }

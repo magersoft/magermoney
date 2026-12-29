@@ -12,6 +12,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import type { ApiClient } from '../src/shared/api/client.js';
 import samples from './fixtures/parked-writes.json';
+import { typedBody } from './fixtures/typed-body.js';
 
 /**
  * A write parked offline is stored in IndexedDB as the release that made it
@@ -48,7 +49,7 @@ const offlineFetch: ApiClient = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const bodyOf = (init?: RequestInit) =>
-  typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
+  typeof init?.body === 'string' ? typedBody(init.body) : null;
 
 const clients: QueryClient[] = [];
 /** Mounted, as `VueQueryPlugin` mounts it. */

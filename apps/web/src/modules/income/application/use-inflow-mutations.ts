@@ -1,14 +1,21 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { CreateInflowInput, InflowDto, UpdateInflowInput } from '@magermoney/contracts';
+import type {
+  CreatedInflowDto,
+  CreateInflowInput,
+  InflowDto,
+  UpdateInflowInput,
+} from '@magermoney/contracts';
+import { JOURNAL_SCOPE } from '@/modules/accounts/offline';
 import {
   answeredOrParked,
   pendingUnlessParked,
   sendRegistered,
   settledOrParked,
 } from '@/shared/api/offline-write';
-import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
+import { deletionOver, editOver } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
+import { madeAfter } from '@/shared/api/written';
 import {
   CREATE_INFLOW_KEY,
   DELETE_INFLOW_KEY,
@@ -19,6 +26,7 @@ import {
   type DeleteInflowVars,
   type UpdateInflowVars,
 } from './mutation-defaults';
+import { inflowMoves } from './optimistic-inflow';
 
 /**
  * What recording an inflow does — the POST, the optimistic receipt and balance,
@@ -30,16 +38,29 @@ export function useCreateInflow() {
   const qc = useQueryClient();
   const ownerId = useOwnerId();
   registerIncomeMutations(qc, useApi(), ownerId);
-  const m = useMutation<InflowDto, Error, CreateInflowVars>({ mutationKey: CREATE_INFLOW_KEY });
+  const m = useMutation<CreatedInflowDto, Error, CreateInflowVars>({
+    mutationKey: CREATE_INFLOW_KEY,
+  });
   const intent = useIntent<CreateInflowInput>('inflow');
   return {
     /** Resolves with the inflow, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     create: (typed: CreateInflowInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(m.mutateAsync({ ownerId: ownerId(), input, idempotencyKey }), m),
+        answeredOrParked(
+          m.mutateAsync({
+            ownerId: ownerId(),
+            input,
+            idempotencyKey,
+            ...madeAfter(qc, JOURNAL_SCOPE),
+          }),
+          m,
+        ),
       ),
     /** Takes back the inflow just made, for its owner alone, when the sheet may be long gone. */
-    undoOf: (made: InflowDto) => {
+    undoOf: (created: CreatedInflowDto) => {
+      /* No field of the record: a deletion that names it would ask about a change there never was. */
+      const made = { ...created };
+      delete made.closedMonth;
       const vars = deletionOf(ownerId(), made);
       return () => sendRegistered(qc, DELETE_INFLOW_KEY, vars());
     },
@@ -61,7 +82,7 @@ export function useUpdateInflow() {
   const m = useMutation<InflowDto, Error, UpdateInflowVars>({ mutationKey: UPDATE_INFLOW_KEY });
   return {
     /** Resolves `'parked'` when the correction is waiting for a connection, so the sheet can close. */
-    update: (id: string, input: UpdateInflowInput, accountIds: string[], seen: SeenRecord) =>
+    update: (id: string, input: UpdateInflowInput, accountIds: string[], seen: InflowDto) =>
       settledOrParked(
         m.mutateAsync({
           ownerId: ownerId(),
@@ -69,6 +90,7 @@ export function useUpdateInflow() {
           input,
           accountIds,
           edit: editOver(inflowRecord(id), seen, input),
+          moves: inflowMoves(seen, input),
         }),
         m,
       ),

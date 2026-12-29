@@ -49,6 +49,8 @@ export interface NewLegacySnapshot {
 export interface SnapshotRepository {
   /** Every Snapshot of the person with its rows, by month. */
   list(userId: string): Promise<SnapshotRow[]>;
+  /** When each month was closed, by month, without what it froze. */
+  closes(userId: string): Promise<Pick<SnapshotRow, 'month' | 'kind' | 'takenOn' | 'takenAt'>[]>;
   findById(userId: string, id: string): Promise<SnapshotRow | null>;
   /** Null when the person already has a Snapshot for that month; nothing is written then. */
   insertClosed(userId: string, data: NewClosedSnapshot): Promise<SnapshotRow | null>;

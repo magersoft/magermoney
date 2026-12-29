@@ -2,6 +2,10 @@ import { err, ok, type Result } from 'neverthrow';
 import {
   Decimal,
   Money,
+  closedMonthOf,
+  monthKey,
+  parseMonthKey,
+  type Close,
   type Clock,
   type Currency,
   type CurrencyMismatchError,
@@ -9,11 +13,13 @@ import {
   type InflowError,
   type UnknownCurrencyError,
 } from '@magermoney/domain';
-import type { CreateInflowInput, InflowDto } from '@magermoney/contracts';
+import type { CreatedInflowDto, CreateInflowInput } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { newestDay } from '../../../shared/person-day.js';
+import { clockAt, writtenAt } from '../../../shared/written-at.js';
+import { countedSince } from '../../accounts/application/unseen.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   freshTarget,
@@ -98,11 +104,18 @@ export async function resolveInflow(
   });
 }
 
+/** When each month was closed, as the domain reads it. */
+const closesOf = async (repos: Pick<Repos, 'snapshots'>, userId: string): Promise<Close[]> =>
+  (await repos.snapshots.closes(userId)).map((s) => ({ ...s, month: parseMonthKey(s.month)! }));
+
 export const createInflow =
   (deps: InflowDeps) =>
-  (userId: string, input: CreateInflowInput): Promise<Result<InflowDto, InflowFailure>> =>
+  (userId: string, input: CreateInflowInput): Promise<Result<CreatedInflowDto, InflowFailure>> => {
+    /* Counted back from the moment it has come in: it may wait for the locks below. */
+    const written = writtenAt(deps.clock, input.written);
     // Every check runs before the first write: an `err` returned from a unit of work does not roll it back.
-    deps.uow(async (repos) => {
+    return deps.uow(async (repos) => {
+      const then = clockAt(written.at);
       let target: CreditTarget | null = null;
       if (input.accountId) {
         const [account] = await repos.accounts.lock(userId, [input.accountId]);
@@ -115,7 +128,7 @@ export const createInflow =
         incomeSourceId: input.incomeSourceId,
         amount: input.amount,
         currency: input.currency,
-        receivedOn: input.receivedOn,
+        receivedOn: input.receivedOn ?? written.at.slice(0, 10),
         realisedRateToUsd: input.realisedRateToUsd ?? null,
         note: input.note ?? null,
       });
@@ -128,18 +141,33 @@ export const createInflow =
           amount: Money.of(data.amount, currency),
           creditedAmount: input.creditedAmount ?? undefined,
           receivedOn: data.receivedOn,
-          clock: deps.clock,
+          clock: then,
         });
         if (planned.isErr()) return err(planned.error);
         plan = planned.value;
+        const landing = { account: target.account, now: target.base, then: plan.after };
+        const counted = await countedSince(repos, userId, [landing], written);
+        if (counted) return err(counted);
       }
       const entered = await enterCurrency(repos, userId, data.currency);
       if (entered.isErr()) return err(entered.error);
+      /*
+       * One that is on no Account belongs to the month it was written in (`sideOfClose`), and
+       * not to the one it has arrived in. Written before its own day began anywhere it was
+       * not: the clock of the device is wrong. One on an Account moves the balance now.
+       */
+      const believed = !plan && written.asOf !== null && data.receivedOn <= newestDay(then);
       const row = await repos.inflows.insert(userId, {
         ...data,
         accountId: plan?.accountId ?? null,
         creditedAmount: plan?.credited.toString() ?? null,
+        ...(believed ? { createdAt: written.at } : {}),
       });
       if (plan) await writeCredit(repos, userId, row.id, plan);
-      return ok(toInflowDto(row, plan?.realisedRate?.toFixed() ?? null));
+      const closedMonth = plan ? null : closedMonthOf(await closesOf(repos, userId), row);
+      return ok({
+        ...toInflowDto(row, plan?.realisedRate?.toFixed() ?? null),
+        closedMonth: closedMonth && monthKey(closedMonth),
+      });
     });
+  };

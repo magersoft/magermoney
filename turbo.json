@@ -27,6 +27,15 @@
     "lint": {},
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build", "//#lint:boundaries-check"], "outputs": ["coverage/**"] },
+    "@magermoney/web#test": {
+      "dependsOn": ["^build", "//#lint:boundaries-check"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/apps/api/test/helpers/**"
+      ],
+      "outputs": ["coverage/**"]
+    },
     "//#lint:boundaries-check": {
       "inputs": [
         "eslint.config.js",

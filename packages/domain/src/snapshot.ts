@@ -108,7 +108,7 @@ export function retakeableSnapshot<S extends Pick<Snapshot, 'kind' | 'takenOn'>>
  * closes on one day leave the second window empty.
  */
 export function closeWindow(
-  previous: Snapshot | null,
+  previous: Pick<Snapshot, 'takenOn'> | null,
   month: YearMonth,
   takenOn: IsoDate,
 ): CloseWindow {

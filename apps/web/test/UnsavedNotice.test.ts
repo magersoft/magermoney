@@ -13,12 +13,14 @@ import { clearClientCaches } from '../src/shared/cache/client-caches.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { waitedLong } from '../src/shared/api/use-write-wait.js';
 import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
+import { formatTime } from '../src/shared/dates/format.js';
 import { formatMoney } from '../src/shared/money/format.js';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch, stillClock, wholePage } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, type Fetch } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -89,7 +91,7 @@ const balancePosts = (fetch: Fetch) =>
     )
     .map(([, init]) => ({
       key: new Headers(init?.headers).get('idempotency-key'),
-      body: JSON.parse(init?.body as string),
+      body: typedBody(init?.body),
     }));
 
 const mounted: { unmount(): void }[] = [];
@@ -201,7 +203,7 @@ describe('putting a refused write right over an old list of accounts', () => {
       });
       const fetch = apiOf((asked, init) => {
         if (init?.method === 'POST' && asked === path) {
-          sent.push(JSON.parse(String(init.body)));
+          sent.push(typedBody(init.body));
           return json({ code: 'x', message: '' }, 409);
         }
         if (asked === '/accounts') return list;
@@ -952,5 +954,186 @@ describe('the notice of writes that were not saved', () => {
       await flushPromises();
       expect(said()).toBe('');
     });
+  });
+});
+
+describe('a write that came late over a balance', () => {
+  const SHOWN = '44444444-4444-4444-8444-444444444441';
+  const EUR_ACC = '22222222-2222-4222-8222-222222222222';
+  type Moved = NonNullable<UnsavedWrite['moved']>[number];
+  const typed = (amount: string) => ({ amount, note: null });
+  /* The last balance of this file was made on the fifth of December, at noon. */
+  const cameAt = new Date(balance.madeAt + 60_000).toISOString();
+  const by = (more: Partial<Moved['since'][number]> = {}): Moved['since'][number] => ({
+    kind: 'transfer',
+    edited: false,
+    amount: '50',
+    name: 'Копилка',
+    cameAt,
+    recordedAt: cameAt,
+    receivedOn: null,
+    ...more,
+  });
+  const late = (moved: Partial<Moved> = {}, amount = '300'): UnsavedWrite => ({
+    ...balance,
+    variables: { ownerId: OWNER, id: RUB_ACC, input: typed(amount), idempotencyKey: KEY },
+    code: 'balance_moved',
+    moved: [
+      {
+        accountId: RUB_ACC,
+        balance: '950',
+        together: '350',
+        entryId: SHOWN,
+        since: [by()],
+        more: 0,
+        ...moved,
+      },
+    ],
+  });
+  const lateTransfer: UnsavedWrite = {
+    ...late({
+      balance: '700',
+      together: '750',
+      since: [by({ kind: 'balance', amount: '700', name: null })],
+    }),
+    id: 'w-transfer',
+    mutationKey: ['transfers', 'create'],
+    variables: {
+      ownerId: OWNER,
+      input: {
+        fromAccountId: EUR_ACC,
+        toAccountId: RUB_ACC,
+        amountSent: '1',
+        amountReceived: '50',
+      },
+      idempotencyKey: KEY,
+    },
+    code: 'balance_written_since',
+  };
+  const button = (name: string, id = 'w-balance') =>
+    body().find(`[data-testid="unsaved-${name}-${id}"]`);
+  const plain = (text: string) => text.replace(/\s+/g, ' ');
+  const rub = (value: string, look = {}) => plain(formatMoney(value, 'RUB', 'ru', look));
+  const time = (iso: string) => formatTime(iso, 'ru');
+  /* The buttons and the page have to be the same with any amounts. */
+  const twoAccounts = () =>
+    vi.fn(
+      apiOf((path) =>
+        path === '/accounts' ? json([acc(RUB_ACC, 'RUB'), acc(EUR_ACC, 'EUR')]) : undefined,
+      ),
+    );
+
+  it('says what has come since and records the balance that is chosen', async () => {
+    const fetch = server();
+    const { qc } = await openApp([late()], fetch);
+    await openList();
+    const text = plain(row('w-balance').text());
+    expect(text).toContain(
+      `в ${time(new Date(balance.madeAt).toISOString())} вы ввели ${rub('300')}`,
+    );
+    expect(text).toContain('Перевод со счёта «Копилка»');
+    expect(text).toContain(time(cameAt));
+    expect(text).toContain(rub('50', { signed: true }));
+    expect(text).toContain('Вы уже учли эту операцию, когда вводили остаток?');
+    /* The words that stand alone while amounts are hidden are not said twice. */
+    expect(text).not.toContain(ru.unsaved.moved.balance);
+    expect(plain(button('typed').text())).toBe(`Да, записать ${rub('300')}`);
+    expect(plain(button('together').text())).toBe(`Нет, записать ${rub('350')}`);
+    expect(button('dismiss').text()).toBe('Не записывать');
+    for (const name of ['retry', 'fix', 'enter']) expect(button(name).exists()).toBe(false);
+
+    await button('together').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the balance is recorded');
+    expect(balancePosts(fetch)).toEqual([{ key: KEY, body: typed('350') }]);
+  });
+
+  it('names three operations and how many more there are', async () => {
+    await openApp([late({ since: [by(), by({ amount: '-7' }), by()], more: 2 })]);
+    await openList();
+    const text = plain(row('w-balance').text());
+    expect(body().findAll('[data-testid="moved-operation"]')).toHaveLength(3);
+    expect(text).toContain('Перевод на счёт «Копилка»');
+    expect(text).toContain('и ещё 2');
+    expect(text).toContain('Вы уже учли эти операции, когда вводили остаток?');
+  });
+
+  it('opens the form with their number where the app has none to offer', async () => {
+    const { qc } = await openApp([late({ together: null, since: [by({ edited: true })] })]);
+    await openList();
+    const text = plain(row('w-balance').text());
+    expect(text).toContain('Перевод со счёта «Копилка», исправлен');
+    expect(text).toContain(`${ru.unsaved.moved.now}${rub('950')}`);
+    expect(button('together').exists()).toBe(false);
+    expect(plain(button('typed').text())).toBe(`Да, записать ${rub('300')}`);
+    await button('enter').trigger('click');
+    await until(() => body().find('[data-slot="quick-action-amount"] input').exists(), 'the form');
+    const field = body().get('[data-slot="quick-action-amount"] input').element as HTMLInputElement;
+    expect(field.value).toBe('300');
+    /* It is let go once the new one is written, and not before. */
+    expect(unsavedWrites(qc)).toHaveLength(1);
+  });
+
+  it('asks about a transfer by the account that was entered again, and names the other one', async () => {
+    const { qc } = await openApp([lateTransfer], twoAccounts());
+    await openList();
+    const text = plain(row('w-transfer').text());
+    expect(text).toContain('вы записали перевод. После этого остаток ввели заново:');
+    expect(text).toContain(rub('700'));
+    expect(text).toContain(`${ru.unsaved.moved.withTransfer}${rub('750')}`);
+    expect(text).toContain('Перевод уже учтён в этом остатке?');
+    expect(text).toContain('остаток заново не вводили');
+    /* «Yes» comes first, as on the other cards. */
+    expect(
+      row('w-transfer')
+        .findAll('button')
+        .map((b) => b.text()),
+    ).toEqual(['Да, не записывать', 'Нет, записать перевод']);
+    expect(button('typed', 'w-transfer').text()).toBe('Нет, записать перевод');
+    await button('dismiss', 'w-transfer').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the transfer is let go');
+  });
+
+  it('says nothing of the numbers while they are hidden, and offers to show them', async () => {
+    stillClock();
+    const ask = vi.fn();
+    const hidden = amountsSwitch(true, ask);
+    const pages = new Set<string>();
+    for (const write of [
+      late({ balance: '1234567', together: '7654321' }),
+      /* How many operations there are is not told either. */
+      late(
+        {
+          balance: '300',
+          together: '-1234567',
+          since: [by(), by({ amount: '-7654321' })],
+          more: 4,
+        },
+        '7654321',
+      ),
+    ]) {
+      const fetch = server();
+      await openApp([write], fetch);
+      await openList();
+      expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
+      expect(row('w-balance').text()).toContain(ru.unsaved.moved.balance);
+      expect(row('w-balance').text()).not.toContain('Копилка');
+      expect(body().find('[data-testid="moved-operation"]').exists()).toBe(false);
+      expect(button('together').exists()).toBe(false);
+      expect(button('typed').exists()).toBe(false);
+      await button('reveal').trigger('click');
+      await flushPromises();
+      expect(balancePosts(fetch)).toEqual([]);
+      pages.add(wholePage());
+      for (const w of mounted.splice(0)) w.unmount();
+      document.body.innerHTML = '';
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(pages.size).toBe(1);
+    hidden.value = false;
+    await openApp([late()]);
+    await openList();
+    expect(button('reveal').exists()).toBe(false);
+    expect(button('together').exists()).toBe(true);
+    amountsSwitch();
   });
 });

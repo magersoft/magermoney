@@ -15,6 +15,7 @@ import {
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
+import { writtenBy, type Moves, type WrittenVars } from '@/shared/api/written';
 import { transfersApi } from '../infrastructure/transfers-api';
 import { editedTransfer, transferShifts } from './optimistic-transfer';
 import { TRANSFERS_KEY } from './use-transfers';
@@ -22,7 +23,7 @@ import { TRANSFERS_KEY } from './use-transfers';
 /** Creating a transfer survives a closed tab the same way recording a balance does. */
 export const CREATE_TRANSFER_KEY = ['transfers', 'create'] as const;
 
-export interface CreateTransferVars {
+export interface CreateTransferVars extends WrittenVars {
   /** Who made the transfer; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   input: CreateTransferInput;
@@ -45,6 +46,8 @@ export interface UpdateTransferVars {
   input: UpdateTransferInput;
   /** What it was made over (ADR 0031). Absent on one parked by a release that knew no versions. */
   edit?: EditStamp | undefined;
+  /** What the transfer has on both Accounts after it. Absent on one parked by an earlier release. */
+  moves?: Moves | undefined;
 }
 /** How an edit names its record, for the ones before and after it (`sendEdit`). */
 export const transferRecord = (id: string) => `transfers/${id}`;
@@ -84,9 +87,11 @@ export function registerTransferMutations(
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
     // The owner id decides whether the transfer may be sent; the body is the input alone.
-    mutationFn: ({ ownerId, input, idempotencyKey }: CreateTransferVars): Promise<TransferDto> => {
+    mutationFn: (vars: CreateTransferVars, { meta }): Promise<TransferDto> => {
+      const { ownerId, input, idempotencyKey } = vars;
       assertOwner(ownerId, signedInId());
-      return apiAs(ownerId).create(input, idempotencyKey);
+      const written = writtenBy(queryClient, vars, meta);
+      return apiAs(ownerId).create({ ...input, ...written }, idempotencyKey);
     },
     onSettled: (): Promise<unknown> => invalidateAfterTransfer(queryClient),
   });

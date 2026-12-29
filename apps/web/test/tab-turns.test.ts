@@ -26,6 +26,8 @@ import {
 } from '../src/modules/income/offline.js';
 import { pendingId } from '../src/shared/api/pending-ids.js';
 import { claimCache } from '../src/shared/api/cache-owner.js';
+import { clearClientCaches, forgetPreviousAccount } from '../src/shared/cache/client-caches.js';
+import type { Written } from '@magermoney/contracts';
 import type { ApiClient } from '../src/shared/api/client.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { ThisTab, type DeviceLocks, type TabSignals } from '../src/shared/api/tabs.js';
@@ -257,6 +259,8 @@ interface Tab {
   /** The person switches to another tab, or back to this one. */
   hide(): void;
   show(): void;
+  /** The person signs out, or another one signs in, as `session-cache.ts` has it. */
+  becomes(next: string | null): Promise<void>;
   /** The tab is closed: what it held in memory is gone, and it does nothing more. */
   close(): void;
 }
@@ -319,6 +323,14 @@ async function openTab(
     show() {
       shown = true;
       for (const w of watchers) w();
+    },
+    async becomes(next) {
+      owner = next;
+      if (next === null) {
+        qc.clear();
+        await clearClientCaches();
+      } else if (claimCache(qc, next)) await forgetPreviousAccount();
+      await settle();
     },
     close() {
       stopTurns();
@@ -486,6 +498,87 @@ describe('tabs open on one device send each parked write once, in the order it w
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '150' }],
       ['PATCH', `/balances/${ENTRY_ID}`, { amount: '160' }],
     ]);
+  });
+
+  it('names what another tab had written before it, and not what came after (ADR 0008)', async () => {
+    const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `0f8d3c1e-5b7a-4c2d-9e6f-00000000000${n}`);
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const press = async (tab: Tab, key: MutationKey, vars: object) => {
+      void write(tab.qc, key, vars);
+      await settle();
+      // Longer than the second within which a tab saves what changed.
+      await vi.advanceTimersByTimeAsync(1500);
+      await settle();
+    };
+    const moves = { [ACCOUNT_ID]: '120' };
+    await press(a, UPDATE_INFLOW_KEY, { ...receiptCorrection('120'), id: INFLOW_ID, moves });
+    await press(a, RECORD_BALANCE_KEY, balance('120', FIRST!));
+    await press(b, RECORD_BALANCE_KEY, balance('130', SECOND!));
+    await press(a, RECORD_BALANCE_KEY, balance('140', THIRD!));
+
+    await goOnline();
+    const said = sent.map(({ tab, body }) => {
+      const { amount, written } = body as { amount: string; written?: Written };
+      return [tab, amount, written?.after, written?.edits];
+    });
+    const edits = [{ id: INFLOW_ID, moves }];
+    expect(said).toEqual([
+      ['a', '120', undefined, undefined],
+      ['a', '120', undefined, edits],
+      ['b', '130', [FIRST], edits],
+      ['a', '140', expect.arrayContaining([FIRST, SECOND]), edits],
+    ]);
+  });
+
+  describe('of a write another person has made in another tab', () => {
+    const [THEIRS, MINE, NEXT] = [1, 2, 3].map(
+      (n) => `0f8d3c1e-5b7a-4c2d-9e6f-00000000000${n}`,
+    ) as [string, string, string];
+    const press = async (tab: Tab, amount: string, key: string, owner?: string) => {
+      void write(tab.qc, RECORD_BALANCE_KEY, balance(amount, key, owner));
+      await settle();
+      await vi.advanceTimersByTimeAsync(1500);
+      await settle();
+    };
+    const named = () =>
+      sent.map(({ body }) => {
+        const { amount, written } = body as { amount: string; written?: Written };
+        return [amount, written?.after];
+      });
+
+    it('says nothing', async () => {
+      const mine = await openTab('mine');
+      const theirs = await openTab('theirs', SOMEONE_ELSE);
+      await press(theirs, '110', THEIRS, SOMEONE_ELSE);
+      expect(storedWrites()).toHaveLength(1);
+      await press(mine, '120', MINE);
+      await goOnline();
+      expect(named()).toEqual(
+        expect.arrayContaining([
+          ['110', undefined],
+          ['120', undefined],
+        ]),
+      );
+    });
+
+    it.each([
+      ['signs in after them', SOMEONE_ELSE],
+      ['has signed out and in again', null],
+    ])('is forgotten with them, when somebody %s', async (_what, next) => {
+      const tab = await openTab('tab');
+      const other = await openTab('other');
+      await press(other, '110', THEIRS);
+      /* It is of the same person, and named. */
+      await press(tab, '120', MINE);
+      await tab.becomes(next);
+      if (next === null) await tab.becomes(OWNER);
+      other.close();
+      idb.data.clear();
+      await press(tab, '130', NEXT, next ?? OWNER);
+      await goOnline();
+      expect(named()).toEqual([['130', undefined]]);
+    });
   });
 
   it.each([

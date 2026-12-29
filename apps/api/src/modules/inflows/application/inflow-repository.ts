@@ -29,7 +29,8 @@ export interface InflowFilter {
 export interface InflowRepository {
   list(userId: string, filter: InflowFilter): Promise<InflowRow[]>;
   findById(userId: string, id: string): Promise<InflowRow | null>;
-  insert(userId: string, data: NewInflow): Promise<InflowRow>;
+  /** `createdAt` is when it was written, for one that says it; the moment of the insert otherwise. */
+  insert(userId: string, data: NewInflow & { createdAt?: string }): Promise<InflowRow>;
   /** Full-row update: the use case merges the patch, the repository writes every column. */
   update(userId: string, id: string, data: NewInflow): Promise<InflowRow | null>;
   delete(userId: string, id: string): Promise<boolean>;

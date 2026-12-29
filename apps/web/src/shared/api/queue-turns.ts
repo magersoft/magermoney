@@ -19,6 +19,7 @@ import {
   UNSAVED_KEY,
   unsavedWrites,
 } from './unsaved-writes';
+import { seenInOtherTabs } from './written';
 
 type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
 
@@ -161,6 +162,8 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       setAsideExpiredWrites(qc);
     }
     const ahead = others.filter(isTheirs);
+    /* The person may have changed while the queue was looked at. */
+    if (signedIn() === me) seenInOtherTabs(qc, ahead);
     for (const w of ahead) if (w.holder !== undefined) tab.whenClosed(w.holder, kick);
     const oldestAhead = Math.min(...ahead.map((w) => w.state.submittedAt));
     let sent = false;
@@ -193,11 +196,12 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       const current = cards.filter((card) => retrying.has(card.id) || !retired(card));
       if (current.length !== cards.length) qc.setQueryData(UNSAVED_KEY, current);
     }
-    if (!canSend()) return;
     const me = signedIn();
-    const queues = new Set(
-      others.filter((w) => ownerOf(w.state.variables) === me).map((w) => queueOf(w.scope)),
-    );
+    const theirs = others.filter((w) => ownerOf(w.state.variables) === me);
+    /* Also with no connection: once there is one, the other tab may have sent them. */
+    if (me !== null) seenInOtherTabs(qc, theirs);
+    if (!canSend()) return;
+    const queues = new Set(theirs.map((w) => queueOf(w.scope)));
     for (const m of pending()) queues.add(queueOf(m.options.scope));
     for (const w of others) if (w.holder !== undefined) tab.whenClosed(w.holder, kick);
     for (const queue of queues) {

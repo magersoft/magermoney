@@ -33,6 +33,14 @@ export class MemorySnapshotRepository implements SnapshotRepository {
   async list(userId: string) {
     return byKey(this.mine(userId), (r) => r.month).map(ordered);
   }
+  async closes(userId: string) {
+    return byKey(this.mine(userId), (r) => r.month).map(({ month, kind, takenOn, takenAt }) => ({
+      month,
+      kind,
+      takenOn,
+      takenAt,
+    }));
+  }
   async findById(userId: string, id: string) {
     const row = this.mine(userId).find((r) => r.id === id);
     return row ? ordered(row) : null;

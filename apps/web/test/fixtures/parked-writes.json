@@ -715,6 +715,337 @@
           "id": "journal"
         }
       }
+    },
+    {
+      "parkedBy": "task-183, 2026-12-29",
+      "sends": [
+        "POST",
+        "/accounts/11111111-1111-4111-8111-111111111111/balances",
+        {
+          "amount": "1520.40",
+          "recordedAt": "2026-12-01T09:30:00.000Z",
+          "note": "cash count"
+        },
+        "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "record-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "amount": "1520.40",
+              "recordedAt": "2026-12-01T09:30:00.000Z",
+              "note": "cash count"
+            },
+            "idempotencyKey": "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f",
+            "after": ["7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"]
+          },
+          "submittedAt": 1798545600000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183, 2026-12-29",
+      "sends": [
+        "POST",
+        "/transfers",
+        {
+          "fromAccountId": "11111111-1111-4111-8111-111111111111",
+          "toAccountId": "33333333-3333-4333-8333-333333333333",
+          "amountSent": "250",
+          "amountReceived": "230.5",
+          "occurredAt": "2026-12-01T10:00:00.000Z",
+          "note": null
+        },
+        "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      ],
+      "mutation": {
+        "mutationKey": ["transfers", "create"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "fromAccountId": "11111111-1111-4111-8111-111111111111",
+              "toAccountId": "33333333-3333-4333-8333-333333333333",
+              "amountSent": "250",
+              "amountReceived": "230.5",
+              "occurredAt": "2026-12-01T10:00:00.000Z",
+              "note": null
+            },
+            "idempotencyKey": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "after": ["7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"]
+          },
+          "submittedAt": 1798545600000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183, 2026-12-29",
+      "sends": [
+        "POST",
+        "/inflows",
+        {
+          "incomeSourceId": "66666666-6666-4666-8666-666666666666",
+          "amount": "3000",
+          "receivedOn": "2026-12-01",
+          "accountId": "11111111-1111-4111-8111-111111111111",
+          "creditedAmount": "2950"
+        },
+        "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+      ],
+      "mutation": {
+        "mutationKey": ["inflows", "create"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "incomeSourceId": "66666666-6666-4666-8666-666666666666",
+              "amount": "3000",
+              "receivedOn": "2026-12-01",
+              "accountId": "11111111-1111-4111-8111-111111111111",
+              "creditedAmount": "2950"
+            },
+            "idempotencyKey": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+            "after": ["7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"]
+          },
+          "submittedAt": 1798545600000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183 with its own edits, 2026-12-29",
+      "sends": [
+        "POST",
+        "/accounts/11111111-1111-4111-8111-111111111111/balances",
+        {
+          "amount": "1520.40",
+          "recordedAt": "2026-12-01T09:30:00.000Z",
+          "note": "cash count"
+        },
+        "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "record-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "amount": "1520.40",
+              "recordedAt": "2026-12-01T09:30:00.000Z",
+              "note": "cash count"
+            },
+            "idempotencyKey": "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f",
+            "after": [],
+            "edits": [
+              {
+                "id": "22222222-2222-4222-8222-222222222222",
+                "moves": {
+                  "11111111-1111-4111-8111-111111111111": "3100"
+                }
+              },
+              {
+                "id": "pending-3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f"
+              }
+            ]
+          },
+          "submittedAt": 1798545600000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183 with an answer, 2026-12-29",
+      "sends": [
+        "POST",
+        "/accounts/11111111-1111-4111-8111-111111111111/balances",
+        {
+          "amount": "1570.40",
+          "recordedAt": "2026-12-01T09:30:00.000Z",
+          "note": "cash count"
+        },
+        "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f"
+      ],
+      "mutation": {
+        "mutationKey": ["accounts", "record-balance"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "11111111-1111-4111-8111-111111111111",
+            "input": {
+              "amount": "1570.40",
+              "recordedAt": "2026-12-01T09:30:00.000Z",
+              "note": "cash count"
+            },
+            "idempotencyKey": "0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f",
+            "after": [],
+            "answer": {
+              "at": 1798545660000,
+              "over": [
+                {
+                  "accountId": "11111111-1111-4111-8111-111111111111",
+                  "entryId": "44444444-4444-4444-8444-444444444444"
+                }
+              ],
+              "typed": "1520.40",
+              "since": {
+                "since": [
+                  {
+                    "kind": "inflow",
+                    "edited": false,
+                    "amount": "50",
+                    "name": "Wages",
+                    "cameAt": "2026-12-29T09:59:00.000Z",
+                    "recordedAt": "2026-12-29T00:00:00.000Z",
+                    "receivedOn": "2026-12-29"
+                  }
+                ],
+                "more": 0
+              }
+            }
+          },
+          "submittedAt": 1798545600000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183 with its own edits, 2026-12-29",
+      "sends": [
+        "PATCH",
+        "/transfers/55555555-5555-4555-8555-555555555555",
+        {
+          "amountSent": "260"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["transfers", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "55555555-5555-4555-8555-555555555555",
+            "input": {
+              "amountSent": "260"
+            },
+            "edit": {
+              "record": "transfers/55555555-5555-4555-8555-555555555555",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "amountSent": "250",
+                  "amountReceived": "250"
+                }
+              ]
+            },
+            "moves": {
+              "11111111-1111-4111-8111-111111111111": "-260",
+              "33333333-3333-4333-8333-333333333333": "250"
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
+    },
+    {
+      "parkedBy": "task-183 with its own edits, 2026-12-29",
+      "sends": [
+        "PATCH",
+        "/inflows/22222222-2222-4222-8222-222222222222",
+        {
+          "amount": "3100"
+        },
+        null,
+        "748213"
+      ],
+      "mutation": {
+        "mutationKey": ["inflows", "update"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "id": "22222222-2222-4222-8222-222222222222",
+            "input": {
+              "amount": "3100"
+            },
+            "accountIds": ["11111111-1111-4111-8111-111111111111"],
+            "edit": {
+              "record": "inflows/22222222-2222-4222-8222-222222222222",
+              "at": 1798459200000,
+              "base": "748213",
+              "known": [
+                {
+                  "amount": "3000",
+                  "currency": "EUR",
+                  "accountId": "11111111-1111-4111-8111-111111111111",
+                  "creditedAmount": "3000"
+                }
+              ]
+            },
+            "moves": {
+              "11111111-1111-4111-8111-111111111111": "3100"
+            }
+          },
+          "submittedAt": 1798459200000
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
     }
   ]
 }

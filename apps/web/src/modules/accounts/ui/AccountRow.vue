@@ -11,7 +11,7 @@
  */
 import { computed } from 'vue';
 import { StarIcon } from '@lucide/vue';
-import { useI18n } from 'vue-i18n';
+import { useCountryWords } from '@/shared/countries/words';
 import type { Money } from '@magermoney/domain';
 import { AccountKindMark, AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import type { AccountListRow } from '../application/account-list';
@@ -28,7 +28,7 @@ const {
   /** Stands open beside the list. */
   open?: boolean;
 }>();
-const { t, locale } = useI18n();
+const { t, locale } = useCountryWords();
 
 const about = computed(() =>
   [

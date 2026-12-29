@@ -14,6 +14,8 @@ import { DeletionUnknownError } from './deletion';
 const KEY_BY_CODE: Record<string, string> = {
   record_changed: 'errors.recordChanged',
   record_gone: 'form.gone',
+  balance_moved: 'errors.balanceMoved',
+  balance_written_since: 'errors.balanceWrittenSince',
   asset_gone: 'assets.gone',
   recorded_in_future: 'errors.recordedInFuture',
   recorded_before_previous: 'errors.recordedBeforePrevious',

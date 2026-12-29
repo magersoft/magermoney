@@ -8,6 +8,7 @@ import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { said } from './fixtures/toasts.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -29,9 +30,7 @@ const patchBody = (calls: [string, RequestInit | undefined][]) =>
       ?.body as string,
   ) as Record<string, unknown>;
 const postBodies = (calls: [string, RequestInit | undefined][], path: string) =>
-  calls
-    .filter(([p, i]) => p === path && i?.method === 'POST')
-    .map(([, i]) => JSON.parse(i?.body as string));
+  calls.filter(([p, i]) => p === path && i?.method === 'POST').map(([, i]) => typedBody(i?.body));
 
 /** The fixture's source has no default account; these tests also need one that has. */
 type Source = Omit<typeof sourceDto, 'defaultAccountId'> & { defaultAccountId: string | null };
@@ -136,6 +135,32 @@ describe('InflowSheet', () => {
       receivedOn: '2026-09-01',
       note: null,
     });
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['2026-11', true],
+    [null, false],
+  ])('says of a month closed since whether its result has changed: %s', async (month, told) => {
+    const fetch = apiOf((path, init) => {
+      if (path === '/inflows' && init?.method === 'POST')
+        return json({ ...inflowDto, closedMonth: month }, 201);
+      if (path === '/income-sources') return json([sourceDto]);
+      return path === '/accounts' ? json([acc(USD_ACC, 'USD')]) : undefined;
+    });
+    const { wrapper } = await mountAt(InflowSheet, '/', fetch, {
+      props: { open: true, sourceId: SOURCE_ID },
+    });
+    await flushPromises();
+    await amount().setValue('500');
+    toast.mockClear();
+    await confirm().trigger('click');
+    await flushPromises();
+    const [, options] = toast.mock.calls.at(-1) as [unknown, { description: () => string }];
+    expect(options.description()).toContain('На счёт не зачислено.');
+    const words =
+      'Ноябрь 2026 уже закрыт. В его итогах выросли «Поступило» и «Ушло», остатки прежние.';
+    expect(options.description().includes(words)).toBe(told);
     wrapper.unmount();
   });
 

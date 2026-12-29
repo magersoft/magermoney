@@ -11,6 +11,7 @@ import { ACCOUNTS_KEY } from '../src/modules/accounts/offline.js';
 import { CREATE_INFLOW_KEY, registerIncomeMutations } from '../src/modules/income/offline.js';
 import { inflowDto, SOURCE_ID } from './fixtures/income.js';
 import { acc, json } from './fixtures/income-mount.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
 const ACCOUNT_ID = '33333333-3333-4333-8333-333333333333';
@@ -81,7 +82,7 @@ describe('an inflow recorded offline', () => {
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(post?.[0]).toBe('/inflows');
     // The owner id decides whether the write may travel; it is never part of the body.
-    expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+    expect(typedBody(post?.[1]?.body)).toEqual({
       incomeSourceId: SOURCE_ID,
       amount: '500',
     });

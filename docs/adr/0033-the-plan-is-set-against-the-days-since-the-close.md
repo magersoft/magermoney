@@ -41,7 +41,9 @@ An Inflow with no Account is in the balances written on its day or later.
 
 **On the day of the close the order decides, not the date** (`sideOfClose`). The
 API gives the moment a record was made (`createdAt`, `firstBalance`) and the
-moment of the close (`takenAt`); both were in the database already. What moves a
+moment of the close (`takenAt`); both were in the database already. For an Inflow
+on no Account that is the moment the person typed it, though it may have waited for
+a connection since (ADR 0008). What moves a
 balance by itself, a Transfer or a credited Inflow, did so the moment it was
 written down, so the two moments decide whatever day it is dated. Anything else
 is as good as its date, and the moments decide for the day of the close alone.

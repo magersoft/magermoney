@@ -52,6 +52,7 @@ import {
 } from '../src/modules/transfers/offline.js';
 import { SilentWriteError } from '../src/shared/api/write-time.js';
 import { SOURCE_ID } from './fixtures/income.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 const OWNER = '99999999-9999-4999-8999-999999999999';
 const SOMEONE_ELSE = '88888888-8888-4888-8888-888888888888';
@@ -661,7 +662,7 @@ describe('sending an unsaved write again', () => {
         .map(([path, init]) => [
           path,
           new Headers(init?.headers).get('idempotency-key'),
-          init?.body,
+          typeof init?.body === 'string' ? typedBody(init.body) : init?.body,
         ]);
     const refused = posts().at(-1);
     const before = posts().length;

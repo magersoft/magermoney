@@ -18,7 +18,8 @@ export async function requestLetter(page: Page, auth: string, email: string) {
 
 /** The link in the letter as it came, from the mailbox of the local stack. The letter is taken out of it. */
 export async function letterTo(auth: string, email: string) {
-  const box = auth.replace(/:\d+$/, ':54324');
+  // Beside its Auth, as in the default ports (54321 and 54324): a stack of its own has its own mailbox.
+  const box = auth.replace(/:(\d+)$/, (_, port) => `:${Number(port) + 3}`);
   const about = `query=${encodeURIComponent(`to:${email}`)}`;
   let id: string | undefined;
   await expect

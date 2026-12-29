@@ -11,6 +11,7 @@ import { defaultQueryOptions } from '../src/app/query.js';
 import { toLocalInput } from '../src/shared/dates/format.js';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
 import { said } from './fixtures/toasts.js';
+import { typedBody } from './fixtures/typed-body.js';
 
 /**
  * `vue-sonner` isn't a direct dependency of `apps/web` (only of
@@ -180,7 +181,7 @@ describe('RecordBalanceSheet', () => {
     await flushPromises();
     const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
     expect(post?.[0]).toBe(`/accounts/${acc.id}/balances`);
-    const postBody = JSON.parse(post?.[1]?.body as string);
+    const postBody = typedBody(post?.[1]?.body);
     expect(postBody).toMatchObject({ amount: '1250.5' });
     // The date field was never touched: the server should stamp the real
     // "now" rather than receive the coarse (minute-precision) default value.
@@ -198,7 +199,7 @@ describe('RecordBalanceSheet', () => {
     await confirm().trigger('click');
     await flushPromises();
     const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
-    const postBody = JSON.parse(post?.[1]?.body as string);
+    const postBody = typedBody(post?.[1]?.body);
     expect(postBody).toHaveProperty('recordedAt');
     w.unmount();
   });
@@ -459,7 +460,7 @@ describe('RecordBalanceSheet', () => {
     await confirm().trigger('click');
     await flushPromises();
     const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+    expect(typedBody(post?.[1]?.body)).toEqual({
       amount: '120',
       recordedAt,
       note: 'В метро',
