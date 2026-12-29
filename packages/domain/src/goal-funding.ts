@@ -105,16 +105,17 @@ export function allocateGoals(
     for (const a of mine) {
       if (a.owners.length === 1) continue;
       const left = remaining.get(a.id)!;
-      if (a.owners.at(-1) === goal) {
-        take(a.id, left);
-        continue;
-      }
-      const part =
-        !left && need?.amount.lte(0) ? Money.zero(a.balance.currency) : portion(need, left, table);
+      const last = a.owners.at(-1) === goal;
+      const part = last
+        ? left
+        : !left && need?.amount.lte(0)
+          ? Money.zero(a.balance.currency)
+          : portion(need, left, table);
       if (!part && left) blockers.set(a.id, shares.blockedBy ?? goal.id);
-      if (part && left && need && need.amount.gt(0) && part.amount.lt(left.amount)) {
+      if (part && left && need && need.amount.gt(0) && left.amount.gt(0)) {
         const unit = Money.of(new Decimal(10).pow(-left.currency.scale), left.currency);
-        shares.rounding = table.convert(unit, need.currency.code)._unsafeUnwrap();
+        const converted = table.convert(unit, need.currency.code);
+        if (converted.isOk()) shares.rounding = converted.value;
       }
       take(a.id, part);
       if (left) remaining.set(a.id, part && left.subtract(part)._unsafeUnwrap());

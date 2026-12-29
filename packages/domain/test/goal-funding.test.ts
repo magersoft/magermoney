@@ -247,3 +247,43 @@ it('names the earlier blocker but leaves a fully covered middle share at zero', 
     ),
   ).toEqual(money(30));
 });
+
+it('uses a strict account unit even when the shared account is exhausted', () => {
+  for (const [amount, reached] of [
+    ['3.02', true],
+    ['3.03', false],
+  ] as const) {
+    const goal = {
+      ...claim('a', money(amount)),
+      target: money(amount),
+      name: 'A',
+      icon: null,
+      color: null,
+      targetDate: null,
+      achievedAt: null,
+      archivedAt: null,
+    };
+    const split = allocateGoals(
+      [goal, claim('b', money(1), 1)],
+      [pot('s', money(1, 'EUR'), 'a', 'b')],
+      table,
+    ).get('a')!;
+    const progress = goalProgress(
+      goal,
+      [{ id: 's', archived: false, balance: split.get('s')! } as Account],
+      table,
+      [],
+      split.rounding,
+    );
+    expect(goalReached(progress)).toBe(reached);
+  }
+});
+it('assigns the last share even if that goal cannot price the account unit', () => {
+  const split = allocateGoals(
+    [claim('a', money(1, 'GEL')), claim('b', money(1), 1)],
+    [pot('x', money(10, 'GEL'), 'a', 'b')],
+    table,
+  );
+  expect(split.get('b')!.get('x')).toEqual(money(9, 'GEL'));
+  expect(split.get('b')!.rounding).toBeUndefined();
+});
