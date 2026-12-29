@@ -212,6 +212,7 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   };
   const [first, second] = [await account('Savings', '1200'), await account('Deposit', '300')];
   const taken = await saving(person, null, 'House');
+  await person.api('PATCH', '/goals/' + taken.goal, { targetAmount: '1000' });
   await enter(page, person);
 
   await page.goto('/goals/new');
@@ -241,16 +242,15 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   await person.api('PATCH', `/accounts/${second}`, { goalId: taken.goal });
   const create = page.getByRole('button', { name: 'Создать цель' });
   await create.click();
-  await expect(page.getByTestId('goal-accounts')).toContainText(
-    'Счёт «Deposit» больше не свободен',
-  );
+  await expect(page.getByTestId('goal-accounts')).toContainText('Привязки изменились');
   await expect(field).toBeFocused();
   const goals = async () =>
     ((await (await person.api('GET', '/goals')).json()) as { id: string; name: string }[]).filter(
       (g) => g.name === 'Trip',
     );
   expect(await goals()).toEqual([]);
-  await person.api('PATCH', `/accounts/${second}`, { goalId: null });
+  await expect(page.getByTestId('goal-preview')).toContainText('House');
+  await expect(page.getByTestId('goal-preview')).toContainText(/Trip.*1\s?500/);
 
   /*
    * The answers are lost on the way, the app's own second try included: the goal
