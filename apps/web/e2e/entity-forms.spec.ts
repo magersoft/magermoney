@@ -143,49 +143,6 @@ for (const { list, create, name, missing, fill } of forms) {
   });
 }
 
-for (const [when, answer] of [
-  ['before its categories are here', undefined],
-  ['when its categories did not come', 500],
-] as const) {
-  test(`an expense is changed ${when}, and stays in its category`, async ({ page, person }) => {
-    const expenses = async () => (await person.api('GET', '/expenses')).json();
-    const { id, categoryId } = await (
-      await person.api('POST', '/expenses', {
-        name: 'Alpha',
-        categoryName: 'Test',
-        amount: '100',
-        currency: 'EUR',
-        period: 'monthly',
-        billingDay: null,
-        billingMonth: null,
-        isEssential: false,
-        activeFrom: new Date().toISOString().slice(0, 10),
-        activeTo: null,
-      })
-    ).json();
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/expense-categories', async (route) => {
-      if (answer) return route.fulfill({ status: answer, json: { code: 'internal' } });
-      await held;
-      return route.continue();
-    });
-    await page.goto('/sign-in');
-    await person.openSession(page);
-    await page.goto(editOf('/expenses', id));
-    await expect(field(page, 'expense-category')).toHaveValue('');
-    await expect(field(page, 'expense-category')).toHaveAttribute(
-      'placeholder',
-      'Останется прежней',
-    );
-    await field(page, 'expense-name').fill('Gamma');
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/tab=expenses/);
-    expect(await expenses()).toEqual([expect.objectContaining({ id, name: 'Gamma', categoryId })]);
-    release();
-  });
-}
-
 test('a budget opened by its address refuses an empty limit and saves the new one', async ({
   page,
   person,
@@ -215,10 +172,55 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   expect(Number(row.monthlyLimit)).toBe(150);
 });
 
-test.describe('an answer that never arrives', () => {
+test.describe('an answer that is late, refused or lost', () => {
   /* A worker that already holds the page may hide its requests from `page.route`,
-     in WebKit always and in Chromium now and then: the answer was not lost at all. */
+     in WebKit always and in Chromium now and then: the answer comes as if nothing stood in its way. */
   test.use({ serviceWorkers: 'block' });
+
+  for (const [when, answer] of [
+    ['before its categories are here', undefined],
+    ['when its categories did not come', 500],
+  ] as const) {
+    test(`an expense is changed ${when}, and stays in its category`, async ({ page, person }) => {
+      const expenses = async () => (await person.api('GET', '/expenses')).json();
+      const { id, categoryId } = await (
+        await person.api('POST', '/expenses', {
+          name: 'Alpha',
+          categoryName: 'Test',
+          amount: '100',
+          currency: 'EUR',
+          period: 'monthly',
+          billingDay: null,
+          billingMonth: null,
+          isEssential: false,
+          activeFrom: new Date().toISOString().slice(0, 10),
+          activeTo: null,
+        })
+      ).json();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/expense-categories', async (route) => {
+        if (answer) return route.fulfill({ status: answer, json: { code: 'internal' } });
+        await held;
+        return route.continue();
+      });
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      await page.goto(editOf('/expenses', id));
+      await expect(field(page, 'expense-category')).toHaveValue('');
+      await expect(field(page, 'expense-category')).toHaveAttribute(
+        'placeholder',
+        'Останется прежней',
+      );
+      await field(page, 'expense-name').fill('Gamma');
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/tab=expenses/);
+      expect(await expenses()).toEqual([
+        expect.objectContaining({ id, name: 'Gamma', categoryId }),
+      ]);
+      release();
+    });
+  }
 
   test('a new budget whose answer was lost is sent again and stays one budget', async ({
     page,
