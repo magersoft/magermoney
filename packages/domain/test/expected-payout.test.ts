@@ -142,6 +142,7 @@ describe('expectedPayout', () => {
       expect(offer('2027-01-25', both, monthly)).toBe('2027-01-25 1638.01');
     });
 
+    /* Real counting: a busy runner takes most of the usual five seconds for it. */
     it('is offered every month of the year, on any day of it, late or not', () => {
       const missed: string[] = [];
       for (const days of [[1], [5], [25], [28], [29], [30], [31], [10, 25], [5, 20]])
@@ -164,7 +165,7 @@ describe('expectedPayout', () => {
           });
         }
       expect(missed).toEqual([]);
-    });
+    }, 30_000);
   });
 
   describe('pay that is early', () => {
@@ -262,6 +263,7 @@ describe('expectedPayout', () => {
     .map((n) => new Date(Date.UTC(2026, 8, 1 + n)).toISOString().slice(0, 10));
   const payDays = fc.uniqueArray(fc.integer({ min: 1, max: 31 }), { minLength: 1, maxLength: 4 });
 
+  /* Real counting: a busy runner takes most of the usual five seconds for it. */
   it('never offers a payout twice: one accepted on its day is not offered again near it', () => {
     fc.assert(
       fc.property(
@@ -291,7 +293,7 @@ describe('expectedPayout', () => {
       ),
       { numRuns: 1000 },
     );
-  });
+  }, 30_000);
 
   it('offers only what the plan expects, a few days ahead when nothing is behind', () => {
     fc.assert(

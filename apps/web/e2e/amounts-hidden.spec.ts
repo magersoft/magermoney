@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { asleep, watchFrames } from './support/frames';
 import { hiddenOnDevice, onDevice } from './support/privacy';
 
 /**
@@ -387,38 +388,14 @@ test('another language and going back keep the mask, and a retake waits until th
   expect(await comment()).toBe('Second look');
 });
 
-/** A lit scene, with every frame asked of WebGL counted from before the first script of the page. */
+/** A lit scene, watched from before the first script of the page. */
 async function scene(page: Page, lit = '[data-slot="relief-stage"][data-state="scene"]') {
-  await page.addInitScript(() => {
-    const seen = window as unknown as { draws: number };
-    seen.draws = 0;
-    const gl = WebGL2RenderingContext.prototype as unknown as Record<string, () => unknown>;
-    for (const name of Object.getOwnPropertyNames(gl).filter((key) => key.startsWith('draw'))) {
-      const draw = Object.getOwnPropertyDescriptor(gl, name)?.value as (...a: unknown[]) => unknown;
-      if (typeof draw !== 'function') continue;
-      gl[name] = function (this: unknown, ...args: unknown[]) {
-        seen.draws += 1;
-        return draw.apply(this, args);
-      };
-    }
-  });
-  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
+  await watchFrames(page);
   const stage = page.locator(lit);
-  /** The canvas once a second has gone by with nothing drawn on it. */
+  /** What stands on the screen once the scene sleeps. */
   const picture = async () => {
     await expect(stage).toBeVisible({ timeout: 15_000 });
-    let last = -1;
-    await expect
-      .poll(
-        async () => {
-          const before = last;
-          last = await draws();
-          return last === before;
-        },
-        { intervals: [1000], timeout: 20_000 },
-      )
-      .toBe(true);
-    expect(last).toBeGreaterThan(0);
+    expect(await asleep(page)).toBeGreaterThan(0);
     return (await stage.screenshot({ animations: 'disabled' })).toString('base64');
   };
   return { stage, picture };
@@ -438,7 +415,8 @@ test('the vessel of hidden amounts is one still picture, whatever they are and h
     activeFrom: '2026-01-01',
     monthlyLimit: '734.29',
   });
-  const { picture } = await scene(page, '.vessel-glass[data-lit]');
+  const glass = '.vessel-glass[data-lit]';
+  const { picture } = await scene(page, glass);
   const state = page.getByTestId('dash-vessel');
   const same = async (what: string, wanted: string) =>
     expect((await picture()) === wanted, what).toBe(true);
@@ -453,6 +431,11 @@ test('the vessel of hidden amounts is one still picture, whatever they are and h
   const hidden = await picture();
   expect(hidden === rich).toBe(false);
   await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  // Out of sight the scene is put to sleep, and it is woken on the way back.
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.locator(glass)).not.toBeInViewport();
+  await page.evaluate(() => scrollTo(0, 0));
+  await same('after a look further down', hidden);
 
   await page.reload();
   await same('after a cold start', hidden);
