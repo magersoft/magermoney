@@ -91,7 +91,7 @@ import {
   useAccounts,
   useLastSeenAccount,
 } from '../application/use-accounts';
-import { useGoals } from '@/modules/goals';
+import { useGoalRecords } from '@/modules/goals';
 import { goalPriority } from '@magermoney/domain';
 import { RouterLink } from 'vue-router';
 import { useAccountBalances } from '../application/use-account-balances';
@@ -125,13 +125,7 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();
-const { dtos: goals } = useGoals();
-const goalNames = computed(() => {
-  const row = account.value;
-  if (!row) return [];
-  const ids = row.goalIds ?? (row.goalId ? [row.goalId] : []);
-  return goals.value.filter((g) => !g.archivedAt && ids.includes(g.id)).sort(goalPriority);
-});
+
 const balanceOpen = ref(false);
 const transferOpen = ref(false);
 const periodOpen = ref(false);
@@ -142,6 +136,15 @@ const covered = computed(
 /* Deleted elsewhere, the account stays under an open sheet for as long as the sheet is open. */
 const { account: seen, gone } = useLastSeenAccount(id);
 const account = computed(() => (gone.value && !covered.value ? undefined : seen.value));
+const { dtos: goals } = useGoalRecords(
+  () => !!(account.value?.goalIds?.length || account.value?.goalId),
+);
+const goalNames = computed(() => {
+  const row = account.value;
+  if (!row) return [];
+  const ids = row.goalIds ?? (row.goalId ? [row.goalId] : []);
+  return goals.value.filter((g) => !g.archivedAt && ids.includes(g.id)).sort(goalPriority);
+});
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
 useRecordTitle(

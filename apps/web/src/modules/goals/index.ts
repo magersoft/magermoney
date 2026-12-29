@@ -2,7 +2,7 @@ import { routeComponent, routeForm } from '@/shared/layout/route-fallback';
 
 /** Public API of the goals module: what the money is still on its way to. */
 export { toGoal } from './domain/mappers';
-export { GOALS_KEY, useGoals } from './application/use-goals';
+export { GOALS_KEY, useGoals, useGoalRecords } from './application/use-goals';
 export { progressOf, useGoalProgress } from './application/use-goal-progress';
 export { useGoalOutlook } from './application/use-goal-outlook';
 export { useArchiveGoal, useCreateGoal, useUpdateGoal } from './application/use-goal-mutations';

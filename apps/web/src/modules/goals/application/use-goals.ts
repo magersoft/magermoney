@@ -11,6 +11,14 @@ import { goalsApi } from '../infrastructure/goals-api';
 
 export const GOALS_KEY = ['goals'] as const;
 
+// Account details need names only. Do not fetch the plan just to name a goal.
+export function useGoalRecords(enabled: () => boolean = () => true) {
+  const api = goalsApi(useApi());
+  const query = useQuery({ queryKey: GOALS_KEY, queryFn: api.list, enabled });
+  const dtos = computed(() => query.data.value ?? []);
+  return { query, dtos };
+}
+
 /** Every goal, archived ones included: the segment decides what it shows. */
 export function useGoals(): {
   goals: ComputedRef<FundingGoal[]>;
@@ -20,10 +28,8 @@ export function useGoals(): {
   refetch: () => void;
 } {
   const { resolve } = useGoalTarget();
-  const api = goalsApi(useApi());
   const registry = useCurrencyRegistry();
-  const query = useQuery({ queryKey: GOALS_KEY, queryFn: api.list });
-  const dtos = computed(() => query.data.value ?? []);
+  const { query, dtos } = useGoalRecords();
   return {
     dtos,
     goals: computed(() =>

@@ -1,4 +1,6 @@
-import { useI18n } from 'vue-i18n';
+import en from '@/locales/funding.en.json';
+import ru from '@/locales/funding.ru.json';
+import { lateWords } from '@/shared/words/late-words';
 import { amountsHidden } from '@magermoney/ui';
 import { liveTarget, type Currency, type GoalRule } from '@magermoney/domain';
 import { useBudgets } from '@/modules/budgets';
@@ -7,8 +9,9 @@ import { useIncomeSources } from '@/modules/income';
 import { useRates } from '@/modules/rates';
 import { useToday } from '@/shared/dates/today';
 
+const useFundingWords = lateWords({ ru, en });
 export function useGoalTarget() {
-  const { t } = useI18n();
+  const { t } = useFundingWords();
   const income = useIncomeSources();
   const expenses = useExpenses();
   const budgets = useBudgets();

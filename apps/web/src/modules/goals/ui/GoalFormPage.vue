@@ -11,6 +11,7 @@
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
+  revealFirst,
   FieldPair,
   InputRow,
   MoneyRow,
@@ -254,6 +255,7 @@ const notFree = computed(() => {
     : undefined;
 });
 async function submit() {
+  if (!revealFirst()) return;
   failure.value = undefined;
   if (!check()) return;
   const input = {
@@ -261,7 +263,7 @@ async function submit() {
     icon: form.icon,
     color: form.color,
     targetAmount: derived.value?.target?.toString() ?? form.targetAmount,
-    targetRule: rule.value,
+    ...(rule.value || existing.value?.targetRule ? { targetRule: rule.value } : {}),
     currency: form.currency,
     targetDate: form.targetDate === '' ? null : form.targetDate,
   };

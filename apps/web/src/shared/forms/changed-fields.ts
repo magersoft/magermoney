@@ -170,6 +170,8 @@ const valuesBy =
     const value = said?.value ?? record[field];
     if (value === null || value === undefined || value === '')
       return field in record ? { text: t('form.changed.none') } : undefined;
+    if (field === 'goalIds' && Array.isArray(value))
+      return value.length ? undefined : { text: t('form.changed.none') };
     if (typeof value === 'boolean') return { text: t(`form.changed.${value ? 'yes' : 'no'}`) };
     const text = String(value);
     /* Whose amount it is only the screen knows; then it is one, whatever the field is elsewhere. */

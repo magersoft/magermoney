@@ -568,3 +568,28 @@ describe('a write that came late over a balance', () => {
     expect(row.canRetry).toBe(false);
   });
 });
+
+it('names shared goals on both sides of an offline conflict', () => {
+  const input = { goalIds: [ENTRY, KEY] };
+  const now = { goalIds: [ENTRY] };
+  const write = {
+    ...unsaved(
+      ['accounts', 'update'],
+      { ownerId: OWNER, id: ALFA, input },
+      { status: 409, code: 'record_changed' },
+    ),
+    changed: { now, mine: input, rest: {}, fields: ['goalIds'], again: [] },
+  };
+  const names = {
+    ...lookups,
+    goals: [
+      { id: ENTRY, name: 'Резерв' },
+      { id: KEY, name: 'Поездка' },
+    ],
+  };
+  const row = describeUnsaved(write, names);
+  expect(row.changed?.say('goalIds', input)).toBe('Резерв, Поездка');
+  expect(row.changed?.say('goalIds', now)).toBe('Резерв');
+  expect(row.changed?.say('goalIds', { goalIds: [GONE] })).toBeUndefined();
+  expect(row.fix).toBeNull();
+});
