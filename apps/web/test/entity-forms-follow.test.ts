@@ -858,19 +858,17 @@ describe.each([
     expect(page().find('form').exists()).toBe(false);
   });
 
-  it('does not say on the way out that it was not found', async () => {
-    let answer!: (list: Response) => void;
-    const { router } = await open(form, {
-      after: () => new Promise((resolve) => (answer = resolve)),
-    });
-    const before = shown(form.fields[0]!);
+  it('leaves on the answer, and does not say on the way out that it was not found', async () => {
+    const { router } = await open(form, { after: () => new Promise(() => undefined) });
+    const said: string[] = [];
+    const watch = new MutationObserver(() => said.push(page().text()));
+    watch.observe(document, { childList: true, subtree: true, characterData: true });
     await remove();
-    expect(router.currentRoute.value.path).toBe(form.edit);
-    expect(shown(form.fields[0]!)).toBe(before);
-    expect(page().text()).not.toContain(ru.form.gone);
-    answer(json([]));
-    await settle();
+    watch.disconnect();
+    /* The list is not read again yet: the record is off it by the answer alone. */
     expect(router.currentRoute.value.path).toBe('/plan');
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.join()).not.toContain(ru.form.gone);
   });
 });
 

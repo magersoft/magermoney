@@ -5,7 +5,7 @@ import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { pendingUnlessParked, settledOrParked } from '@/shared/api/offline-write';
-import { refreshed } from '@/shared/api/refreshed';
+import { reread } from '@/shared/api/refreshed';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { accountsApi } from '../infrastructure/accounts-api';
 import { ACCOUNTS_KEY } from './use-accounts';
@@ -15,6 +15,10 @@ import {
   UPDATE_ACCOUNT_KEY,
   type UpdateAccountVars,
 } from './mutation-defaults';
+
+/** As the server lists them. */
+const byPlaceThenName = (a: AccountDto, b: AccountDto) =>
+  a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
 
 export function useCreateAccount() {
   const api = accountsApi(useApi());
@@ -27,8 +31,8 @@ export function useCreateAccount() {
       input: CreateAccountInput;
       idempotencyKey: string;
     }) => api.create(input, idempotencyKey),
-    onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
-    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
+    onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account, byPlaceThenName),
+    onSettled: (_account, failure) => reread(qc, failure, { answered: [ACCOUNTS_KEY] }),
   });
   const intent = useIntent<CreateAccountInput>('account');
   return {
@@ -77,7 +81,7 @@ export function useArchiveAccount() {
     mutationFn: ({ id, archived, edit }: { id: string; archived: boolean; edit?: EditStamp }) =>
       sendEdit(edit, archivedAs(archived), (_mine, version) => api.archive(id, archived, version)),
     onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
-    onSettled: () => refreshed(qc, ACCOUNTS_KEY),
+    onSettled: (_account, failure) => reread(qc, failure, { answered: [ACCOUNTS_KEY] }),
   });
   return {
     setArchived: (account: AccountDto, archived: boolean) => {

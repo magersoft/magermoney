@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { onlineManager, QueryClient, QueryObserver } from '@tanstack/vue-query';
 import { dropFromList, putInList } from '../src/shared/api/answered.js';
-import { refreshed } from '../src/shared/api/refreshed.js';
+import { refreshed, reread } from '../src/shared/api/refreshed.js';
 
 const KEY = ['things'];
 const list = [{ id: 'a', name: 'A' }];
@@ -78,10 +78,60 @@ describe('the answer to a write in its list', () => {
     expect(now()).toHaveLength(2);
   });
 
+  it('stands in its place where the list is shown as it comes', () => {
+    const { client, now } = holding([list[0]!, { id: 'c', name: 'C' }]);
+    putInList(client, KEY, { id: 'b', name: 'B' }, (a, b) => a.name.localeCompare(b.name));
+    expect(now()).toMatchObject([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  });
+
   it('does not pass one record for a list that was never read', () => {
     const { client, now } = holding();
     putInList(client, KEY, list[0]!);
     dropFromList(client, KEY, 'a');
     expect(now()).toBeUndefined();
+  });
+});
+
+describe('a write that has settled', () => {
+  /** Two lists on screen whose second readings never come. */
+  async function silentLists() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reads = { own: 0, other: 0 };
+    const stops = (['own', 'other'] as const).map((key) =>
+      new QueryObserver(client, {
+        queryKey: [key],
+        queryFn: () => (++reads[key] === 1 ? list : new Promise(() => undefined)),
+      }).subscribe(() => undefined),
+    );
+    await flushPromises();
+    const settled = async (failure: unknown, unknown?: string[][]) => {
+      let done = false;
+      void reread(client, failure, { answered: [['own']], ...(unknown ? { unknown } : {}) }).then(
+        () => (done = true),
+      );
+      await flushPromises();
+      return done;
+    };
+    return { reads, settled, stop: () => stops.forEach((stop) => stop()) };
+  }
+
+  it('is over with its answer: the list is read behind it', async () => {
+    const { reads, settled, stop } = await silentLists();
+    expect(await settled(null)).toBe(true);
+    expect(reads).toEqual({ own: 2, other: 1 });
+    stop();
+  });
+
+  it('waits for a list the answer says nothing about', async () => {
+    const { reads, settled, stop } = await silentLists();
+    expect(await settled(null, [['other']])).toBe(false);
+    expect(reads).toEqual({ own: 2, other: 2 });
+    stop();
+  });
+
+  it('waits for every list after a refusal', async () => {
+    const { settled, stop } = await silentLists();
+    expect(await settled(new Error('refused'))).toBe(false);
+    stop();
   });
 });

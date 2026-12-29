@@ -19,7 +19,7 @@ import {
   type SeenRecord,
 } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
-import { refreshed } from '@/shared/api/refreshed';
+import { reread } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { goalsApi } from '../infrastructure/goals-api';
 import { links } from './funding';
@@ -48,7 +48,7 @@ export function useCreateGoal() {
       );
     },
     /* After a refusal too: it is the accounts that are not what the form took them for. */
-    onSettled: () => refreshed(qc, GOALS_KEY, ACCOUNTS_KEY),
+    onSettled: (_goal, failure) => reread(qc, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
   });
   const intent = useIntent<GoalInput>('goal');
   return {
@@ -72,7 +72,7 @@ export function useUpdateGoal() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (goal) => putInList(qc, GOALS_KEY, goal),
-    onSettled: () => refreshed(qc, GOALS_KEY, ACCOUNTS_KEY),
+    onSettled: (_goal, failure) => reread(qc, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateGoalInput, seen: SeenRecord) =>

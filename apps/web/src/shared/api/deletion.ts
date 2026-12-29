@@ -7,7 +7,7 @@ import {
 } from '@tanstack/vue-query';
 import { ApiError, isNetworkFailure, isUnanswered } from './client';
 import { deletionOver, sendDeletion, type EditStamp, type SeenRecord } from './edits';
-import { refreshed } from './refreshed';
+import { reread } from './refreshed';
 import { useWriteWait } from './use-write-wait';
 import { afterWaiting, SilentWriteError } from './write-time';
 
@@ -83,7 +83,7 @@ export function useDeletion(
     record: string;
     /** Takes the record off the lists at once: the next screen has to be without it. */
     drop: (client: QueryClient, id: string) => void;
-    /** Read again afterwards, whatever came of it. */
+    /** Read again afterwards, whatever came of it: the record's own one first. */
     lists: readonly QueryKey[];
   },
 ) {
@@ -106,7 +106,9 @@ export function useDeletion(
       }
     },
     onSuccess: (_answer, { id }) => drop(qc, id),
-    onSettled: () => forAWhile(refreshed(qc, ...lists)),
+    /* The record's own list has lost it already; the others may have held on to it. */
+    onSettled: (_answer, failure) =>
+      forAWhile(reread(qc, failure, { answered: lists.slice(0, 1), unknown: lists.slice(1) })),
   });
   return {
     /** `seen` is the record as the question about it has named it. */

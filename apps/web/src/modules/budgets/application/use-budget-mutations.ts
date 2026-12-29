@@ -4,7 +4,7 @@ import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
-import { refreshed } from '@/shared/api/refreshed';
+import { reread } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { budgetsApi } from '../infrastructure/budgets-api';
 import { BUDGETS_KEY } from './use-budgets';
@@ -16,7 +16,7 @@ export function useCreateBudget() {
     mutationFn: ({ input, idempotencyKey }: { input: BudgetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
-    onSettled: () => refreshed(qc, BUDGETS_KEY),
+    onSettled: (_budget, failure) => reread(qc, failure, { answered: [BUDGETS_KEY] }),
   });
   const intent = useIntent<BudgetInput>('budget');
   return {
@@ -40,7 +40,7 @@ export function useUpdateBudget() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
-    onSettled: () => refreshed(qc, BUDGETS_KEY),
+    onSettled: (_budget, failure) => reread(qc, failure, { answered: [BUDGETS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateBudgetInput, seen: SeenRecord) =>

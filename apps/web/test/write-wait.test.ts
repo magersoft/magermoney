@@ -589,10 +589,10 @@ it('knows a silence inside a delete nobody knows the end of', () => {
 
 describe('a delete whose lists do not come again', () => {
   /** On screen, and silent from the second reading on. */
-  function silentList() {
+  function silentList(key: string) {
     let reads = 0;
     const list = new QueryObserver(qc, {
-      queryKey: ['accounts'],
+      queryKey: [key],
       queryFn: () => (++reads === 1 ? ['a'] : new Promise<string[]>(() => undefined)),
     });
     onTestFinished(list.subscribe(() => undefined));
@@ -603,10 +603,15 @@ describe('a delete whose lists do not come again', () => {
     ['refused', () => Promise.reject(new ApiError(409, 'record_changed', ''))],
   ])('tells how it ended without them: %s', async (ending, send) => {
     inScope(useWriteWords);
-    silentList();
+    silentList('goals');
+    silentList('accounts');
     await pass(0);
     const { remove } = inScope(() =>
-      useDeletion(send, { record: 'goals', lists: [['accounts']], drop: () => undefined }),
+      useDeletion(send, {
+        record: 'goals',
+        lists: [['goals'], ['accounts']],
+        drop: () => undefined,
+      }),
     );
     let told = '';
     void remove({ id: '1' }).then(
@@ -620,5 +625,21 @@ describe('a delete whose lists do not come again', () => {
     expect(told).toBe(ending);
     await pass(TELL_AFTER);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for the list the record is off already', async () => {
+    silentList('budgets');
+    await pass(0);
+    const { remove } = inScope(() =>
+      useDeletion(() => Promise.resolve(), {
+        record: 'budgets',
+        lists: [['budgets']],
+        drop: () => undefined,
+      }),
+    );
+    let told = false;
+    void remove({ id: '1' }).then(() => (told = true));
+    await pass(1);
+    expect(told).toBe(true);
   });
 });

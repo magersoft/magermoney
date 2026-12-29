@@ -14,6 +14,7 @@ import {
   goneIsDone,
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
+import { reread } from '@/shared/api/refreshed';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { writtenBy, type WrittenVars } from '@/shared/api/written';
 import { accountsApi } from '../infrastructure/accounts-api';
@@ -159,7 +160,8 @@ export function registerAccountMutations(
         (list ?? []).map((a) => (a.id === dto.id ? dto : a)),
       );
     },
-    onSettled: (): Promise<unknown> => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSettled: (_saved: AccountDto | undefined, failure: unknown): Promise<void> =>
+      reread(queryClient, failure, { answered: [ACCOUNTS_KEY] }),
   });
 
   /** Everything a write to this account's journal changes, refetched once the queue has drained. */

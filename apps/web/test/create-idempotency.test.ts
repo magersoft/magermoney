@@ -19,6 +19,7 @@ import {
   useCreateAsset,
 } from '../src/modules/assets/application/use-asset-mutations.js';
 import { useCreateBudget } from '../src/modules/budgets/application/use-budget-mutations.js';
+import { useExpenseCategories } from '../src/modules/expenses/application/use-expense-categories.js';
 import { useCreateExpense } from '../src/modules/expenses/application/use-expense-mutations.js';
 import { useCreateGoal } from '../src/modules/goals/application/use-goal-mutations.js';
 import { useCreateIncomeSource } from '../src/modules/income/application/use-income-source-mutations.js';
@@ -179,4 +180,43 @@ describe('a second tap on «Save» after the first was lost on the network', () 
     },
     5000,
   );
+});
+
+describe('an expense whose category was typed in', () => {
+  const expense = {
+    id: ID,
+    categoryId: ID,
+    name: 'Интернет',
+    amount: '200',
+    currency: 'USD',
+    period: 'monthly',
+    billingDay: null,
+    billingMonth: null,
+    isEssential: false,
+    activeFrom: '2026-01-01',
+    activeTo: null,
+  };
+  /** The write is answered, the lists are not. */
+  const answering: ApiClient = {
+    fetch: (_path, init) =>
+      init?.method === 'POST'
+        ? Promise.resolve(new Response(JSON.stringify(expense), { status: 201 }))
+        : new Promise(() => undefined),
+  };
+  const saved = async (input: object) => {
+    let done = false;
+    const save = mountSaver(() => {
+      /* On screen, so that a second reading is asked for. */
+      useExpenseCategories();
+      return useCreateExpense().create;
+    }, answering);
+    void save(input as never).then(() => (done = true));
+    await flushPromises();
+    return done;
+  };
+
+  it('waits for the list of them, and any other one leaves on the answer', async () => {
+    expect(await saved({ amount: '1', categoryId: ID })).toBe(true);
+    expect(await saved({ amount: '1', categoryName: 'Кофе' })).toBe(false);
+  });
 });

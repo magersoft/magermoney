@@ -1,27 +1,40 @@
-import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { IncomeSourceInput, UpdateIncomeSourceInput } from '@magermoney/contracts';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/vue-query';
+import type {
+  IncomeSourceDto,
+  IncomeSourceInput,
+  UpdateIncomeSourceInput,
+} from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
-import { refreshed } from '@/shared/api/refreshed';
+import { reread } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
 
 /**
- * Making a source primary clears the flag on the others server-side, so an
- * answer is patched into the list and the list is refetched anyway: the patch
- * is for the next frame, the refetch is for the truth.
+ * Making a source primary clears the flag on the others server-side, and the answer is
+ * only the one: the list the next screen opens on has to lose their flags as well.
  */
+function answered(qc: QueryClient, source: IncomeSourceDto) {
+  putInList(qc, INCOME_SOURCES_KEY, source);
+  if (!source.isPrimary) return;
+  qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
+    list?.map((one) =>
+      one.isPrimary && one.id !== source.id ? { ...one, isPrimary: false } : one,
+    ),
+  );
+}
+
 export function useCreateIncomeSource() {
   const api = incomeSourcesApi(useApi());
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: IncomeSourceInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
-    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
+    onSuccess: (source) => answered(qc, source),
+    onSettled: (_source, failure) => reread(qc, failure, { answered: [INCOME_SOURCES_KEY] }),
   });
   const intent = useIntent<IncomeSourceInput>('income-source');
   return {
@@ -45,8 +58,8 @@ export function useUpdateIncomeSource() {
       input: UpdateIncomeSourceInput;
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
-    onSuccess: (source) => putInList(qc, INCOME_SOURCES_KEY, source),
-    onSettled: () => refreshed(qc, INCOME_SOURCES_KEY),
+    onSuccess: (source) => answered(qc, source),
+    onSettled: (_source, failure) => reread(qc, failure, { answered: [INCOME_SOURCES_KEY] }),
   });
   return {
     update: (id: string, input: UpdateIncomeSourceInput, seen: SeenRecord) =>

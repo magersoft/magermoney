@@ -8,17 +8,22 @@ import type { QueryClient, QueryKey } from '@tanstack/vue-query';
  *
  * A list that has not been read yet is left alone: a list of one would pass for
  * all of them.
+ *
+ * `order` is the server's own, for a list that a screen shows as it comes: the
+ * record stands in its place at once and does not move when the list is read.
  */
 export function putInList<T extends { id: string }>(
   client: QueryClient,
   key: QueryKey,
   answer: T,
+  order?: (a: T, b: T) => number,
 ): void {
   client.setQueryData<T[]>(key, (list) => {
     if (!list) return undefined;
-    return list.some(({ id }) => id === answer.id)
+    const next = list.some(({ id }) => id === answer.id)
       ? list.map((one) => (one.id === answer.id ? answer : one))
       : [...list, answer];
+    return order ? next.sort(order) : next;
   });
 }
 

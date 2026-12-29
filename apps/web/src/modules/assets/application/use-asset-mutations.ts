@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
+  AssetDto,
   AssetInput,
   UpdateAssetInput,
   UpdateValuationInput,
@@ -9,10 +10,13 @@ import { archiveInList, dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
-import { refreshed } from '@/shared/api/refreshed';
+import { refreshed, reread } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { assetsApi } from '../infrastructure/assets-api';
 import { ASSETS_KEY, valuationsKey } from './use-assets';
+
+/** As the server lists them. */
+const byName = (a: AssetDto, b: AssetDto) => a.name.localeCompare(b.name);
 
 export function useCreateAsset() {
   const api = assetsApi(useApi());
@@ -20,8 +24,8 @@ export function useCreateAsset() {
   const m = useMutation({
     mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
-    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
-    onSettled: () => refreshed(qc, ASSETS_KEY),
+    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
+    onSettled: (_asset, failure) => reread(qc, failure, { answered: [ASSETS_KEY] }),
   });
   const intent = useIntent<AssetInput>('asset');
   return {
@@ -44,8 +48,8 @@ export function useUpdateAsset() {
       input: UpdateAssetInput;
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
-    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset),
-    onSettled: () => refreshed(qc, ASSETS_KEY),
+    onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
+    onSettled: (_asset, failure) => reread(qc, failure, { answered: [ASSETS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateAssetInput, seen: SeenRecord) =>
@@ -74,7 +78,8 @@ export function useArchiveAsset() {
 
 /**
  * A valuation changes what the asset is worth, so both the journal and the list
- * that reads its last row are stale afterwards.
+ * that reads its last row are stale afterwards. The answer is one row and says nothing
+ * of what the asset is worth now, so both are waited for.
  */
 function invalidateBoth(qc: ReturnType<typeof useQueryClient>, assetId: string) {
   return () => refreshed(qc, valuationsKey(assetId), ASSETS_KEY);

@@ -1,8 +1,7 @@
 import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/vue-query';
 
 /**
- * Reads again the lists a write changed. The write's form waits for it, so the
- * screen it goes to has the answer already — but not for a connection.
+ * Reads again the lists a write changed and waits for them, but not for a connection.
  *
  * A read with no network pauses until there is one, and a mutation does not
  * settle before its `onSettled` does. So a write refused for want of a
@@ -23,4 +22,26 @@ export function refreshed(client: QueryClient, ...keys: QueryKey[]): Promise<voi
     void read.then(finish, finish);
     if (!onlineManager.isOnline()) finish();
   });
+}
+
+/**
+ * The same once a write has settled, and no longer than the person has to wait.
+ *
+ * The answer to a write is in its lists already (`answered.ts`), so what the next
+ * screen shows is true, and reading them again only confirms it: that goes on behind
+ * the form, which leaves on the answer. Waiting for it doubled the wait of every save
+ * on a phone's connection (TASK-204). Two things are still waited for:
+ *
+ * - `unknown`, the lists the answer says nothing about: a screen opened before them
+ *   would show what was there before;
+ * - all of them after a refusal, which is about what the lists do not know yet.
+ */
+export function reread(
+  client: QueryClient,
+  failure: unknown,
+  { answered, unknown = [] }: { answered: readonly QueryKey[]; unknown?: readonly QueryKey[] },
+): Promise<void> {
+  if (failure) return refreshed(client, ...answered, ...unknown);
+  void refreshed(client, ...answered);
+  return unknown.length ? refreshed(client, ...unknown) : Promise.resolve();
 }

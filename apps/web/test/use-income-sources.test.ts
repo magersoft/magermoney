@@ -118,6 +118,42 @@ describe('income queries', () => {
     await flushPromises();
     expect(p.sources().dtos.value.map((s) => s.name)).toEqual(['Salary']);
   });
+
+  it('is over with the answer, and a new primary source is the only one at once', async () => {
+    const next = { ...sourceDto, id: '44444444-4444-4444-8444-444444444444', name: 'Other' };
+    let written = false;
+    const p = mountIt(async (path, init) => {
+      if (path === '/me/currencies') return json([cur('USD')]);
+      if (path.startsWith('/inflows')) return json([]);
+      if (init?.method === 'POST') {
+        written = true;
+        return json(next, 201);
+      }
+      /* The list never comes again: what is on screen is there by the answer alone. */
+      return written ? new Promise(() => undefined) : json([sourceDto]);
+    });
+    await flushPromises();
+    const done = vi.fn();
+    void p
+      .create()
+      .create({
+        name: 'Other',
+        grossAmount: '0',
+        currency: 'USD',
+        taxRate: '0',
+        commissionRate: '0',
+        payDays: [],
+        isPrimary: true,
+        activeFrom: '2026-09-17',
+      })
+      .then(done);
+    await flushPromises();
+    expect(done).toHaveBeenCalled();
+    expect(p.sources().dtos.value.map((s) => [s.name, s.isPrimary])).toEqual([
+      ['Salary', false],
+      ['Other', true],
+    ]);
+  });
 });
 
 describe('matchesInflowParams', () => {
