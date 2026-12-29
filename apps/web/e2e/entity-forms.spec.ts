@@ -71,7 +71,14 @@ const forms = [
     async fill(page: Page) {
       await page.keyboard.type('Alpha');
       await page.keyboard.press('Tab');
+      const mode = page.getByTestId('goal-mode').getByRole('combobox');
+      await expect(mode).toBeFocused();
+      await expect(mode).toHaveValue('fixed');
+      await page.keyboard.press('Tab');
+      const target = field(page, 'goal-target');
+      await expect(target).toBeFocused();
       await page.keyboard.type('12,5');
+      await expect(target).toHaveValue('12,5');
     },
   },
   {
