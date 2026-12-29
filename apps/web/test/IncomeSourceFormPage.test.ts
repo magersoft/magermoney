@@ -127,6 +127,35 @@ describe('IncomeSourceFormPage', () => {
     }
   });
 
+  it('switching a primary source to separate removes its account and preserves its unused schedule', async () => {
+    let body: unknown;
+    const { wrapper } = await mountAt(
+      IncomeSourceFormPage,
+      '/plan/income/' + sourceDto.id + '/edit',
+      apiOf((path, init) => {
+        if (init?.method === 'PATCH') {
+          body = JSON.parse(String(init.body));
+          return json({ ...sourceDto, separate: true, isPrimary: false });
+        }
+        return path === '/income-sources'
+          ? json([{ ...sourceDto, defaultAccountId: '33333333-3333-4333-8333-333333333333' }])
+          : undefined;
+      }),
+    );
+    try {
+      await flushPromises();
+      await sheet().get('[data-testid="source-separate"] [role=switch]').trigger('click');
+      expect(sheet().find('[data-testid="source-account"]').exists()).toBe(false);
+      expect(sheet().find('[data-testid="source-primary"]').exists()).toBe(false);
+      expect(sheet().find('[data-testid="day-10"]').exists()).toBe(false);
+      await save();
+      await flushPromises();
+      expect(body).toEqual({ separate: true, isPrimary: false, defaultAccountId: null });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('fills the form from the source being edited and patches it', async () => {
     let method = '';
     let body: unknown;

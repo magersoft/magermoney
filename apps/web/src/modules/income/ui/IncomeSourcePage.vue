@@ -166,7 +166,7 @@ async function del(record: IncomeSourceDto) {
       <p class="mt-3 text-sm text-muted-foreground">
         {{ t('income.gross', { amount: formatOwnMoney(source.grossAmount, uiLocale) }) }}
       </p>
-      <p class="text-sm text-muted-foreground">
+      <p v-if="!dto.separate" class="text-sm text-muted-foreground">
         {{ days ? t('income.payDays', { days }) : t('income.irregular') }}
       </p>
       <p class="text-sm text-muted-foreground">

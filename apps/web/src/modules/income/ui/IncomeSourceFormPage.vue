@@ -308,7 +308,7 @@ async function submit() {
       />
     </FormSection>
 
-    <FormSection :title="t('income.form.payDays')">
+    <FormSection v-if="!form.separate" :title="t('income.form.payDays')">
       <DayOfMonthPicker
         :model-value="form.payDays"
         :aria-label="t('income.form.payDays')"

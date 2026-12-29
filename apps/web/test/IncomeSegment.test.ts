@@ -35,7 +35,14 @@ describe('IncomeSegment', () => {
   it('marks a separate source without adding its net to the plan', async () => {
     const { wrapper } = await mountSegment([{ ...sourceDto, isPrimary: false, separate: true }]);
     await flushPromises();
-    expect(wrapper.get('[data-testid="income-net"]').text()).not.toContain('765');
+    expect(wrapper.get('[data-testid="income-net"]').text()).toContain('€0,00');
+    expect(wrapper.find('[data-testid="income-group-scheduled"]').exists()).toBe(false);
+    expect(
+      wrapper
+        .get('[data-testid="income-group-separate"]')
+        .find('[data-slot="row-group-subtotal"]')
+        .exists(),
+    ).toBe(false);
     expect(wrapper.get('[data-testid^="source-row-"]').text()).toMatch(/отдельно/i);
     wrapper.unmount();
   });

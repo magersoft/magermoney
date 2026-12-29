@@ -494,7 +494,7 @@
       "own": "My income",
       "together": "Combined",
       "missing": "No rate on the receipt date",
-      "problem": "Could not load annual income"
+      "problem": "Couldn’t load annual income"
     }
   },
   "goals": {
@@ -700,7 +700,8 @@
     "unconvertible": "Excluded from the total because of missing rates: {names}",
     "groups": {
       "scheduled": "On a schedule",
-      "irregular": "No schedule"
+      "irregular": "No schedule",
+      "separate": "Outside the plan"
     },
     "ended": {
       "show": "Ended · {n}",
@@ -1502,7 +1503,7 @@
     "deleteUnasked": "Nothing was deleted: part of the app didn’t load. Check your connection and try again.",
     "deleteChanged": "Not deleted: this was already changed somewhere else.",
     "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance.",
-    "separateIncome": "Separate income cannot be primary or credited to an account. Choose another source for deposits.",
+    "separateIncome": "Separate income can’t be primary or credited to an account. Choose another source for deposits.",
     "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately."
   },
   "offline": {

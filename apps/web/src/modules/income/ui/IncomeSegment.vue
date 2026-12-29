@@ -68,7 +68,7 @@ const ledgerRates = computed(() =>
   rateNotes(
     rates.rows.value,
     model.value?.groups.flatMap((g) =>
-      g.rows.filter((r) => !r.source.separate).map((r) => r.net.currency.code),
+      g.kind === 'separate' ? [] : g.rows.map((r) => r.net.currency.code),
     ) ?? [],
     current.value,
     planRates,
@@ -165,7 +165,7 @@ const schedule = (payDays: number[]) => {
         >
           <RowGroup
             :title="t(`income.groups.${g.kind}`)"
-            :amount="g.total.toString()"
+            v-bind="g.kind === 'separate' ? {} : { amount: g.total.toString() }"
             variant="in"
             :code="g.total.currency.code"
             :scale="g.total.currency.scale"
