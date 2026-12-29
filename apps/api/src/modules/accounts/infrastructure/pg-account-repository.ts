@@ -119,12 +119,10 @@ export class PgAccountRepository implements AccountRepository {
       // The caller holds the account. Even a change to secondary links advances its xmin.
       const ids = this.sql.array(patch.goalIds);
       await this
-        .sql`update accounts set goal_id = case when goal_id = any(${ids}::uuid[]) then goal_id end
-        where user_id=${userId} and id=${id}`;
-      await this
         .sql`delete from goal_accounts where user_id=${userId} and account_id=${id} and not (goal_id=any(${ids}::uuid[]))`;
       await this.sql`insert into goal_accounts(user_id,account_id,goal_id)
         select ${userId},${id},unnest(${ids}::uuid[]) on conflict do nothing`;
+      await this.sql`update accounts set goal_id = goal_id where user_id=${userId} and id=${id}`;
     }
     if (Object.keys(data).length > 0)
       await this
@@ -143,9 +141,11 @@ export class PgAccountRepository implements AccountRepository {
     return this.findById(userId, accountId);
   }
   async clearGoal(userId: string, goalId: string) {
-    const changed = await this.sql`update accounts a set goal_id = nullif(a.goal_id,${goalId})
-      where a.user_id=${userId} and exists(select 1 from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id and ga.goal_id=${goalId})`;
-    await this.sql`delete from goal_accounts where user_id=${userId} and goal_id=${goalId}`;
+    const changed = await this.sql<{ accountId: string }[]>`delete from goal_accounts
+      where user_id=${userId} and goal_id=${goalId} returning account_id`;
+    if (changed.length)
+      await this
+        .sql`update accounts set goal_id=goal_id where user_id=${userId} and id=any(${this.sql.array(changed.map((r) => r.accountId))}::uuid[])`;
     return changed.count;
   }
   async setArchived(userId: string, id: string, archivedAt: string | null) {

@@ -211,7 +211,7 @@ describe('shared funding', () => {
       ).status,
     ).toBe(409);
     const after = await (await authed(app, 'PATCH', path, { goalId: null })).json();
-    expect(after).toMatchObject({ goalIds: [other.id], goalId: null });
+    expect(after).toMatchObject({ goalIds: [other.id], goalId: other.id });
     const pair = [goal.id, other.id].sort();
     expect(await (await authed(app, 'PATCH', path, { goalIds: pair })).json()).toMatchObject({
       goalIds: pair,
@@ -282,4 +282,27 @@ it('a legacy link and release replay cannot take over an identical new link', as
   await authed(app, 'PATCH', path, { goalId: goal.id });
   const after = await (await authed(app, 'PATCH', path, { goalId: null })).json();
   expect(after.goalIds).toEqual([goal.id]);
+});
+it('rejects separate sources on create and target change but not on rename', async () => {
+  const { app, goal } = await setup();
+  const source = await (
+    await authed(app, 'POST', '/income-sources', {
+      name: 'Project',
+      currency: 'EUR',
+      grossAmount: '1000',
+      taxRate: '0',
+      payDays: [1],
+      activeFrom: '2020-01-01',
+      separate: true,
+    })
+  ).json();
+  expect(source.id).toBeTruthy();
+  const targetRule = { kind: 'income', sourceId: source.id, percent: '10' };
+  for (const res of [
+    await authed(app, 'POST', '/goals', { ...car, targetRule }),
+    await authed(app, 'PATCH', '/goals/' + goal.id, { targetRule }),
+  ]) {
+    expect((await res.json()).code).toBe('separate_income_source');
+  }
+  expect((await authed(app, 'PATCH', '/goals/' + goal.id, { name: 'Reserve' })).status).toBe(200);
 });

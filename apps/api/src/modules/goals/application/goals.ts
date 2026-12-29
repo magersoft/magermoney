@@ -1,5 +1,11 @@
 import { err, ok, type Result } from 'neverthrow';
-import { Decimal, UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
+import {
+  coversTarget,
+  Decimal,
+  UnknownCurrencyError,
+  type Clock,
+  type CurrencyLookup,
+} from '@magermoney/domain';
 import {
   RECORD_CHANGED,
   type GoalDto,
@@ -84,11 +90,14 @@ export const createGoal =
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
-      if (
-        data.targetRule?.kind === 'income' &&
-        !(await repos.incomeSources.hold(userId, data.targetRule.sourceId))
-      )
-        return err(new NotFoundError('income source'));
+      if (data.targetRule?.kind === 'income') {
+        const source = await repos.incomeSources.hold(userId, data.targetRule.sourceId, true);
+        if (!source) return err(new NotFoundError('income source'));
+        if (source.separate)
+          return err(
+            new ValidationError('A goal requires personal income', 'separate_income_source'),
+          );
+      }
       const entered = await enterCurrency(repos, userId, data.currency);
       if (entered.isErr()) return err(entered.error);
       data.sortOrder = (await repos.goals.list(userId)).reduce(
@@ -170,8 +179,8 @@ export const updateGoal =
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      if (isArchiving || patch.sortOrder !== undefined) await repos.accounts.lockAll(userId);
       if (isArchiving) {
-        await repos.accounts.lockAll(userId);
         if (!(await wereNamed(repos, userId, id, input.releases)))
           return err(
             new ConflictError(RECORD_CHANGED, 'An account was linked to the goal since', {
@@ -179,11 +188,14 @@ export const updateGoal =
             }),
           );
       }
-      if (
-        patch.targetRule?.kind === 'income' &&
-        !(await repos.incomeSources.hold(userId, patch.targetRule.sourceId))
-      )
-        return err(new NotFoundError('income source'));
+      if (patch.targetRule?.kind === 'income') {
+        const source = await repos.incomeSources.hold(userId, patch.targetRule.sourceId, true);
+        if (!source) return err(new NotFoundError('income source'));
+        if (source.separate)
+          return err(
+            new ValidationError('A goal requires personal income', 'separate_income_source'),
+          );
+      }
       if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
@@ -200,25 +212,14 @@ export const updateGoal =
       }
       const row = await repos.goals.update(userId, id, patch);
       if (isArchiving) await repos.accounts.clearGoal(userId, id);
+      else if (row && patch.sortOrder !== undefined) {
+        for (const account of await repos.accounts.listByGoal(userId, id)) {
+          if (account.goalIds && account.goalIds.length > 1)
+            await repos.accounts.update(userId, account.id, { goalIds: account.goalIds });
+        }
+      }
       return row ? ok(toGoalDto(row)) : err(new NotFoundError('goal'));
     });
-  };
-
-/**
- * Called after any write that can change what a Goal holds. It only ever writes
- * the stamp, and only when it is absent: a rate moving back down must not undo
- * a goal the owner has already celebrated.
- *
- * The funded amount must already be in the Goal's own currency — the API has no
- * rate table in a request path and never guesses one.
- */
-export const stampAchieved =
-  (deps: GoalDeps) =>
-  async (userId: string, goalId: string, funded: Decimal): Promise<void> => {
-    const goal = await deps.repos.goals.findById(userId, goalId);
-    if (!goal || goal.targetRule || goal.achievedAt !== null) return;
-    if (funded.lt(new Decimal(goal.targetAmount))) return;
-    await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
   };
 
 /**
@@ -247,7 +248,8 @@ export const stampFromSameCurrency =
     const funded = linked
       .filter((a) => a.currency === goal.currency)
       .reduce((sum, a) => sum.plus(a.balance), new Decimal(0));
-    await stampAchieved(deps)(userId, goalId, funded);
+    if (coversTarget(new Decimal(goal.targetAmount).minus(funded)))
+      await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
   };
 
 /**

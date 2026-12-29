@@ -16,8 +16,8 @@ type Stored = Omit<
 
 export class MemoryAccountRepository implements AccountRepository {
   public rows: Stored[] = [];
-  /** The legacy slot points at a link that already existed when it was set. */
-  private readonly mirrored = new WeakSet<Stored>();
+  private readonly legacy = new WeakMap<Stored, Set<string>>();
+  priority: (id: string) => number = () => 0;
   /** Transfer counts per account, set by MemoryTransferRepository. */
   public transferCounts = new Map<string, number>();
   /** How many inflows were credited to an account; MemoryInflowRepository plugs itself in here. */
@@ -81,21 +81,22 @@ export class MemoryAccountRepository implements AccountRepository {
   async update(userId: string, id: string, patch: AccountPatch) {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
-    if (patch.goalIds && row.goalId && !patch.goalIds.includes(row.goalId)) {
-      row.goalId = null;
-      this.mirrored.delete(row);
-    }
+    const legacy = this.legacy.get(row) ?? new Set<string>();
+    const ids = new Set(patch.goalIds ?? row.goalIds);
+    for (const id of legacy) if (!ids.has(id)) legacy.delete(id);
     if (patch.goalId !== undefined && patch.goalId !== row.goalId) {
-      const ids = new Set(row.goalIds);
-      if (row.goalId && !this.mirrored.has(row)) ids.delete(row.goalId);
-      this.mirrored.delete(row);
-      if (patch.goalId) {
-        if (ids.has(patch.goalId)) this.mirrored.add(row);
+      if (row.goalId && legacy.delete(row.goalId)) ids.delete(row.goalId);
+      if (patch.goalId && !ids.has(patch.goalId)) {
         ids.add(patch.goalId);
+        legacy.add(patch.goalId);
       }
-      row.goalIds = [...ids].sort();
     }
+    this.legacy.set(row, legacy);
     Object.assign(row, patch, { version: nextVersion() });
+    if (patch.goalIds || patch.goalId !== undefined) {
+      row.goalIds = [...ids].sort();
+      row.goalId = [...row.goalIds].sort((a, b) => this.priority(a) - this.priority(b))[0] ?? null;
+    }
     return this.withBalance(row);
   }
   async listByGoal(userId: string, goalId: string) {

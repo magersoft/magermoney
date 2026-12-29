@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Repos } from '../../src/app.js';
 import { setAccountArchived } from '../../src/modules/accounts/application/archive-account.js';
 import { updateAccount } from '../../src/modules/accounts/application/update-account.js';
-import { createGoal, deleteGoal } from '../../src/modules/goals/application/goals.js';
+import { createGoal, deleteGoal, updateGoal } from '../../src/modules/goals/application/goals.js';
 import type { UnitOfWork } from '../../src/shared/db/unit-of-work.js';
 import { asUser, deps, newUser, usd } from './helpers.js';
 
@@ -75,6 +75,19 @@ describe('the stamp of a goal that was reached', () => {
   const stamp = async (uid: string, id: string) =>
     (await repos.goals.findById(uid, id))!.achievedAt;
 
+  it('never stamps a live goal from its snapshot', async () => {
+    const uid = await newUser('unstamped');
+    const account = await holding(uid, 'saved', '20000');
+    const live = (
+      await createGoal(deps)(uid, {
+        ...car,
+        targetRule: { kind: 'expenses', months: 2 },
+        accountIds: [account.id],
+        sharedWith: {},
+      })
+    )._unsafeUnwrap();
+    expect(await stamp(uid, live.id)).toBeNull();
+  });
   it('leaves out an account in the archive, and one already put stays', async () => {
     const uid = await newUser('goal-stamp');
     const old = await holding(uid, 'old', '6000');
@@ -123,7 +136,9 @@ it('mirrors old links, versions extra ones and releases only the deleted goal', 
   expect(both.goalIds).toEqual([first.id, second.id].sort());
   expect((await repos.accounts.setGoal(uid, a.id, null))!.goalIds).toEqual([second.id]);
   await repos.accounts.setGoal(uid, a.id, first.id);
+  const previous = (await repos.accounts.findById(uid, a.id))!;
   await deleteGoal(deps)(uid, second.id);
+  expect((await repos.accounts.findById(uid, a.id))!.version).not.toBe(previous.version);
   expect((await repos.accounts.findById(uid, a.id))!.goalIds).toEqual([first.id]);
   expect(await repos.accounts.listByGoal(uid, first.id)).toHaveLength(1);
 });
@@ -138,6 +153,9 @@ it('keeps both links across account archive, protects them by owner and can unch
   const save = (goalIds: string[]) => updateAccount(deps)(uid, account.id, { goalIds });
   const linked = (await save(ids))._unsafeUnwrap();
   expect(linked.goalIds).toEqual(ids);
+  expect(linked.goalId).toBe(a.id);
+  (await updateGoal(deps)(uid, b.id, { sortOrder: -1 }))._unsafeUnwrap();
+  expect((await repos.accounts.findById(uid, account.id))!.goalId).toBe(b.id);
   await repos.accounts.setGoal(uid, account.id, a.id);
   expect((await repos.accounts.setGoal(uid, account.id, null))!.goalIds).toEqual(ids);
   const rows = (reader: string) =>
