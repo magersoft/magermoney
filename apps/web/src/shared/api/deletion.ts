@@ -9,7 +9,7 @@ import { ApiError, isNetworkFailure, isUnanswered } from './client';
 import { deletionOver, sendDeletion, type EditStamp, type SeenRecord } from './edits';
 import { refreshed } from './refreshed';
 import { useWriteWait } from './use-write-wait';
-import { SilentWriteError } from './write-time';
+import { afterWaiting, SilentWriteError } from './write-time';
 
 /**
  * A delete went out and what came of it never came back. The record may be
@@ -27,6 +27,18 @@ export class DeletionUnknownError extends TypeError {
     ).answer.then(({ ok, status }) => ok || status === 404);
   }
 }
+
+/**
+ * How long the outcome of a delete waits for its lists. The words of a refusal
+ * are better with them, but the server has answered: a list that says nothing
+ * must not keep that back for the minute a read may take. It goes on by itself.
+ */
+export const REREAD_FOR = 3_000;
+const forAWhile = (read: Promise<void>) =>
+  new Promise<void>((resolve) => {
+    const stop = afterWaiting(REREAD_FOR, resolve);
+    void read.then(() => (stop(), resolve()));
+  });
 
 /** One press of «Delete», with every attempt the client makes at it. */
 interface Deletion {
@@ -94,7 +106,7 @@ export function useDeletion(
       }
     },
     onSuccess: (_answer, { id }) => drop(qc, id),
-    onSettled: () => refreshed(qc, ...lists),
+    onSettled: () => forAWhile(refreshed(qc, ...lists)),
   });
   return {
     /** `seen` is the record as the question about it has named it. */

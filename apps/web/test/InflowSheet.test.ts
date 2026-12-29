@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
-import { todayIso } from '../src/shared/dates/today.js';
+import { keepToday, todayIso } from '../src/shared/dates/today.js';
 import ru from '../src/locales/ru.json';
 import InflowSheet from '../src/modules/income/ui/InflowSheet.vue';
 import { inflowDto, sourceDto, SOURCE_ID } from './fixtures/income.js';
@@ -112,6 +112,45 @@ describe('InflowSheet', () => {
     expect(posted).toHaveProperty('receivedOn', todayIso());
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
     wrapper.unmount();
+  });
+
+  it('starts on the day the caller knows the money came on, and sends it', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [sourceDto]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-09-04' },
+    });
+    await flushPromises();
+    expect((row('inflow-date', 'input').element as HTMLInputElement).value).toBe('2026-09-04');
+    await amount().setValue('500');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(postBodies(calls, '/inflows')[0]).toHaveProperty('receivedOn', '2026-09-04');
+    wrapper.unmount();
+  });
+
+  it.each([
+    { day: '2026-09-04', before: '2026-09-04', after: '2026-09-04' },
+    { day: undefined, before: '2026-09-10', after: '2026-09-11' },
+  ])('left open over midnight, is on $after for the day $day', async ({ day, before, after }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 8, 10, 23, 59));
+    const stop = keepToday();
+    try {
+      const { wrapper } = await mountAt(InflowSheet, '/', api([], [sourceDto]), {
+        props: { open: true, sourceId: SOURCE_ID, ...(day ? { day } : {}) },
+      });
+      await flushPromises();
+      const date = () => (row('inflow-date', 'input').element as HTMLInputElement).value;
+      expect(date()).toBe(before);
+      vi.setSystemTime(new Date(2026, 8, 11, 0, 1));
+      window.dispatchEvent(new Event('focus'));
+      await flushPromises();
+      expect(date()).toBe(after);
+      wrapper.unmount();
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it('records an inflow without an account, and sends the date once it was touched', async () => {

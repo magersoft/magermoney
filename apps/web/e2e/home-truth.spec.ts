@@ -13,16 +13,29 @@ const card = (page: Page) => page.getByTestId('dash-vessel');
 const headline = (page: Page) => page.getByTestId('vessel-headline');
 
 /** The day here, where the browser is too. */
-const today = () => {
-  const now = new Date();
+const today = (now = new Date()) => {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 };
+/** Noon of a day so many days from now. */
+const inDays = (days: number) => {
+  const at = new Date();
+  at.setDate(at.getDate() + days);
+  at.setHours(12, 0, 0, 0);
+  return at;
+};
 
-/** Closed a moment ago at $1 000, on a plan of $600. */
-async function closedToday(person: Person, pay: { grossAmount: string; payDays?: number[] }) {
+/** Closed at $1 000, on a plan of $600: a moment ago, or on a day before. */
+async function closedToday(
+  person: Person,
+  pay: { grossAmount: string; payDays?: number[] },
+  daysAgo = 0,
+) {
   await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
-  const { id: account } = await person.createAccount('Everyday');
+  const { id: account } = await person.createAccount(
+    'Everyday',
+    daysAgo ? inDays(-daysAgo - 1).toISOString() : undefined,
+  );
   await person.api('POST', '/budgets', {
     name: 'Everything',
     monthlyLimit: '600',
@@ -48,7 +61,7 @@ async function closedToday(person: Person, pay: { grossAmount: string; payDays?:
     user_id: person.id,
     month: monthBack(1).firstDay,
     kind: 'closed',
-    taken_on: today(),
+    taken_on: today(inDays(-daysAgo)),
     planned_outgo_usd: '600',
   });
   await insert('snapshot_balances', {
@@ -143,6 +156,8 @@ test('on the pay day Home asks for the pay, and written down it is not on the ac
   const line = page.getByTestId('vessel-pay-today');
   await expect(line).toContainText('Сегодня день выплаты');
   await expect(card(page)).not.toContainText('В плане');
+  /* Nor that less has gone than planned: the pay may be what it is less by. */
+  await expect(card(page)).not.toContainText(/меньше, чем по плану|ровно по плану/);
 
   await page.getByTestId('vessel-pay-action').click();
   const sheet = page.getByRole('dialog');
@@ -159,4 +174,111 @@ test('on the pay day Home asks for the pay, and written down it is not on the ac
     balance: string;
   }[];
   expect(accounts.find(({ id }) => id === account)?.balance).toBe('900');
+});
+
+/** The pay of $200 is due tomorrow. Closed the day before yesterday, at $1 000. */
+async function payTomorrow(person: Person, yesterday: string) {
+  const { account } = await closedToday(
+    person,
+    { grossAmount: '200', payDays: [inDays(1).getDate()] },
+    2,
+  );
+  await person.api('POST', `/accounts/${account}/balances`, {
+    amount: yesterday,
+    recordedAt: inDays(-1).toISOString(),
+  });
+  return account;
+}
+
+test('pay that came the day before is noticed in the balance, and written down once', async ({
+  page,
+  person,
+}) => {
+  /* $300 has gone, and then $200 has come: nobody has recorded the pay. */
+  const account = await payTomorrow(person, '700');
+  await open(page, person);
+  await expect(headline(page)).toContainText('300');
+  const line = page.getByTestId('vessel-pay-today');
+  await expect(line).toHaveCount(0);
+
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '900' });
+  await page.reload();
+  await expect(headline(page)).toContainText('500');
+  await expect(line).toContainText('Возможно, выплата уже на счёте');
+  await expect(card(page)).not.toContainText('В плане');
+
+  await page.getByTestId('vessel-pay-action').click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
+  /* It is in the balance: that is how it was noticed, so nobody is told to choose one. */
+  await expect(sheet.getByTestId('inflow-account')).toContainText('счёт не нужен');
+  await expect(sheet.getByTestId('inflow-account')).not.toContainText('выберите счёт');
+  await sheet.locator('[data-slot="quick-action-amount"] input').fill('200');
+  await sheet.getByRole('button', { name: 'Записать', exact: true }).click();
+
+  await expect(headline(page)).toContainText('300');
+  await expect(line).toHaveCount(0);
+  const accounts = (await (await person.api('GET', '/accounts')).json()) as {
+    id: string;
+    balance: string;
+  }[];
+  expect(accounts.find(({ id }) => id === account)?.balance).toBe('900');
+});
+
+test('until the history of balances is there, Home says nothing that it would take back', async ({
+  page,
+  person,
+  environment,
+  whileOffline,
+}) => {
+  /* Yesterday $250 of rent and $20 have gone, and $10 today: less than planned. */
+  const account = await payTomorrow(person, '730');
+  await person.api('POST', '/expenses', {
+    name: 'Rent',
+    categoryName: 'Home',
+    amount: '250',
+    currency: 'USD',
+    period: 'monthly',
+    billingDay: inDays(-1).getDate(),
+    isEssential: true,
+    activeFrom: '2024-01-01',
+  });
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '720' });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`${environment.api}/accounts/*/balances*`, async (route) => {
+    if (route.request().method() === 'GET') await held;
+    return route.fallback();
+  });
+  await open(page, person);
+  await expect(headline(page)).toContainText('570');
+  const said = [page.getByTestId('vessel-state'), page.getByTestId('vessel-per-day')];
+  const pace = page.getByTestId('vessel-pace');
+  const quiet = async () => {
+    for (const line of said) await expect(line).toBeHidden();
+    await expect(pace).not.toContainText('по плану');
+  };
+  const height = async () => (await card(page).boundingBox())?.height;
+  await quiet();
+  const before = await height();
+
+  /* An ordinary balance: all of it is said, and in the place that was kept. */
+  answer();
+  for (const line of said) await expect(line).toBeVisible();
+  await expect(pace).toContainText('по плану');
+  expect(await height()).toBe(before);
+
+  /* Written without a connection, the pay is in the balance and in no history yet. */
+  const line = page.getByTestId('vessel-pay-today');
+  await whileOffline(async () => {
+    await page.getByTestId('quick-add').click();
+    await page.locator('[data-slot="quick-action-amount"] input').fill('915');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('balance-form')).toBeHidden();
+    await expect(headline(page)).toContainText('600');
+    await quiet();
+    await expect(line).toHaveCount(0);
+  });
+  await expect(line).toContainText('Возможно, выплата уже на счёте', { timeout: 20_000 });
+  await quiet();
 });

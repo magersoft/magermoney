@@ -296,3 +296,35 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   await page.reload();
   await summed();
 });
+
+test.describe('with accounts that did not load', () => {
+  /* A worker that holds the page would hide its requests from the route. */
+  test.use({ serviceWorkers: 'block' });
+
+  test('does not say that a goal has no accounts, and names what has kept it', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const { goal } = await saving(person, null);
+    await enter(page, person);
+    const accounts = `${environment.api}/accounts`;
+    await page.route(accounts, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ status: 500, json: { code: 'INTERNAL', message: '' } })
+        : route.fallback(),
+    );
+    await page.goto(`/goals/${goal}`);
+    await page.getByTestId('goal-delete').click();
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText('они не загружены');
+    await expect(question).not.toContainText('Счетов у цели нет');
+    await page.getByTestId('goal-delete-confirm').click();
+    await expect(page.getByText('привязаны счета, которые не загрузились')).toBeVisible();
+    const goals = (await (await person.api('GET', '/goals')).json()) as {
+      id: string;
+      archivedAt: string | null;
+    }[];
+    expect(goals.find(({ id }) => id === goal)?.archivedAt).toBeNull();
+  });
+});

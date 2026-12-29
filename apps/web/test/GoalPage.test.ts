@@ -131,48 +131,50 @@ describe('deleting a goal', () => {
     wrapper.unmount();
   });
 
-  describe('to which an account was linked on another device', () => {
-    /** The server refuses until it is told of every account the goal has. `read` is whether the list comes again. */
-    const meanwhile = async ({ read = true } = {}) => {
-      toast.error.mockClear();
-      const told: unknown[] = [];
-      let elsewhere = false;
-      let goal = goalDto({ version: '1' });
-      const reads = apiOf((p) => {
-        if (p === '/me/currencies') return json([cur('USD')]);
-        if (p === '/goals') return json([goal]);
-        if (p !== '/accounts') return undefined;
-        if (elsewhere && !read) return json({ code: 'INTERNAL', message: '' }, 500);
-        return json([acc(ACC_A, 'USD', { goalId: elsewhere ? GOAL_ID : null })]);
-      });
-      const { wrapper, router } = await mountAt(
-        GoalPage,
-        `/goals/${GOAL_ID}`,
-        async (p, init) => {
-          if ((init?.method ?? 'GET') === 'GET') return reads(p, init);
-          const { releases } = JSON.parse(String(init?.body)) as { releases: string[] };
-          told.push(releases);
-          if (!releases.includes(ACC_A))
-            return json({ code: 'record_changed', message: '', current: goal }, 409);
-          goal = goalDto({ version: '2', archivedAt: '2026-09-24T10:00:00.000Z' });
-          return json(goal);
-        },
-        {},
-        true,
-      );
-      await settle();
-      const confirm = async () => {
-        await body().get('[data-testid="goal-delete-confirm"]').trigger('click');
-        for (let i = 0; i < 3; i++) await settle();
-      };
-      await wrapper.get('[data-testid="goal-delete"]').trigger('click');
-      await flushPromises();
-      expect(body().get('[role="alertdialog"]').text()).toContain('Счетов у цели нет');
-      elsewhere = true;
-      await confirm();
-      return { wrapper, router, told, confirm };
+  /** The server refuses until it is told of every account the goal has. `read` is whether the list comes again. */
+  const meanwhile = async ({ read = true, loaded = true, late = false } = {}) => {
+    toast.error.mockClear();
+    const told: unknown[] = [];
+    let elsewhere = !loaded;
+    let goal = goalDto({ version: '1' });
+    const reads = apiOf((p) => {
+      if (p === '/me/currencies') return json([cur('USD')]);
+      if (p === '/goals') return json([goal]);
+      if (p !== '/accounts') return undefined;
+      if (elsewhere && (!read || (late && told.length === 0)))
+        return json({ code: 'INTERNAL', message: '' }, 500);
+      return json([acc(ACC_A, 'USD', { goalId: elsewhere ? GOAL_ID : null })]);
+    });
+    const { wrapper, router } = await mountAt(
+      GoalPage,
+      `/goals/${GOAL_ID}`,
+      async (p, init) => {
+        if ((init?.method ?? 'GET') === 'GET') return reads(p, init);
+        const { releases } = JSON.parse(String(init?.body)) as { releases: string[] };
+        told.push(releases);
+        if (!releases.includes(ACC_A))
+          return json({ code: 'record_changed', message: '', current: goal }, 409);
+        goal = goalDto({ version: '2', archivedAt: '2026-09-24T10:00:00.000Z' });
+        return json(goal);
+      },
+      {},
+      true,
+    );
+    await settle();
+    const confirm = async () => {
+      await body().get('[data-testid="goal-delete-confirm"]').trigger('click');
+      for (let i = 0; i < 3; i++) await settle();
     };
+    await wrapper.get('[data-testid="goal-delete"]').trigger('click');
+    await flushPromises();
+    const asked = body().get('[role="alertdialog"]').text();
+    expect(asked.includes('Счетов у цели нет')).toBe(loaded);
+    elsewhere = true;
+    await confirm();
+    return { wrapper, router, told, confirm, asked };
+  };
 
+  describe('to which an account was linked on another device', () => {
     it('is asked about again, now with the account in the question', async () => {
       const { wrapper, router, told, confirm } = await meanwhile();
       expect(told).toEqual([[]]);
@@ -193,7 +195,31 @@ describe('deleting a goal', () => {
       expect(told).toEqual([[]]);
       expect(body().find('[role="alertdialog"]').exists()).toBe(false);
       expect(toast.error).toHaveBeenCalledTimes(1);
-      expect(toast.error.mock.calls[0]![0]()).toBe(ru.errors.deleteChanged);
+      expect(toast.error.mock.calls[0]![0]()).toBe(ru.goals.deleteAccountsUnseen);
+      wrapper.unmount();
+    });
+  });
+
+  describe('whose accounts have not loaded', () => {
+    it('says that they are not known, and why the goal has stayed', async () => {
+      const { wrapper, told, asked } = await meanwhile({ read: false, loaded: false });
+      expect(asked).toContain(ru.goals.deleteAccountsUnknown);
+      expect(told).toEqual([[]]);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error.mock.calls[0]![0]()).toBe(ru.goals.deleteAccountsUnseen);
+      expect(wrapper.find('[data-testid="goal-summary"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('is asked about again once they have come with the refusal', async () => {
+      const { wrapper, told, asked, confirm } = await meanwhile({ loaded: false, late: true });
+      expect(asked).toContain(ru.goals.deleteAccountsUnknown);
+      const again = body().get('[role="alertdialog"]');
+      expect(again.text()).toContain('1 счёт отвяжется от цели');
+      /* Nobody has changed the goal: the account was there, and only not known of. */
+      expect(again.find('[data-testid="delete-changed"]').exists()).toBe(false);
+      await confirm();
+      expect(told).toEqual([[], [ACC_A]]);
       wrapper.unmount();
     });
   });
