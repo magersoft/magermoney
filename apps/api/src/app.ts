@@ -77,6 +77,7 @@ export interface AppDeps {
   jwtSecret?: string | undefined;
   jwks?: JWTVerifyGetKey | undefined;
   cronSecret: string;
+  pushCronSecret?: string | undefined;
   push?: ReturnType<typeof pushService> | undefined;
   exposeDocs?: boolean | undefined;
   /** Exact origins allowed to send credentialed requests. */

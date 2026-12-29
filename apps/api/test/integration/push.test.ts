@@ -31,11 +31,13 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
       return status;
     },
   );
-  const app = createApp(testDeps({ clock: new FixedClock(at), repos: pgRepos(sql), push }));
+  const app = createApp(
+    testDeps({ clock: new FixedClock(at), repos: pgRepos(sql), pushCronSecret: 'only-push', push }),
+  );
   const post = (path: string, data: object, user = a) =>
     authed(app, 'POST', '/push/' + path, data, user);
   const job = () =>
-    app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer cron' } });
+    app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer only-push' } });
   const device = (owner: string, tag: string) => ({
     id: randomUUID(),
     owner,
@@ -59,6 +61,10 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   const first = device(a, 'first'),
     second = device(b, 'second');
   expect((await app.request('/jobs/push', { method: 'POST' })).status).toBe(401);
+  expect(
+    (await app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer cron' } }))
+      .status,
+  ).toBe(401);
   expect((await post('save', first)).status).toBe(200);
   expect((await post('save', second, b)).status).toBe(200);
   expect((await post('save', first, b)).status).toBe(403);

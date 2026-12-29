@@ -14,7 +14,7 @@ export function pushRoutes(deps: AppDeps) {
       await next();
     });
   r.post('/jobs/push', async (c) => {
-    if (!deps.cronSecret || c.req.header('authorization') !== 'Bearer ' + deps.cronSecret)
+    if (!deps.pushCronSecret || c.req.header('authorization') !== 'Bearer ' + deps.pushCronSecret)
       return c.json({}, 401);
     return c.json(await deps.push!.run(deps));
   });

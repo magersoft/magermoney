@@ -27,6 +27,7 @@ const schema = z.object({
   VAPID_SUBJECT: z.string().optional(),
   PUSH_ORIGIN: z.url().optional(),
   CRON_SECRET: z.string().min(8),
+  PUSH_CRON_SECRET: z.string().min(32).optional(),
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:5173,http://127.0.0.1:5173')

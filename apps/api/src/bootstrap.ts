@@ -34,6 +34,7 @@ export function depsFromEnv(env: Env): AppDeps {
           })
         : undefined,
     cronSecret: env.CRON_SECRET,
+    pushCronSecret: env.PUSH_CRON_SECRET,
     exposeDocs: env.NODE_ENV !== 'production',
     corsOrigins: env.CORS_ORIGINS,
     allowVercelPreviews: env.ALLOW_VERCEL_PREVIEWS,
