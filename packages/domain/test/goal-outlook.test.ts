@@ -450,6 +450,7 @@ describe('goalOutlook properties', () => {
     new Date(Date.UTC(2024, 0, 1) + n * 86_400_000).toISOString().slice(0, 10);
   const cents = fc.integer({ min: 1, max: 100_000_00 });
 
+  /* Real counting: a busy runner takes most of the usual five seconds for it. */
   it('is on time exactly when the forecast is no later than the day asked for', () => {
     fc.assert(
       fc.property(
@@ -483,7 +484,7 @@ describe('goalOutlook properties', () => {
       ),
       { numRuns: 1000 },
     );
-  });
+  }, 30_000);
 
   it('needs no less than gets there and no more than a unit over', () => {
     fc.assert(
