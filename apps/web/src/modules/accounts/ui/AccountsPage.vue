@@ -16,7 +16,7 @@
  */
 import { computed, useId, useTemplateRef } from 'vue';
 import { PlusIcon, SlidersHorizontalIcon } from '@lucide/vue';
-import { useI18n } from 'vue-i18n';
+import { useCountryWords } from '@/shared/countries/words';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   AmountLockup,
@@ -71,7 +71,7 @@ const {
 const filter = defineModel<AccountFilter>('filter', { default: () => EMPTY_FILTER });
 const showArchived = defineModel<boolean>('archive', { default: false });
 
-const { t, locale } = useI18n();
+const { t, locale } = useCountryWords();
 const router = useRouter();
 const { summary } = useCapitalSummary();
 /* The skeleton is only for a list that is on its way; anything else says why it is not. */

@@ -298,7 +298,7 @@ describe('AccountFormPage', () => {
     const { w } = await mountForm({ ...created, country: 'PT' });
     await flushPromises();
 
-    expect(w.get('[data-testid="country-value"]').text()).toBe(ru.country.PT);
+    expect(w.get('[data-testid="country-value"]').text()).toBe('Португалия');
   });
   /*
    * A new account opens in the main currency — the same rule every new record

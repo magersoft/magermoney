@@ -4,10 +4,10 @@
  *
  * The list itself is `COUNTRY_CODES` in the design system, because a country is
  * offerable exactly when there is a flag for it. Only the names are here, and
- * only as a lookup into `locales/*.json` — the app has one place words live.
+ * only as a lookup into `locales/country.*.json` (`useCountryWords`).
  */
 import { computed, type ComputedRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useCountryWords } from './words';
 import { COUNTRY_CODES, type CountryOption } from '@magermoney/ui';
 
 /**
@@ -27,7 +27,7 @@ export function countryOptions(
 
 /** The same list, wired to the current language. */
 export function useCountryOptions(): ComputedRef<CountryOption[]> {
-  const { t, locale } = useI18n();
+  const { t, locale } = useCountryWords();
   return computed(() =>
     countryOptions(COUNTRY_CODES, (code) => t(`country.${code}`), locale.value),
   );

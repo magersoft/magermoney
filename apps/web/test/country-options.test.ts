@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSSRApp, defineComponent, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createI18n } from 'vue-i18n';
 import { COUNTRY_CODES } from '@magermoney/ui';
-import en from '../src/locales/en.json';
-import ru from '../src/locales/ru.json';
-import { countryOptions, useCountryOptions } from '../src/shared/countries/options';
+import en from '../src/locales/country.en.json';
+import ru from '../src/locales/country.ru.json';
+import { countryOptions } from '../src/shared/countries/options';
 
 describe('countryOptions', () => {
   it('names every country the picker can offer, in both languages', () => {
@@ -43,13 +43,19 @@ describe('countryOptions', () => {
 });
 
 it('fails before falling back when the picker looks up a country missing from RU', async () => {
-  const russian = structuredClone(ru) as { country: Record<string, string> };
-  delete russian.country.PT;
+  vi.resetModules();
+  vi.doMock('../src/locales/country.ru.json', () => {
+    const { country } = structuredClone(ru) as { country: Record<string, string> };
+    delete country.PT;
+    return { default: { country } };
+  });
+  const { useCountryOptions } = await import('../src/shared/countries/options');
+  vi.doUnmock('../src/locales/country.ru.json');
   const i18n = createI18n({
     legacy: false,
     locale: 'ru',
     fallbackLocale: 'en',
-    messages: { ru: russian, en },
+    messages: { ru: {}, en: {} },
   });
   const app = createSSRApp(
     defineComponent({
