@@ -22,7 +22,7 @@ export type VesselProgress = Exclude<PlanProgress, PlanWithoutFact> | VesselPlan
 export type VesselState = 'ok' | 'near' | 'over' | 'tight' | 'short' | 'plan' | 'hidden';
 
 export interface VesselLabel {
-  id: 'plan' | 'gone' | 'today' | 'free' | 'onHand' | 'left' | 'charges';
+  id: 'plan' | 'gone' | 'today' | 'free' | 'left' | 'charges';
   /** Where on the glass it points, 0 is the bottom and 1 the rim. */
   at: number;
   amount: Money | null;
@@ -212,7 +212,7 @@ function factView(p: PlanWithFact, span: VesselView['period'], today: IsoDate): 
   if (inPlan) labels.push({ id: 'left', at: (planned + level) / 2, amount: p.left });
   /* The liquid over the charges is the figure of the headline, and says so. */
   if (!gap && !p.free.isZero())
-    labels.push({ id: inPlan ? 'onHand' : 'free', at: (level + charges) / 2, amount: p.free });
+    labels.push({ id: 'free', at: (level + charges) / 2, amount: p.free });
   if (!due.isZero()) labels.push({ id: 'charges', at: Math.min(level, charges) / 2, amount: due });
   return {
     kind: 'fact',

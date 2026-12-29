@@ -121,8 +121,9 @@ its way, or refused and kept on the device, takes the offer away.
 one only when a balance may hold the money already. Credited to the source's usual
 Account, the money would lie there twice, what has gone would not move, and the line
 that asked would be gone with Free still too high. So the form leaves the Account
-empty (`held` of `InflowSheet`), and the person may still choose one. If the money
-was not in the balance after all, Free is too low until the balance is written down.
+empty and says why under it (`held` of `InflowSheet`): the person whose balance was
+written before the money came chooses the Account, and it is added. Left empty then,
+Free is too low, up to «Over plan», until the balance is written down.
 
 ## Consequences
 

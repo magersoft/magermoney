@@ -82,8 +82,11 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     sourceId?: string;
-    /** A balance written already may hold this money: no account is put in, or it would be there twice. */
-    held?: boolean;
+    /**
+     * A balance written already may hold this money: no account is put in, or it would be there
+     * twice. These are the words that say so under the field.
+     */
+    held?: string;
     inflow?: InflowDto;
     types?: readonly SegmentedOption[];
     type?: string;
@@ -101,6 +104,7 @@ const props = withDefaults(
   }>(),
   {
     sourceId: undefined,
+    held: undefined,
     inflow: undefined,
     types: () => [],
     type: '',
@@ -782,6 +786,7 @@ function openSaved() {
         :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
+        :hint="props.held"
         :error="lost"
         data-testid="inflow-account"
         @update:model-value="pickAccount"

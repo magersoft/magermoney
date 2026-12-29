@@ -77,13 +77,13 @@
       "uneven": "It’s unclear whether charges have gone through, so more may be free. Update: {names}",
       "usual": "The month’s plan is {amount}. Only charges from {from} to {to} are counted here",
       "todayOn": "planned by {date}",
-      "onHand": "In the accounts",
       "perDay": "{amount} a day until {date}",
       "payToday": {
         "free": "Today is pay day. If the money has arrived, record the inflow, or “Free” is too high.",
         "gone": "Today is pay day. If the money has arrived, record the inflow, or “Spent” is too low."
       },
-      "dueToday": "Today’s charges are counted as not yet paid. If they have gone through, more is free."
+      "dueToday": "Today’s charges are counted as not yet paid. If they have gone through, more is free.",
+      "heldAlready": "If the money is already in the balance, no account is needed. If the balance was written before it came, choose the account and it will be added."
     }
   }
 }

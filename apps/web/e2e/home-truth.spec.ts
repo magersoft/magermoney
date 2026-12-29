@@ -147,6 +147,8 @@ test('on the pay day Home asks for the pay, and written down it is not on the ac
   await page.getByTestId('vessel-pay-action').click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
+  /* Why it is empty, and when to choose one all the same. */
+  await expect(sheet.getByTestId('inflow-account')).toContainText('Если деньги уже в остатке');
   await sheet.locator('[data-slot="quick-action-amount"] input').fill('200');
   await sheet.getByRole('button', { name: 'Записать', exact: true }).click();
 

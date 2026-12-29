@@ -465,18 +465,27 @@ describe('InflowSheet', () => {
    * on the account twice, and what has gone since the close would not move.
    */
   it.each([
-    { held: true, account: '' },
-    { held: false, account: USD_ACC },
-  ])('puts the usual account in only where the balance has no money yet: $held', async (row_) => {
+    { held: 'Если деньги уже в остатке, счёт не нужен.', account: '' },
+    { held: undefined, account: USD_ACC },
+  ])('puts the usual account in, or says why it does not: $held', async (row_) => {
     const calls: [string, RequestInit | undefined][] = [];
     const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
       props: { open: true, sourceId: SOURCE_ID, held: row_.held },
     });
     await flushPromises();
-    const chosen = () => (row('inflow-account').element as HTMLSelectElement).value;
-    expect(chosen()).toBe(row_.account);
+    const field = () => row('inflow-account').element as HTMLSelectElement;
+    /* The line is read with the field, and an ordinary form has none. */
+    const said = () =>
+      (field().getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim())
+        .join(' ')
+        .trim();
+    expect(field().value).toBe(row_.account);
+    expect(said()).toBe(row_.held ?? '');
     await row('inflow-source').setValue(SOURCE_ID);
-    expect(chosen()).toBe(row_.account);
+    expect(field().value).toBe(row_.account);
+    expect(said()).toBe(row_.held ?? '');
     wrapper.unmount();
   });
 

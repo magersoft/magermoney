@@ -108,8 +108,7 @@ describe('the vessel with a fact', () => {
     expect(labels(v).left).toEqual([expect.closeTo(0.445), '400']);
     expect(labels(v).gone).toEqual([0.8, '400']);
     /* And the liquid has a name and a sum of its own, the one of the headline. */
-    expect(labels(v).onHand).toEqual([expect.closeTo(0.245), '90']);
-    expect(labels(v)).not.toHaveProperty('free');
+    expect(labels(v).free).toEqual([expect.closeTo(0.245), '90']);
   });
 
   it('gives a day its share under the figure, and none to a day that is alone', () => {

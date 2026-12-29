@@ -31,7 +31,7 @@ const families = {
   'settings.language': LOCALES,
   'marks.colors': MARK_COLORS,
   'expenses.period': EXPENSE_PERIODS,
-  'dashboard.vessel': ['plan', 'gone', 'today', 'free', 'onHand', 'left', 'charges'],
+  'dashboard.vessel': ['plan', 'gone', 'today', 'free', 'left', 'charges'],
   'dashboard.vessel.title': [
     'free',
     'missing',

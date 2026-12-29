@@ -423,7 +423,7 @@ describe('DashboardPage', () => {
       expect(w.get('[data-testid="dash-vessel"]').attributes('data-state')).toBe('tight');
       expect(at(w, 'vessel-headline')).toContain('100,00');
       expect(at(w, 'vessel-left')).toContain('Осталось по плану');
-      expect(at(w, 'vessel-onHand')).toMatch(/^Есть на счетах.*\$100$/);
+      expect(at(w, 'vessel-free')).toMatch(/^Свободно.*\$100$/);
       expect(at(w, 'vessel-pace')).toContain('на счетах столько нет');
     });
 
@@ -857,7 +857,7 @@ describe('DashboardPage', () => {
         expect(w.getComponent(InflowSheet).props()).toMatchObject({
           open: true,
           sourceId: SRC,
-          held: true,
+          held: expect.stringContaining('Если деньги уже в остатке, счёт не нужен'),
         });
       });
 

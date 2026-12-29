@@ -54,7 +54,6 @@ const TINT: Record<VesselLabel['id'], string | null> = {
   gone: 'var(--mm-outflow)',
   today: 'var(--mm-ink)',
   free: null,
-  onHand: null,
   /* Of the empty glass over the liquid, so not in the colour of the liquid. */
   left: 'var(--mm-glass-line)',
   charges: 'var(--mm-charges)',
