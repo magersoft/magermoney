@@ -36,19 +36,20 @@ export type MovedSoFar = Pick<MovedBalance, 'since' | 'more'>;
 /** Their own writes, as the server is to be told of them. */
 function namesOf(writes: readonly Mutation[]): Pick<WrittenVars, 'after' | 'edits'> {
   const after: string[] = [];
-  const edits = new Map<string, OwnEdit>();
+  /* Every change of a record and not the last alone: the server may refuse one and keep another. */
+  const edits: OwnEdit[] = [];
   for (const { state } of writes) {
     const vars = (state.variables ?? {}) as Record<string, unknown>;
     if (typeof vars.idempotencyKey === 'string') after.push(vars.idempotencyKey);
     /* A deletion has no input and leaves nothing behind for the server to find. */
     else if (typeof vars.id === 'string' && 'input' in vars) {
       const { id, moves } = vars as unknown as OwnEdit;
-      edits.set(id, { id, ...(moves && { moves }) });
+      edits.push({ id, ...(moves && { moves }) });
     }
   }
   return {
     after: after.slice(-WRITTEN_AFTER_LIMIT),
-    ...(edits.size > 0 && { edits: [...edits.values()].slice(-WRITTEN_AFTER_LIMIT) }),
+    ...(edits.length > 0 && { edits: edits.slice(-WRITTEN_AFTER_LIMIT) }),
   };
 }
 

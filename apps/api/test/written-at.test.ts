@@ -550,6 +550,15 @@ describe('a change of the same device that had no answer yet', () => {
     expect(await held(east)).toBe('1400');
   });
 
+  it('is any of the changes it has made, for the later one may have been refused', async () => {
+    const { east, balance, change, paid, written } = await changed();
+    await change(`/inflows/${paid}`, { amount: '60' });
+    const first = { id: paid, moves: { [east]: '60' } };
+    const refused = { id: paid, moves: { [east]: '70' } };
+    expect((await balance(east, '300', written(refused))).status).toBe(409);
+    expect((await balance(east, '300', written(first, refused))).status).toBe(201);
+  });
+
   it('is known by the record alone from an app that did not keep what it leaves', async () => {
     const { east, balance, change, paid, written } = await changed();
     await change(`/inflows/${paid}`, { amount: '60' });

@@ -92,10 +92,12 @@ async function notTheirOwn(
   const made = await madeBy(repos, userId, after);
   const isTheirs = ({ entry, moves }: Unseen) => {
     if ([entry.id, entry.transferId, entry.inflowId].some((id) => made.has(id))) return true;
-    const change = edits.get(entry.transferId ?? entry.inflowId ?? '');
-    if (!change) return false;
-    const left = change.moves?.[entry.accountId];
-    return !change.moves || (left !== undefined && moves !== null && new Decimal(left).eq(moves));
+    /* Any of its changes: the later one may have been refused, and what is there is the earlier. */
+    return edits.some(({ id, moves: leaves }) => {
+      if (id !== (entry.transferId ?? entry.inflowId)) return false;
+      const left = leaves?.[entry.accountId];
+      return !leaves || (left !== undefined && moves !== null && new Decimal(left).eq(moves));
+    });
   };
   return since.filter((unseen) => !isTheirs(unseen));
 }

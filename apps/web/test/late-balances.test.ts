@@ -279,7 +279,11 @@ describe('what of the queue it was made after', () => {
     await parked(qc, 5);
     expect(madeAfter(qc, scope)).toEqual({
       after: [],
-      edits: [{ id: EDITED, moves: { [EAST]: '61' } }, { id: SOURCE }],
+      edits: [
+        { id: EDITED, moves: { [EAST]: '60' } },
+        { id: EDITED, moves: { [EAST]: '61' } },
+        { id: SOURCE },
+      ],
     });
   });
 

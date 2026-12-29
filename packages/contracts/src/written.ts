@@ -23,8 +23,9 @@ export const WrittenSchema = z
     /**
      * The Transfers and Inflows the device had changed by then with no answer yet, and what
      * its change leaves on each Account, with a sign. An edit has no key, and a record that
-     * holds another amount was changed by somebody else too. No `moves` from a change an
-     * earlier release has parked.
+     * holds another amount was changed by somebody else too. One changed twice is named
+     * twice, for the later change may be refused. No `moves` from a change an earlier
+     * release has parked.
      */
     edits: z
       .array(z.object({ id: z.uuid(), moves: z.record(z.uuid(), DecimalString).optional() }))

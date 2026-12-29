@@ -362,6 +362,12 @@ describe('one person with one phone', () => {
     60_000,
   );
 
+  /* A record changed twice, and the later change refused: what is there is the earlier one. */
+  it.each([1000006, 1015005, 1028009, 1045010])(
+    'is asked nothing in the chains that once had a question: %i',
+    (seed) => chain(seed),
+  );
+
   it.each(['lost', 'slow'] as const)(
     'corrects an inflow and enters the balance with the network %s',
     async (mode) => {
