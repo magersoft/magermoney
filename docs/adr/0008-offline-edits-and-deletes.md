@@ -83,7 +83,8 @@ after a close belonged to the new month, although it was typed before the close.
 - **An age, not a time.** The three creates that move a balance (a balance, a Transfer, an
   Inflow) carry `written` in the body: `ago`, the milliseconds from the press to this
   request, counted anew at every try. The clock of a phone may be wrong, but it is wrong
-  the same way at both ends of the wait. `written` is no part of the fingerprint of the
+  the same way at both ends of the wait. The server counts back from the moment the request
+  came in, before it waits for the lock of the Account. `written` is no part of the fingerprint of the
   `Idempotency-Key` (ADR 0007), so a repeat after a lost answer is still the same request.
 - **The server does not take it on trust.** A negative age is now. One over 30 days, the
   life of a key, dates nothing: the record is made as of now, but the question below is
@@ -92,14 +93,28 @@ after a close belonged to the new month, although it was typed before the close.
   the server: the clock of the device is wrong. Nonsense is taken for nothing said. A
   record is never refused for its age.
 - **The server asks, it does not work it out.** Entries that came to the Account after the
-  press are either in the typed balance or not, and only the person knows. A balance is
-  refused with 409 `balance_moved` and both numbers: as typed, and with the later entries
-  added. A Transfer or a credited Inflow with a balance typed by hand after it is refused
+  press, whatever day they are dated by, are either in the typed balance or not, and only
+  the person knows. A balance is refused with 409 `balance_moved` and both numbers: as
+  typed, and with the later entries added. A Transfer or a credited Inflow with a balance typed by hand after it is refused
   with 409 `balance_written_since`, for that balance may count it already. Nothing is
   written before the answer. The question stands on the card in the list of unsaved
   writes, and an open sheet says it in words.
+- **A number is offered only where it is right.** A Transfer or an Inflow the person knew
+  of and somebody has changed since is noticed too (`transfers.updated_at`; the entry of an
+  Inflow is made anew by an edit). What it was before is not kept, so there is no telling
+  how much of it the typed balance holds: `together` is null, and the card shows what is on
+  the Account now and asks for the balance. The same goes for an entry that was shown and
+  is gone.
+- **The question names the operations** (`since`: what, when, how much; three of them, and
+  `more` for the rest) and its buttons answer it. They come with the refusal, from the
+  request that asked: the app reads no journal for it and logs nothing of it. Asked a second
+  time, it is about what the person typed at first, not about the number they chose since.
 - **A device is not asked about itself.** `after` names the keys of the creates that had
-  no answer yet at the press; what they have made is known to the person.
+  no answer yet at the press; what they have made is known to the person. `edits` names the
+  Transfers and Inflows it had changed by then, with what each change leaves on the
+  Accounts: a record that holds another amount was changed by somebody else as well. Every
+  change is named and not the last alone, for the later one may be refused. A deletion and a
+  corrected balance leave the server nothing to ask about, so they are not named.
 - **An answer is about what was shown.** It goes out as `written.over`, the newest entry of
   each Account on the card. Whatever lies over that entry by then is asked about anew,
   and so is everything if the entry is gone.
@@ -112,7 +127,9 @@ after a close belonged to the new month, although it was typed before the close.
 
 Neither side needs the other to be new. An old web sends no `written`, and an old API
 drops it: both behave as before. The queue of an old web has the time of the press in it,
-so the new one sends its age too.
+so the new one sends its age too, and names what lies before it in that queue. If the page
+is opened anew when a part of that queue has gone out already, the rest may bring one
+question too many. It can happen once, at the update, and was left as it is.
 
 **Turned down.** Adding the later entries to the typed balance without asking counts the
 money twice when the person had them in it. Taking the time of the device puts records in
@@ -123,6 +140,11 @@ press would need a migration and tells nothing the age does not.
 
 - The age is off by the time the request is on its way. Something entered elsewhere within
   that time after the press, usually a fraction of a second, is not noticed.
+- A record deleted elsewhere after the press, or a balance corrected there, leaves no trace
+  to ask by. It would take a column or a journal of changes, and so a migration.
+- Any change of a known Transfer or Inflow elsewhere is asked about, a note alone too: the
+  row says that it was changed and not what was. `updated_at` is when the transaction of the
+  change began, so one that waited for a lock may look that much older than it is.
 - A clock that is moved between the press and the sending moves the age with it. Put
   forward, it may bring a question nobody needed; put back, it may leave one out.
 - One device can meet the question in one case: a refused Transfer or Inflow is sent again
