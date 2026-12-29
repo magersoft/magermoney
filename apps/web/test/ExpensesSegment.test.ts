@@ -69,9 +69,11 @@ function mountSegment(
   budgets: unknown[] = [],
   display = profile.defaultCurrency,
   eurRate = rates[0]!.value,
+  onMove?: (body: unknown) => void,
 ) {
   resetDisplayCurrency();
-  const fetch = vi.fn(async (path: string) => {
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/expenses/move') onMove?.(JSON.parse(String(init?.body)));
     if (path === '/budgets') return json(budgets);
     if (path === '/me') return json({ ...profile, defaultCurrency: display });
     if (path === '/me/currencies') return json(currencies);
@@ -133,7 +135,8 @@ describe('ExpensesSegment', () => {
   const FOOD = '55555555-5555-4555-8555-555555555555';
 
   it('offers the same categories in the manager and move picker, without a second Other', async () => {
-    const w = mountSegment([exp(A, { version: '1' })]);
+    const moved = vi.fn();
+    const w = mountSegment([exp(A, { version: '1' })], 200, [], [], 'USD', '1.2', moved);
     try {
       await flushPromises();
       await w.get('[data-testid=categories]').trigger('click');
@@ -156,6 +159,13 @@ describe('ExpensesSegment', () => {
       await picker.setValue(options[1]!.attributes('value'));
       expect(body.find('[data-testid=move-name]').exists()).toBe(false);
       expect(body.get('[data-testid=move-submit]').attributes('disabled')).toBeUndefined();
+      expect(moved).not.toHaveBeenCalled();
+      await body.get('[data-testid=move-panel] form').trigger('submit');
+      await flushPromises();
+      expect(moved).toHaveBeenCalledExactlyOnceWith({
+        newCategory: 'Обязательные',
+        items: [{ id: A, version: '1' }],
+      });
     } finally {
       w.unmount();
     }
