@@ -14,7 +14,6 @@ export function toExpense(dto: ExpenseDto, registry: CurrencyRegistry): Expense 
     period: dto.period,
     billingDay: dto.billingDay,
     billingMonth: dto.billingMonth,
-    isEssential: dto.isEssential,
     activeFrom: dto.activeFrom,
     activeTo: dto.activeTo,
   };

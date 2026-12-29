@@ -3,7 +3,7 @@
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { EXPENSE_PERIODS } from '@magermoney/domain';
-import { InputRow, SelectRow, SwitchRow } from '@magermoney/ui';
+import { InputRow, SelectRow } from '@magermoney/ui';
 import { NO_MONTH, type ExpenseForm } from './use-expense-form';
 
 const props = defineProps<{ expense: ExpenseForm }>();
@@ -78,11 +78,5 @@ const monthOptions = computed(() => [
     :error="errors.activeTo"
     data-testid="expense-active-to"
     @invalid-change="invalid.activeTo = $event"
-  />
-
-  <SwitchRow
-    v-model="form.isEssential"
-    :label="t('expenses.form.essential')"
-    data-testid="expense-essential"
   />
 </template>

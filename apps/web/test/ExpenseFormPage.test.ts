@@ -265,7 +265,7 @@ describe('ExpenseFormPage', () => {
 
   it('renames an expense without resending the stored fraction', async () => {
     const patches: unknown[] = [];
-    const stored = { ...dto, amount: '12.3456' };
+    const stored = { ...dto, isEssential: true, amount: '12.3456' };
     const { w } = await mountForm(`/plan/expenses/${ID}/edit`, async (path, init) => {
       if (init?.method === 'PATCH') {
         patches.push(JSON.parse(String(init.body)));
@@ -274,10 +274,11 @@ describe('ExpenseFormPage', () => {
       return base(path) ?? json([stored]);
     });
     try {
+      expect(w.text()).not.toContain('Обязательный расход');
       await field('expense-name').setValue('Updated');
       await save();
       await flushPromises();
-      expect(patches[0]).toMatchObject({ name: 'Updated' });
+      expect(patches[0]).toEqual({ name: 'Updated' });
       expect(patches[0]).not.toHaveProperty('amount');
     } finally {
       w.unmount();

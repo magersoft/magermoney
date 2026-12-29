@@ -121,9 +121,6 @@ const { state, retry, retrying, refreshFailed } = useReadRegion({
     (isEmpty.value || model.value !== undefined),
 });
 const unconvertibleNames = computed(() => model.value?.unconvertible.map((e) => e.name).join(', '));
-const hasEssential = computed(
-  () => model.value?.groups.some((g) => g.rows.some((r) => r.expense.isEssential)) ?? false,
-);
 
 const groups = computed(() =>
   model.value
@@ -329,24 +326,6 @@ const STEP =
           <div
             class="month-notes mt-1 flex flex-wrap justify-center items-baseline gap-x-3 text-muted-foreground"
           >
-            <p
-              v-if="
-                hasEssential &&
-                !model.unconvertible.some((e) => 'isEssential' in e && e.isEssential)
-              "
-              class="text-sm"
-            >
-              {{ t('expenses.essentialTotal') }}
-              <AmountLockup
-                wrap
-                data-testid="expenses-essential"
-                :amount="model.essential.toString()"
-                variant="out"
-                :code="model.essential.currency.code"
-                :scale="model.essential.currency.scale"
-                :locale="amountLocale"
-              />
-            </p>
             <RateNote
               v-for="group in ledgerRates"
               :key="group.date"
@@ -459,10 +438,7 @@ const STEP =
                   :selecting="tools?.selecting ?? false"
                   :checked="tools?.selected.has(expense.id) ?? false"
                   :display="current"
-                  :about="[
-                    caption(expense),
-                    expense.isEssential ? t('expenses.essential') : undefined,
-                  ]"
+                  :about="[caption(expense)]"
                   @toggle="tools?.toggle(expense.id)"
                 />
               </li>

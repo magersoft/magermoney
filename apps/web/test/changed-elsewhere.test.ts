@@ -525,7 +525,6 @@ describe.each([
     period: ['monthly', 'yearly'],
     billingDay: [1, null],
     billingMonth: [1, 12],
-    isEssential: [true, false],
     targetAmount: ['10', '20'],
     targetDate: ['2026-01-01', null],
     achievedAt: [null, '2026-01-02T00:00:00.000Z'],
@@ -551,6 +550,11 @@ describe.each([
     avatarEmoji: ['🙂', null],
     avatarColor: ['red', null],
   };
+  it('omits the old expense flag from a conflict', () => {
+    expect(
+      rowsOf({ now: { isEssential: true }, mine: { isEssential: false }, fields: ['isEssential'] }),
+    ).toEqual([]);
+  });
   /* A fee is what was sent less what arrived. */
   const FEE = { amountSent: '10', amountReceived: '9' };
   it.each(Object.entries(VALUES))('%s', (field, [now, mine]) => {

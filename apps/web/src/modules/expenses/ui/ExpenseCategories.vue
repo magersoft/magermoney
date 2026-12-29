@@ -134,9 +134,6 @@ function order(auto: boolean) {
     class="grid w-full min-w-0 scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface p-3 shadow-card"
     data-testid="category-manager"
   >
-    <p class="text-sm text-muted-foreground">
-      {{ t('expenses.categories.explain') }}
-    </p>
     <fieldset class="flex min-w-0 flex-col gap-2" :disabled="held || !online">
       <form v-if="!draft" class="flex min-w-0 flex-col gap-2" @submit.prevent="save">
         <InputRow

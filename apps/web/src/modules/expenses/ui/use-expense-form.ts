@@ -50,7 +50,6 @@ export function useExpenseForm({
       billingDay: null as number | null,
       billingMonth: NO_MONTH,
       category: '',
-      isEssential: false,
       activeFrom: todayIso() as string,
       activeTo: '',
     },
@@ -73,7 +72,6 @@ export function useExpenseForm({
     period: e.period,
     billingDay: e.billingDay,
     billingMonth: e.billingMonth === null ? NO_MONTH : String(e.billingMonth),
-    isEssential: e.isEssential,
     activeFrom: e.activeFrom,
     activeTo: e.activeTo ?? '',
     ...categoryOf(e),
@@ -142,7 +140,6 @@ export function useExpenseForm({
         form.period === 'yearly' && form.billingMonth !== NO_MONTH
           ? Number(form.billingMonth)
           : null,
-      isEssential: form.isEssential,
       activeFrom: form.activeFrom,
       activeTo: form.activeTo || null,
     };
@@ -156,7 +153,7 @@ export function useExpenseForm({
         update(id, { ...rest, ...category }, seen),
       );
     const { category, ...rest } = answers();
-    const input: ExpenseInput = { ...rest, ...category };
+    const input: ExpenseInput = { ...rest, ...category, isEssential: false };
     return draft.send(() => create(input));
   }
 

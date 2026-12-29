@@ -30,7 +30,6 @@ export interface ExpenseGroup {
 export interface ExpenseGroups {
   groups: ExpenseGroup[];
   planned: Money;
-  essential: Money;
   /** Over by what is being read: by today, or by the month another one starts with. */
   ended: Expense[];
   /** Not started by then, the nearest first. In no total. */
@@ -82,7 +81,6 @@ export function groupExpenses(
   const current = all.filter((e) => isActiveWithin(e, from, to));
   const byCategory = new Map<string, ExpenseGroup>();
   let planned = zero;
-  let essential = zero;
   const unconvertible: (Expense | Budget)[] = [];
 
   const costs = new Map<Expense | Budget, Money>();
@@ -97,7 +95,6 @@ export function groupExpenses(
     group.priced = true;
     group.total = group.total.add(cost)._unsafeUnwrap();
     planned = planned.add(cost)._unsafeUnwrap();
-    if ('isEssential' in item && item.isEssential) essential = essential.add(cost)._unsafeUnwrap();
   }
   function groupOf(category: ExpenseCategoryDto): ExpenseGroup {
     const existing = byCategory.get(category.id);
@@ -145,7 +142,6 @@ export function groupExpenses(
   return {
     groups,
     planned,
-    essential,
     ended: all.filter((e) => e.activeTo !== null && e.activeTo < from),
     upcoming: all
       .filter((e) => e.activeFrom > to)

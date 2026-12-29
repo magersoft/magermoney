@@ -191,7 +191,7 @@ describe('ExpensesSegment', () => {
     w.unmount();
   });
 
-  it('shows a row per expense live this month, the planned total and the essential total', async () => {
+  it('shows a row per expense live this month, the planned total and no legacy marks', async () => {
     const w = mountSegment([
       exp(A, { isEssential: true }),
       exp(B, { amount: '120', period: 'yearly' }),
@@ -200,10 +200,10 @@ describe('ExpensesSegment', () => {
     await flushPromises();
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
     expect(text(w, 'expenses-planned')).toContain('110');
-    expect(text(w, 'expenses-essential')).toContain('100');
+    expect(w.text()).not.toContain('из них обязательные');
     expect(text(w, `expense-row-${B}`)).toMatch(/Годовая.*120,00.*в год/);
     expect(w.text()).toContain('1/12');
-    expect(text(w, `expense-row-${A}`)).toContain('обязательный');
+    expect(text(w, `expense-row-${A}`)).not.toContain('обязательный');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
       `/plan/expenses/${A}/edit`,
     );
@@ -312,7 +312,7 @@ describe('ExpensesSegment', () => {
         exp(C, { billingDay: 2, activeFrom: '2027-03-02' }),
       ]);
       await flushPromises();
-      expect(under(w, A)).toBe('Списание 1 января · обязательный');
+      expect(under(w, A)).toBe('Списание 1 января');
       expect(under(w, B)).not.toContain('2027');
       expect(under(w, C)).toContain('2 марта 2027');
     });

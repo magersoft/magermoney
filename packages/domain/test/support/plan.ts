@@ -145,7 +145,6 @@ export const expense = (id: string, amount: Money, over: Partial<Expense> = {}):
   period: 'monthly',
   billingDay: 15,
   billingMonth: null,
-  isEssential: true,
   activeFrom: '2025-01-01',
   activeTo: null,
   ...over,

@@ -117,7 +117,6 @@ it('the expenses and the budgets come to what stands under the remainder, the in
     expect(spent.planned.add(limits.total)._unsafeUnwrap().round().toString(), said).toBe(
       plan.plannedOutgo.round().toString(),
     );
-    expect(spent.essential.round().toString(), said).toBe(plan.essential.round().toString());
     expect(income.net.round().toString(), said).toBe(plan.netIncome.round().toString());
     /* And nothing is lost: every record is in exactly one of the lists. */
     expect(

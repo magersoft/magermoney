@@ -30,7 +30,6 @@ describe('billing calendar properties', () => {
             period: 'monthly',
             billingDay,
             billingMonth: null,
-            isEssential: false,
             activeFrom: '2000-01-01',
             activeTo: null,
           };

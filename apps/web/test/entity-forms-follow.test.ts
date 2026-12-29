@@ -198,7 +198,6 @@ const FORMS: Form[] = [
         mine: '9',
         sent: 9,
       },
-      flag('expense-essential', 'isEssential'),
       date('expense-active-from', 'activeFrom', '2026-03-03', '2026-04-04'),
       date('expense-active-to', 'activeTo', '2028-03-03', '2028-04-04'),
     ],

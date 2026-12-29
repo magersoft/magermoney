@@ -60,7 +60,6 @@ const expense = (over: Partial<Expense> = {}): Expense => ({
   period: 'monthly',
   billingDay: 5,
   billingMonth: null,
-  isEssential: true,
   activeFrom: '2025-01-01',
   activeTo: null,
   ...over,
@@ -87,7 +86,7 @@ const inflow = (over: Partial<Inflow> = {}): Inflow => ({
 });
 
 describe('monthPlan', () => {
-  it('puts net income, planned outgo, the essential part and the remainder in the display currency', () => {
+  it('puts net income, planned outgo, and the remainder in the display currency', () => {
     const salary = source({
       id: 's2',
       name: 'Salary',
@@ -105,7 +104,6 @@ describe('monthPlan', () => {
           name: 'Flight tracker',
           amount: Money.of('48', c('USD')),
           period: 'yearly',
-          isEssential: false,
         }),
       ],
       budgets: [budget()],
@@ -117,7 +115,7 @@ describe('monthPlan', () => {
     expect(plan.netIncome.toString()).toBe('8825');
     // 1600 EUR × 1.25 + 48 ÷ 12 + 800 EUR × 1.25 = 2000 + 4 + 1000
     expect(plan.plannedOutgo.toString()).toBe('3004');
-    expect(plan.essential.toString()).toBe('2000');
+    expect(plan).not.toHaveProperty('essential');
     expect(plan.remainder.toString()).toBe('5821');
     expect(plan.unconvertible).toEqual([]);
   });

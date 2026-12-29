@@ -120,7 +120,6 @@ it('uses the active plan and annual take-home amount, never an old value', () =>
           amount: money(120),
           billingDay: null,
           billingMonth: null,
-          isEssential: true,
         },
       ],
     }),
@@ -208,7 +207,6 @@ it('keeps annual amounts exact and distinguishes future and separate sources', (
     categoryId: 'c',
     billingDay: null,
     billingMonth: null,
-    isEssential: true,
   };
   expect(
     liveTarget({ kind: 'expenses', months: 12 }, { ...input, budgets: [], expenses: [yearly] }),
@@ -240,7 +238,6 @@ it('names the earlier blocker but leaves a fully covered middle share at zero', 
             categoryId: 'c',
             billingDay: null,
             billingMonth: null,
-            isEssential: true,
           },
         ],
       },

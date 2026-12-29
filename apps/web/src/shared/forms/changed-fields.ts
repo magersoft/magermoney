@@ -101,7 +101,6 @@ const LABELS: Readonly<Record<string, string>> = {
   period: 'expenses.form.period',
   billingDay: 'expenses.form.billingDay',
   billingMonth: 'expenses.form.billingMonth',
-  isEssential: 'expenses.form.essential',
   targetAmount: 'goals.form.target',
   targetRule: 'goals.mode',
   goalIds: 'goals.title',
@@ -248,6 +247,8 @@ export function changedRows(
   if (fields.includes('fee')) own.fee = feeOf(own);
   const labels = new Set<string>();
   const shown = fields.filter((field) => {
+    // An older queued edit or a deletion may still include the retired flag.
+    if (field === 'isEssential') return false;
     const name = ALIAS[field] ?? field;
     if (labels.has(name)) return false;
     labels.add(name);

@@ -35,8 +35,7 @@ class Tally {
   /** An amount someone else converted; a failed conversion lists the ref once and adds nothing. */
   take(converted: Result<Money, unknown>, ref: PlanItemRef): Money | null {
     if (converted.isErr()) {
-      if (!this.unconvertible.some((u) => u.kind === ref.kind && u.id === ref.id))
-        this.unconvertible.push(ref);
+      this.unconvertible.push(ref);
       return null;
     }
     this.total = this.total.add(converted.value)._unsafeUnwrap();
@@ -47,7 +46,6 @@ class Tally {
 export interface MonthPlan {
   netIncome: Money;
   plannedOutgo: Money;
-  essential: Money;
   /** netIncome − plannedOutgo; negative when the plan spends more than it earns. */
   remainder: Money;
   /** The nearest day a source that has not begun starts on; null when none is waiting. */
@@ -68,22 +66,18 @@ export function monthPlan(input: {
   const unconvertible: PlanItemRef[] = [];
   const income = new Tally(table, display, unconvertible);
   const outgo = new Tally(table, display, unconvertible);
-  const essential = new Tally(table, display, unconvertible);
   for (const s of input.sources)
     if (!s.separate && isActiveOn(s, today))
       income.add(netMonthly(s), { kind: 'source', id: s.id, name: s.name });
   for (const e of input.expenses) {
     if (!isActiveOn(e, today)) continue;
-    const ref: PlanItemRef = { kind: 'expense', id: e.id, name: e.name };
-    outgo.add(monthlyAmount(e), ref);
-    if (e.isEssential) essential.add(monthlyAmount(e), ref);
+    outgo.add(monthlyAmount(e), { kind: 'expense', id: e.id, name: e.name });
   }
   for (const b of input.budgets)
     if (isActiveOn(b, today)) outgo.add(b.monthlyLimit, { kind: 'budget', id: b.id, name: b.name });
   return {
     netIncome: income.total,
     plannedOutgo: outgo.total,
-    essential: essential.total,
     remainder: income.total.subtract(outgo.total)._unsafeUnwrap(),
     incomeFrom:
       input.sources

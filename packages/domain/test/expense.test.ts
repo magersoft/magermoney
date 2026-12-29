@@ -19,7 +19,6 @@ const expense = (over: Partial<Expense> = {}): Expense => ({
   period: 'monthly',
   billingDay: 5,
   billingMonth: null,
-  isEssential: true,
   activeFrom: '2025-01-01',
   activeTo: null,
   ...over,

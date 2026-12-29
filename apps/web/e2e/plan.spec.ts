@@ -67,7 +67,8 @@ test('two charges are in sight on a phone, and no name is cut in large text', as
   await page.evaluate(() => document.fonts.ready);
   const captions = rows(page).locator('[data-slot="transaction-row-category"]');
   await expect(captions).toHaveCount(5);
-  await expect(captions.filter({ hasText: 'обязательный' })).toHaveCount(4);
+  await expect(captions.filter({ hasText: 'обязательный' })).toHaveCount(0);
+  await expect(page.getByText('из них обязательные')).toHaveCount(0);
   expect(
     await captions.evaluateAll((all) =>
       all.every(
@@ -162,25 +163,6 @@ for (const [width, text] of [
         ),
         tab,
       ).toEqual([]);
-      if (tab === 'expenses') {
-        const labels = rows(page)
-          .locator('[data-slot="transaction-row-category"]')
-          .filter({ hasText: 'обязательный' });
-        await expect(labels).toHaveCount(5);
-        expect(
-          await labels.evaluateAll((all) =>
-            all.every((el) => {
-              const word = 'обязательный';
-              const node = el.firstChild!;
-              const start = node.textContent!.indexOf(word);
-              const range = document.createRange();
-              range.setStart(node, start);
-              range.setEnd(node, start + word.length);
-              return range.getClientRects().length === 1;
-            }),
-          ),
-        ).toBe(true);
-      }
       await expect(page.getByTestId(`tab-${tab}`), tab).toBeInViewport({ ratio: 0.99 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     }

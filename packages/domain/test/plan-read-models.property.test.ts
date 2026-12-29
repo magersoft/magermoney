@@ -43,7 +43,7 @@ describe('month plan properties', () => {
     fc.assert(
       fc.property(
         fc.array(money, { maxLength: 5 }),
-        fc.array(fc.tuple(money, fc.boolean(), fc.boolean()), { maxLength: 8 }),
+        fc.array(fc.tuple(money, fc.boolean()), { maxLength: 8 }),
         fc.array(money, { maxLength: 4 }),
         currency,
         (gross, costs, limits, display) => {
@@ -58,7 +58,7 @@ describe('month plan properties', () => {
             isPrimary: false,
             defaultAccountId: null,
           }));
-          const expenses: Expense[] = costs.map(([amount, yearly, isEssential], i) => ({
+          const expenses: Expense[] = costs.map(([amount, yearly], i) => ({
             ...period,
             id: `e${i}`,
             categoryId: 'c',
@@ -67,7 +67,6 @@ describe('month plan properties', () => {
             period: yearly ? 'yearly' : 'monthly',
             billingDay: null,
             billingMonth: null,
-            isEssential,
           }));
           const budgets: Budget[] = limits.map((monthlyLimit, i) => ({
             ...period,
@@ -86,7 +85,6 @@ describe('month plan properties', () => {
           });
           const back = plan.remainder.add(plan.plannedOutgo)._unsafeUnwrap();
           expect(back.round().toString()).toBe(plan.netIncome.round().toString());
-          expect(plan.essential.compare(plan.plannedOutgo)._unsafeUnwrap()).toBeLessThanOrEqual(0);
         },
       ),
     );

@@ -17,7 +17,6 @@ export interface Expense extends ActivePeriod {
   billingDay: number | null;
   /** 1..12, yearly expenses only. */
   billingMonth: number | null;
-  isEssential: boolean;
 }
 
 export interface Occurrence {

@@ -47,7 +47,6 @@ export const toExpense = (
     period: r.period,
     billingDay: r.billingDay,
     billingMonth: r.billingMonth,
-    isEssential: r.isEssential,
     activeFrom: r.activeFrom,
     activeTo: r.activeTo,
   }));

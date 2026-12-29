@@ -53,7 +53,8 @@ describe('groupExpenses', () => {
     expect(g.groups[0]?.total.round().toString()).toBe('1200');
     expect(g.groups[1]?.rows[0]?.monthly.toString()).toBe('10');
     expect(g.planned.round().toString()).toBe('1210');
-    expect(g.essential.round().toString()).toBe('1200');
+    expect(g).not.toHaveProperty('essential');
+    expect(g.groups[0]?.rows[0]?.expense).not.toHaveProperty('isEssential');
     expect(g.ended.map((e) => e.id)).toEqual(['c']);
   });
 

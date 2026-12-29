@@ -12,7 +12,6 @@ const row = (name: string, over: Partial<Expense> = {}) => {
     period: 'monthly',
     billingDay: null,
     billingMonth: null,
-    isEssential: false,
     activeFrom: '2020-01-01',
     activeTo: null,
     ...over,
