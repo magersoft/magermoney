@@ -467,7 +467,8 @@ test('a final early receipt and its mark travel together from the offline sheet'
   await open(page, person);
   await expect(page.getByTestId('dash-payday')).toContainText('Work');
   await page.getByTestId('payday-mark').click();
-  await page.getByTestId('payday-record').click();
+  // Two immediate pointer taps are one gesture on the newly opened question.
+  await page.getByTestId('payday-record').press('Enter');
   await page.locator('[data-slot="quick-action-amount"] input').fill('59');
   const choice = page.getByTestId('inflow-next-payday').locator('select');
   await expect(choice).toHaveValue('received');
