@@ -58,6 +58,7 @@ export const createGoal =
       icon: input.icon ?? null,
       color: input.color ?? null,
       targetAmount: input.targetAmount,
+      targetRule: input.targetRule ?? null,
       currency: input.currency,
       targetDate: input.targetDate ?? null,
       achievedAt: null,
@@ -73,15 +74,34 @@ export const createGoal =
       if (accounts.length !== ids.length) return err(new NotFoundError('account'));
       if (accounts.some((a) => a.archivedAt !== null))
         return err(new ConflictError('account_archived', 'An archived account funds no goal'));
-      if (accounts.some((a) => a.goalId !== null))
+      if (
+        accounts.some((a) => {
+          const linked = a.goalIds ?? (a.goalId ? [a.goalId] : []);
+          const seen = input.sharedWith?.[a.id] ?? [];
+          return linked.length !== seen.length || linked.some((id) => !seen.includes(id));
+        })
+      )
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
+      if (
+        data.targetRule?.kind === 'income' &&
+        !(await repos.incomeSources.hold(userId, data.targetRule.sourceId))
+      )
+        return err(new NotFoundError('income source'));
       const entered = await enterCurrency(repos, userId, data.currency);
       if (entered.isErr()) return err(entered.error);
+      data.sortOrder = (await repos.goals.list(userId)).reduce(
+        (next, g) => Math.max(next, g.sortOrder + 1),
+        0,
+      );
       const goal = await repos.goals.insert(userId, data);
       if (ids.length === 0) return ok(toGoalDto(goal));
-      for (const id of ids) await repos.accounts.setGoal(userId, id, goal.id);
+      for (const a of accounts) {
+        if (a.goalIds?.length)
+          await repos.accounts.update(userId, a.id, { goalIds: [...a.goalIds, goal.id].sort() });
+        else await repos.accounts.setGoal(userId, a.id, goal.id);
+      }
       await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
       return ok(toGoalDto((await repos.goals.findById(userId, goal.id))!));
     });
@@ -89,6 +109,8 @@ export const createGoal =
 
 const toPatch = (input: UpdateGoalInput): GoalPatch => {
   const patch: GoalPatch = {};
+  if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder;
+  if (input.targetRule !== undefined) patch.targetRule = input.targetRule;
   if (input.name !== undefined) patch.name = input.name.trim();
   if (input.icon !== undefined) patch.icon = input.icon;
   if (input.color !== undefined) patch.color = input.color;
@@ -136,6 +158,7 @@ export const updateGoal =
 
     /* The stamp was for the amount it aimed at then. Its owner may still set it in the same write. */
     const aimsElsewhere =
+      patch.targetRule !== undefined ||
       (patch.currency !== undefined && patch.currency !== current.currency) ||
       (patch.targetAmount !== undefined &&
         !new Decimal(patch.targetAmount).eq(current.targetAmount));
@@ -152,6 +175,11 @@ export const updateGoal =
             }),
           );
       }
+      if (
+        patch.targetRule?.kind === 'income' &&
+        !(await repos.incomeSources.hold(userId, patch.targetRule.sourceId))
+      )
+        return err(new NotFoundError('income source'));
       if (patch.currency !== undefined || patch.archivedAt === null) {
         const entered = await enterCurrency(
           repos,
@@ -184,7 +212,7 @@ export const stampAchieved =
   (deps: GoalDeps) =>
   async (userId: string, goalId: string, funded: Decimal): Promise<void> => {
     const goal = await deps.repos.goals.findById(userId, goalId);
-    if (!goal || goal.achievedAt !== null) return;
+    if (!goal || goal.targetRule || goal.achievedAt !== null) return;
     if (funded.lt(new Decimal(goal.targetAmount))) return;
     await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
   };
@@ -205,8 +233,10 @@ export const stampFromSameCurrency =
   (deps: GoalDeps) =>
   async (userId: string, goalId: string): Promise<void> => {
     const goal = await deps.repos.goals.findById(userId, goalId);
-    if (!goal || goal.achievedAt !== null) return;
-    const linked = (await deps.repos.accounts.listByGoal(userId, goalId))
+    if (!goal || goal.targetRule || goal.achievedAt !== null) return;
+    const accounts = await deps.repos.accounts.listByGoal(userId, goalId);
+    if (accounts.some((a) => (a.goalIds?.length ?? 0) > 1)) return;
+    const linked = accounts
       .filter((a) => a.archivedAt === null)
       .map((a) => ({ currency: a.currency, balance: new Decimal(a.balance ?? '0') }));
     if (linked.some((a) => a.currency !== goal.currency && a.balance.lt(0))) return;
@@ -226,6 +256,7 @@ export const deleteGoal =
   (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
     deps.uow(async (repos) => {
       await repos.accounts.lockAll(userId);
+      await repos.accounts.clearGoal(userId, id);
       return (await repos.goals.delete(userId, id))
         ? ok(undefined)
         : err(new NotFoundError('goal'));

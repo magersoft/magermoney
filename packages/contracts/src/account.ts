@@ -46,8 +46,9 @@ export const AccountDtoSchema = z
       .object({ amount: DecimalString, createdAt: z.iso.datetime() })
       .nullable()
       .optional(),
-    /** The Goal this Account funds, or null. An Account funds at most one. */
+    /** The link managed by older clients. See ADR 0035. */
     goalId: z.uuid().nullable(),
+    goalIds: z.array(z.uuid()).optional(),
   })
   .openapi('Account');
 export type AccountDto = z.infer<typeof AccountDtoSchema>;
@@ -125,11 +126,13 @@ export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
 export const UpdateAccountInputSchema = z
   .object({
     ...accountFields,
-    /** The Goal this Account funds, or null. An Account funds at most one. */
+    /** The link managed by older clients. See ADR 0035. */
     goalId: z.uuid().nullable(),
+    goalIds: z.array(z.uuid()).optional(),
   })
   .partial()
   .refine(cardFieldsOnlyOnCards, CARD_MESSAGE)
+  .refine((v) => v.goalIds === undefined || v.goalId === undefined)
   .openapi('UpdateAccountInput');
 export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
 

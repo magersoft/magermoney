@@ -187,3 +187,73 @@ describe('linking an account to a goal', () => {
     expect((await res.json()).code).toBe('goal_archived');
   });
 });
+
+describe('shared funding', () => {
+  it('changes only the legacy link on replay, and refuses a stale set and an unconfirmed share', async () => {
+    const { app, goal, account } = await setup();
+    const path = '/accounts/' + account.id;
+    const before = await (await authed(app, 'PATCH', path, { goalId: goal.id })).json();
+    const targetRule = { kind: 'expenses', months: 3 };
+    const input = {
+      ...car,
+      accountIds: [account.id],
+      targetRule,
+      sharedWith: { [account.id]: [goal.id] },
+    };
+    const other = await (await authed(app, 'POST', '/goals', input)).json();
+    expect(other).toMatchObject({ targetRule, sortOrder: 1, achievedAt: null });
+    expect((await authed(app, 'POST', '/goals', input)).status).toBe(409);
+    expect(
+      (
+        await authed(app, 'PATCH', path, { goalIds: [] }, undefined, {
+          'Record-Version': before.version,
+        })
+      ).status,
+    ).toBe(409);
+    const after = await (await authed(app, 'PATCH', path, { goalId: null })).json();
+    expect(after).toMatchObject({ goalIds: [other.id], goalId: null });
+    const pair = [goal.id, other.id].sort();
+    expect(await (await authed(app, 'PATCH', path, { goalIds: pair })).json()).toMatchObject({
+      goalIds: pair,
+    });
+    expect(
+      await (await authed(app, 'PATCH', '/goals/' + other.id, { sortOrder: -1 })).json(),
+    ).toMatchObject({ sortOrder: -1, targetRule });
+    expect(
+      (
+        await authed(app, 'PATCH', '/goals/' + other.id, {
+          archivedAt: new Date().toISOString(),
+          releases: [],
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await authed(app, 'PATCH', '/goals/' + other.id, {
+          archivedAt: new Date().toISOString(),
+          releases: [account.id],
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await authed(app, 'GET', '/accounts')).json()).toMatchObject([
+      { goalIds: [goal.id] },
+    ]);
+  });
+  it('checks ownership and rejects ambiguous or invalid inputs', async () => {
+    const { app, goal, account } = await setup();
+    const path = '/accounts/' + account.id;
+    expect((await authed(app, 'PATCH', path, { goalId: null, goalIds: [goal.id] })).status).toBe(
+      400,
+    );
+    expect((await authed(app, 'PATCH', path, { goalIds: [account.id] })).status).toBe(404);
+    const rule = { kind: 'income', sourceId: account.id, percent: '10' };
+    expect((await authed(app, 'POST', '/goals', { ...car, targetRule: rule })).status).toBe(404);
+    expect(
+      (
+        await authed(app, 'PATCH', '/goals/' + goal.id, {
+          targetRule: { ...rule, percent: '100.1' },
+        })
+      ).status,
+    ).toBe(400);
+  });
+});

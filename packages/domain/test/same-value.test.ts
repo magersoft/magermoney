@@ -40,3 +40,14 @@ describe('sameValue', () => {
     expect(sameValue(field, b, a)).toBe(false);
   });
 });
+
+it('compares a formula after the database reordered its fields', () => {
+  expect(
+    sameValue('targetRule', { months: 3, kind: 'expenses' }, { kind: 'expenses', months: 3 }),
+  ).toBe(true);
+  expect(
+    sameValue('targetRule', { months: 3, kind: 'expenses' }, { kind: 'expenses', months: 4 }),
+  ).toBe(false);
+  expect(sameValue('targetRule', undefined, null)).toBe(true);
+  expect(sameValue('targetRule', null, { kind: 'expenses', months: 3 })).toBe(false);
+});

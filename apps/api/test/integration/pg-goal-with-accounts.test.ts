@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Repos } from '../../src/app.js';
 import { setAccountArchived } from '../../src/modules/accounts/application/archive-account.js';
 import { updateAccount } from '../../src/modules/accounts/application/update-account.js';
-import { createGoal } from '../../src/modules/goals/application/goals.js';
+import { createGoal, deleteGoal } from '../../src/modules/goals/application/goals.js';
 import type { UnitOfWork } from '../../src/shared/db/unit-of-work.js';
 import { deps, newUser, usd } from './helpers.js';
 
@@ -101,4 +101,29 @@ describe('the stamp of a goal that was reached', () => {
     const goal = (await createGoal(deps)(uid, { ...car, accountIds: ids }))._unsafeUnwrap();
     expect(goal.achievedAt).toBeNull();
   });
+});
+
+it('mirrors old links, versions extra ones and releases only the deleted goal', async () => {
+  const uid = await newUser('shared');
+  const a = await repos.accounts.create(uid, usd('a'));
+  const first = (await createGoal(deps)(uid, { ...car, accountIds: [a.id] }))._unsafeUnwrap();
+  const before = (await repos.accounts.findById(uid, a.id))!;
+  const targetRule = { kind: 'expenses', months: 3 } as const;
+  const second = (
+    await createGoal(deps)(uid, {
+      ...car,
+      targetRule,
+      accountIds: [a.id],
+      sharedWith: { [a.id]: [first.id] },
+    })
+  )._unsafeUnwrap();
+  expect(second.targetRule).toEqual(targetRule);
+  const both = (await repos.accounts.findById(uid, a.id))!;
+  expect(both.version).not.toEqual(before.version);
+  expect(both.goalIds).toEqual([first.id, second.id].sort());
+  expect((await repos.accounts.setGoal(uid, a.id, null))!.goalIds).toEqual([second.id]);
+  await repos.accounts.setGoal(uid, a.id, first.id);
+  await deleteGoal(deps)(uid, second.id);
+  expect((await repos.accounts.findById(uid, a.id))!.goalIds).toEqual([first.id]);
+  expect(await repos.accounts.listByGoal(uid, first.id)).toHaveLength(1);
 });

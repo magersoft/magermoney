@@ -19,6 +19,11 @@ const MOMENT = /^\d{4}-\d{2}-\d{2}T/;
  * days and writes a moment in UTC. Archived is archived, at whatever moment.
  */
 export function sameValue(field: string, a: unknown, b: unknown): boolean {
+  if (field === 'targetRule') {
+    // JSONB can return the same flat rule in a different key order.
+    const keys = ['kind', 'months', 'sourceId', 'percent'];
+    return JSON.stringify(a ?? null, keys) === JSON.stringify(b ?? null, keys);
+  }
   if (field === 'archivedAt')
     return (a ?? null) === null ? (b ?? null) === null : (b ?? null) !== null;
   if (typeof a === 'string' && typeof b === 'string') {

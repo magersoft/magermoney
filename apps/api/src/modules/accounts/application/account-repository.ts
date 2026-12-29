@@ -24,8 +24,9 @@ export interface AccountRow {
   note: string | null;
   sortOrder: number;
   archivedAt: string | null; // ISO
-  /** The Goal this Account funds, or null. An Account funds at most one. */
+  /** The link managed by older clients. */
   goalId: string | null;
+  goalIds?: string[];
   /** Latest balance entry, joined. */
   balance: string | null;
   balanceRecordedAt: string | null;
@@ -48,12 +49,13 @@ export type NewAccount = Omit<
   | 'userId'
   | 'archivedAt'
   | 'goalId'
+  | 'goalIds'
   | 'balance'
   | 'balanceRecordedAt'
   | 'balanceDeclaredAt'
   | 'firstBalance'
 >;
-export type AccountPatch = Partial<NewAccount> & { goalId?: string | null };
+export type AccountPatch = Partial<NewAccount> & { goalId?: string | null; goalIds?: string[] };
 export interface OpeningBalance {
   amount: string;
   recordedAt: string;

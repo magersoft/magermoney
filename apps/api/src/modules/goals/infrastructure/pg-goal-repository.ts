@@ -7,7 +7,7 @@ import type {
 } from '../application/goal-repository.js';
 
 /** `target_date` is a `date`: read it as text so no timezone can shift the day. */
-const COLS = `id, xmin::text as version, user_id, name, icon, color, target_amount::text as target_amount, currency,
+const COLS = `id, xmin::text as version, user_id, name, icon, color, target_amount::text as target_amount, target_rule, currency,
   to_char(target_date, 'YYYY-MM-DD') as target_date, achieved_at, archived_at, sort_order`;
 
 const toColumns = (p: GoalPatch): Record<string, unknown> => {
@@ -16,6 +16,7 @@ const toColumns = (p: GoalPatch): Record<string, unknown> => {
   if (p.icon !== undefined) d.icon = p.icon;
   if (p.color !== undefined) d.color = p.color;
   if (p.targetAmount !== undefined) d.target_amount = p.targetAmount;
+  if (p.targetRule !== undefined) d.target_rule = p.targetRule;
   if (p.currency !== undefined) d.currency = p.currency;
   if (p.targetDate !== undefined) d.target_date = p.targetDate;
   if (p.achievedAt !== undefined) d.achieved_at = p.achievedAt;

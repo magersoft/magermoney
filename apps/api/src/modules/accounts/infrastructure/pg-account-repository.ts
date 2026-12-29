@@ -33,6 +33,7 @@ const SELECT = `
   select a.id, a.xmin::text as version, concat(a.xmin, '.', b.version) as version_with_amount, a.user_id, a.name, a.bank, a.country, a.currency, a.kind, a.card_type, a.is_spending, a.is_pinned,
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
+         array(select ga.goal_id from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id order by ga.goal_id) as goal_ids,
          b.amount::text as balance, b.recorded_at as balance_recorded_at,
          d.recorded_at as balance_declared_at,
          f.amount::text as first_amount, f.created_at as first_created_at
@@ -114,6 +115,17 @@ export class PgAccountRepository implements AccountRepository {
   }
   async update(userId: string, id: string, patch: AccountPatch) {
     const data = toColumns(patch);
+    if (patch.goalIds) {
+      // The caller holds the account. Even a change to secondary links advances its xmin.
+      const ids = this.sql.array(patch.goalIds);
+      await this
+        .sql`update accounts set goal_id = case when goal_id = any(${ids}::uuid[]) then goal_id end
+        where user_id=${userId} and id=${id}`;
+      await this
+        .sql`delete from goal_accounts where user_id=${userId} and account_id=${id} and not (goal_id=any(${ids}::uuid[]))`;
+      await this.sql`insert into goal_accounts(user_id,account_id,goal_id)
+        select ${userId},${id},unnest(${ids}::uuid[]) on conflict do nothing`;
+    }
     if (Object.keys(data).length > 0)
       await this
         .sql`update accounts set ${this.sql(data)} where user_id = ${userId} and id = ${id}`;
@@ -122,7 +134,7 @@ export class PgAccountRepository implements AccountRepository {
   async listByGoal(userId: string, goalId: string) {
     const rows = await this.sql<
       Raw[]
-    >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and a.goal_id = ${goalId} order by a.sort_order, a.name`;
+    >`${this.sql.unsafe(SELECT)} where a.user_id = ${userId} and exists (select 1 from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id and ga.goal_id=${goalId}) order by a.sort_order, a.name`;
     return rows.map(fromRaw);
   }
   async setGoal(userId: string, accountId: string, goalId: string | null) {
@@ -131,10 +143,10 @@ export class PgAccountRepository implements AccountRepository {
     return this.findById(userId, accountId);
   }
   async clearGoal(userId: string, goalId: string) {
-    return (
-      await this
-        .sql`update accounts set goal_id = null where user_id = ${userId} and goal_id = ${goalId}`
-    ).count;
+    const changed = await this.sql`update accounts a set goal_id = nullif(a.goal_id,${goalId})
+      where a.user_id=${userId} and exists(select 1 from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id and ga.goal_id=${goalId})`;
+    await this.sql`delete from goal_accounts where user_id=${userId} and goal_id=${goalId}`;
+    return changed.count;
   }
   async setArchived(userId: string, id: string, archivedAt: string | null) {
     await this
