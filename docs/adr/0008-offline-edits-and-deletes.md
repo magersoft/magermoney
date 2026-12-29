@@ -82,10 +82,12 @@ after a close belonged to the new month, although it was typed before the close.
 
 - **An age, not a time.** The three creates that move a balance (a balance, a Transfer, an
   Inflow) carry `written` in the body: `ago`, the milliseconds from the press to this
-  request, counted anew at every try. The clock of a phone may be wrong, but it is wrong
-  the same way at both ends of the wait. The server counts back from the moment the request
-  came in, before it waits for the lock of the Account. `written` is no part of the fingerprint of the
-  `Idempotency-Key` (ADR 0007), so a repeat after a lost answer is still the same request.
+  request, counted anew at every try and right before the request, after the wait for a
+  session (`bodyNow`): a phone may sleep through that wait. The clock of a phone may be
+  wrong, but it is wrong the same way at both ends of the wait. The server counts back from
+  the moment the request came in, before it waits for the lock of the Account. `written` is
+  no part of the fingerprint of the `Idempotency-Key` (ADR 0007), so a repeat after a lost
+  answer is still the same request.
 - **The server does not take it on trust.** A negative age is now. One over 30 days, the
   life of a key, dates nothing: the record is made as of now, but the question below is
   still asked. A balance or a credited Inflow is never put before the newest entry of its
@@ -109,14 +111,19 @@ after a close belonged to the new month, although it was typed before the close.
   `more` for the rest) and its buttons answer it. They come with the refusal, from the
   request that asked: the app reads no journal for it and logs nothing of it. Asked a second
   time, it is about what the person typed at first, not about the number they chose since.
-- **A device is not asked about itself.** `after` names the keys of the creates that had
-  no answer yet at the press; what they have made is known to the person. `edits` names the
-  Transfers and Inflows it had changed by then, with what each change leaves on the
-  Accounts: a record that holds another amount was changed by somebody else as well. Every
-  change is named and not the last alone, for the later one may be refused. A deletion and a
-  corrected balance leave the server nothing to ask about, so they are not named.
+- **A device is not asked about itself.** `after` names the keys of the creates made
+  before this one, answered or not; what they have made is known to the person. It is known
+  as it was made: the answer is stored with the key, and a Transfer or an Inflow that holds
+  another amount on the Account by now was changed elsewhere. That one is asked about, with
+  no sum offered. A create is known by its key, so this holds for a lost answer too.
+  `edits` names the Transfers and Inflows it had changed by then, with what each change
+  leaves on the Accounts: a record that holds another amount was changed by somebody else as
+  well. Every change is named and not the last alone, for the later one may be refused. A
+  deletion and a corrected balance leave the server nothing to ask about, so they are not
+  named.
   Another tab is the same device: a tab remembers what it has seen the others hold in the
-  shared queue (ADR 0018) and names what was made before its own write.
+  shared queue (ADR 0018) and names what was made before its own write. It remembers the
+  writes of the person signed in and nobody else's, and forgets them with the person.
 - **An answer is about what was shown.** It goes out as `written.over`, the newest entry of
   each Account on the card. Whatever lies over that entry by then is asked about anew,
   and so is everything if the entry is gone.
@@ -141,11 +148,14 @@ press would need a migration and tells nothing the age does not.
 **What it does not cover.**
 
 - The age is off by the time the request is on its way. Something entered elsewhere within
-  that time after the press, usually a fraction of a second, is not noticed.
+  that time after the press is not noticed. With a good connection it is a fraction of a
+  second. With a bad one a request may take many seconds, and all of them count: a Transfer
+  that came in the 12 seconds a balance was on its way is covered in silence.
 - A tab that is opened anew after another one has sent its writes, and still holds a later
   one of its own, no longer knows of them and may bring a question nobody needed.
 - A record deleted elsewhere after the press, or a balance corrected there, leaves no trace
-  to ask by. It would take a column or a journal of changes, and so a migration.
+  to ask by, also when the device has named it as its own. It would take a column or a
+  journal of changes, and so a migration.
 - Any change of a known Transfer or Inflow elsewhere is asked about, a note alone too: the
   row says that it was changed and not what was. `updated_at` is when the transaction of the
   change began, so one that waited for a lock may look that much older than it is.

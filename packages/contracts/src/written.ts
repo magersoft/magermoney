@@ -18,7 +18,7 @@ export const WrittenSchema = z
   .object({
     /** Milliseconds from the press to this request. */
     ago: z.number().int(),
-    /** The keys of the writes the device made earlier and had no answer to: the person knew of them. */
+    /** The keys of the creates the device made earlier: the person knew of them, as they were answered. */
     after: z.array(z.uuid()).max(WRITTEN_AFTER_LIMIT).optional(),
     /**
      * The Transfers and Inflows the device had changed by then with no answer yet, and what
