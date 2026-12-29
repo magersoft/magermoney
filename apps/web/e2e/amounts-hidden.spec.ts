@@ -540,6 +540,16 @@ for (const kind of ['a plan without a fact', 'a plan and its fact', 'money taken
               Math.round(el.getBoundingClientRect().top + scrollY),
             ]),
           );
+      /*
+       * The blocks come in from 8px below, and on a slow machine that begins after the network
+       * has gone quiet: measured on the way, they are lower than after the press.
+       */
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('main :has([data-testid])')].every((el) => {
+          const { opacity, transform } = getComputedStyle(el);
+          return opacity === '1' && new DOMMatrix(transform).isIdentity;
+        }),
+      );
       const shown = await places();
       expect(shown.length).toBeGreaterThan(10);
       await eye.click();
