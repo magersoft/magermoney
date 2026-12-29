@@ -66,6 +66,10 @@ lookup escapes Workbox's usual network fallback for a missing entry.
 The active worker opens the named precache for the requested file, using
 the current manifest's revision. If the read fails, misses or takes more
 than 1.5 s, it tries once more after 50 ms, then gives the network 5 s.
+Reading includes the whole body. WebKit reports a stream error in the
+same words as a rejected lookup. Once the worker hands the stream to
+the browser, it cannot recover. The worker keeps the original response
+headers except for the encoding and length of the compressed body.
 For navigation the file is always the public `/index.html`. For scripts
 and styles the same rule applies only to files in the manifest. A late
 read cannot write anything. Neither network nor recovery responses are
