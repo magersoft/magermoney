@@ -74,7 +74,7 @@ export async function resolveInflow(
   fields: InflowFields,
 ): Promise<
   Result<
-    { data: ResolvedInflow; currency: Currency },
+    { data: ResolvedInflow; currency: Currency; separate: boolean },
     NotFoundError | ValidationError | UnknownCurrencyError
   >
 > {
@@ -97,6 +97,7 @@ export async function resolveInflow(
       new ValidationError('An inflow cannot be dated in the future', 'received_in_future'),
     );
   return ok({
+    separate: source.separate ?? false,
     currency: currency.value,
     data: {
       incomeSourceId: source.id,
@@ -170,7 +171,8 @@ export const createInflow =
         ...(believed ? { createdAt: written.at } : {}),
       });
       if (plan) await writeCredit(repos, userId, row.id, plan);
-      const closedMonth = plan ? null : closedMonthOf(await closesOf(repos, userId), row);
+      const closedMonth =
+        plan || resolved.value.separate ? null : closedMonthOf(await closesOf(repos, userId), row);
       return ok({
         ...toInflowDto(row, plan?.realisedRate?.toFixed() ?? null),
         closedMonth: closedMonth && monthKey(closedMonth),
