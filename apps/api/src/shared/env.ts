@@ -22,6 +22,10 @@ const schema = z.object({
   // Boot fails when both are missing; see `assertJwtConfigured`.
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
+  PUSH_ORIGIN: z.url().optional(),
   CRON_SECRET: z.string().min(8),
   CORS_ORIGINS: z
     .string()

@@ -31,6 +31,8 @@ import type { AssetRepository } from './modules/assets/application/asset-reposit
 import type { ValuationRepository } from './modules/assets/application/valuation-repository.js';
 import type { RateRepository } from './modules/rates/application/rate-repository.js';
 import type { RateProvider } from './modules/rates/application/rate-provider.js';
+import { pushRoutes } from './modules/push/http/routes.js';
+import type { pushService } from './modules/push/infrastructure/service.js';
 import { jobRoutes } from './jobs/fetch-rates.js';
 import type { UnitOfWork } from './shared/db/unit-of-work.js';
 import type { AccountRepository } from './modules/accounts/application/account-repository.js';
@@ -75,6 +77,7 @@ export interface AppDeps {
   jwtSecret?: string | undefined;
   jwks?: JWTVerifyGetKey | undefined;
   cronSecret: string;
+  push?: ReturnType<typeof pushService> | undefined;
   exposeDocs?: boolean | undefined;
   /** Exact origins allowed to send credentialed requests. */
   corsOrigins?: string[] | undefined;
@@ -166,6 +169,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', assetRoutes(deps));
   app.route('/', snapshotRoutes(deps));
   app.route('/', jobRoutes(deps));
+  app.route('/', pushRoutes(deps));
 
   mountOpenApi(app, deps.exposeDocs ?? true);
   return app;

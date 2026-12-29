@@ -1,3 +1,4 @@
+import { pushService } from './modules/push/infrastructure/service.js';
 import { waitUntil } from '@vercel/functions';
 import { SystemClock } from '@magermoney/domain';
 import type { AppDeps } from './app.js';
@@ -23,6 +24,15 @@ export function depsFromEnv(env: Env): AppDeps {
     clock: new SystemClock(),
     jwtSecret: env.SUPABASE_JWT_SECRET,
     jwks: env.SUPABASE_URL ? createSupabaseJwks(env.SUPABASE_URL) : undefined,
+    push:
+      env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT && env.PUSH_ORIGIN
+        ? pushService(sql, {
+            publicKey: env.VAPID_PUBLIC_KEY,
+            privateKey: env.VAPID_PRIVATE_KEY,
+            subject: env.VAPID_SUBJECT,
+            origin: env.PUSH_ORIGIN,
+          })
+        : undefined,
     cronSecret: env.CRON_SECRET,
     exposeDocs: env.NODE_ENV !== 'production',
     corsOrigins: env.CORS_ORIGINS,
