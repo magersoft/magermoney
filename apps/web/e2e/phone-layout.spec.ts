@@ -703,3 +703,69 @@ for (const locale of ['ru', 'en'] as const) {
     }
   });
 }
+
+test('the card keeps a large balance whole before wrapping a longer one at the minimum size', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  await page.route(environment.api + '/accounts', async (route) => {
+    const response = await route.fetch();
+    const rows: AccountDto[] = await response.json();
+    const rub = rows.find((a) => a.currency === 'RUB')!;
+    await route.fulfill({
+      response,
+      json: [
+        {
+          ...rub,
+          name: 'Накопительный счёт на первый взнос за квартиру у моря',
+          isPinned: true,
+          balance: '128480500.75',
+        },
+        {
+          ...rub,
+          id: 'c299c1a8-c491-4e27-97fa-f4709e892632',
+          name: 'Longer',
+          isPinned: true,
+          balance: '9000000000000000.75',
+        },
+      ],
+    });
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  const large = page.getByTestId('dash-card').filter({ hasText: 'Накопительный' });
+  const longer = page.getByTestId('dash-card').filter({ hasText: 'Longer' });
+  await expect(large).toHaveAccessibleName(/Накопительный счёт на первый взнос за квартиру у моря/);
+  for (const [width, textSize, height] of [
+    [360, 100, 640],
+    [390, 100, 844],
+    [360, 200, 844],
+    [320, 100, 568],
+  ] as const) {
+    await phone(page, width, textSize, height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    for (const card of [large, longer]) {
+      const shape = await card.evaluate((el) => {
+        const digits = el.querySelector('[data-slot=amount-integer]')!;
+        const range = document.createRange();
+        range.selectNodeContents(digits);
+        const all = [...range.getClientRects()];
+        const box = el.getBoundingClientRect();
+        return {
+          inside: all.every((r) => r.x >= box.x && r.right <= box.right && r.bottom <= box.bottom),
+          size: parseFloat(getComputedStyle(digits).fontSize),
+          wraps: all[0]!.top !== all.at(-1)!.top,
+        };
+      });
+      expect(shape.inside).toBe(true);
+      expect(shape.size).toBeGreaterThanOrEqual(11);
+      if (card === large) expect(shape.wraps).toBe(false);
+      if (card === longer && textSize === 100) expect(shape.wraps).toBe(true);
+      if (shape.wraps) expect(shape.size).toBeCloseTo(11);
+    }
+    expect((await large.boundingBox())!.height).toBe((await longer.boundingBox())!.height);
+  }
+});

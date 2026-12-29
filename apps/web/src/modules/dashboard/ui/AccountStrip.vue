@@ -60,6 +60,7 @@ const cards = computed(() => {
       details,
       style: cardFillStyle(colours.account(a.id)),
       lockup: a.balance === null && !amountsHidden() ? null : { amount, ...options },
+      // A fraction is never smaller than 11 px, the minimum size of a digit here.
       ems: amountEms(parts, 1).toFixed(2),
     };
   });
@@ -283,7 +284,13 @@ function keyboard(e: KeyboardEvent) {
 .low .card-gloss {
   padding-block: 6px;
 }
+/* Let fractional glyph advances add up before rounding. Rounding each digit
+   in Chromium can wrap a whole group even when the figure fits. */
+.balance {
+  text-rendering: geometricPrecision;
+}
 .low .balance {
+  line-height: 1.25rem;
   padding-top: 2px;
 }
 .low .name {
