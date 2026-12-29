@@ -225,7 +225,7 @@ test('makes a goal with its accounts at once, and shows what is on them before a
   await field.focus();
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('checkbox', { name: /House money/ })).toBeDisabled();
+  await expect(sheet.getByRole('checkbox', { name: /House money/ })).toBeEnabled();
   await expect(sheet).toContainText('Уже привязан к цели «House»');
   for (const name of [/Savings/, /Deposit/]) {
     await sheet.getByRole('checkbox', { name }).focus();
@@ -327,4 +327,159 @@ test.describe('with accounts that did not load', () => {
     }[];
     expect(goals.find(({ id }) => id === goal)?.archivedAt).toBeNull();
   });
+});
+
+test('shares a balance in priority order, previews both shares and names both goals on the account', async ({
+  page,
+  person,
+}) => {
+  const { goal, account } = await saving(person, null, 'Резерв');
+  await person.api('PATCH', '/goals/' + goal, { targetAmount: '1200' });
+  const second = await made(person, '/goals', {
+    name: 'Поездка',
+    currency: 'USD',
+    targetAmount: '4000',
+  });
+  await enter(page, person);
+  await page.goto('/goals/' + second);
+  await page.getByTestId('goal-link-open').click();
+  const offer = page.getByTestId('link-account-' + account);
+  await expect(offer).toContainText(/Резерв.*1\s?200/);
+  await expect(offer).toContainText(/Поездка.*1\s?800/);
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith('/accounts/' + account) && r.request().method() === 'PATCH' && r.ok(),
+  );
+  await offer.click();
+  await saved;
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('goal-funded')).toContainText(/1\s?800/);
+  await expect(page.getByTestId('goal-share')).toHaveCount(2);
+  await page.goto('/accounts/' + account);
+  await expect(page.getByTestId('account-goals').getByRole('link')).toHaveText([
+    'Резерв',
+    'Поездка',
+  ]);
+  await page.goto('/goals');
+  const order = page.getByTestId('goal-priority');
+  await order.locator('summary').click();
+  await order.getByRole('button', { name: /Поездка/ }).click();
+  await expect(order.getByRole('listitem').first()).toContainText('Поездка');
+  await page.goto('/goals/' + second);
+  await expect(page.getByTestId('goal-funded')).toContainText(/3\s?000/);
+  await page.goto('/goals/' + goal);
+  await expect(page.getByTestId('goal-funded')).toContainText(/(^|\s)0[,.]00/);
+});
+
+test('updates a live goal as the plan grows and never falls back to a deleted source', async ({
+  page,
+  person,
+}) => {
+  const since = { currency: 'USD', activeFrom: '2020-01-01' };
+  const budget = await made(person, '/budgets', {
+    ...since,
+    name: 'Продукты',
+    monthlyLimit: '500',
+  });
+  const source = await made(person, '/income-sources', {
+    ...since,
+    name: 'Работа',
+    grossAmount: '2000',
+    taxRate: '0.2',
+    payDays: [10],
+  });
+  const { goal } = await saving(person, null, 'Резерв');
+  await enter(page, person);
+  const mode = page.getByTestId('goal-mode').locator('select');
+  await page.goto('/goals/' + goal + '/edit');
+  await mode.selectOption('expenses');
+  await page.getByTestId('goal-months').locator('input').fill('4');
+  await expect(page.getByTestId('goal-form-result')).toContainText(/2\s?000/);
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.getByTestId('goal-verdict')).toContainText('достигнута');
+  await page.goto('/plan/budgets/' + budget + '/edit');
+  await page.getByTestId('budget-limit').locator('input').fill('1000');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/tab=budgets/);
+  await page.goto('/goals/' + goal);
+  await expect(page.getByTestId('goal-of')).toContainText(/4\s?000/);
+  await expect(page.getByTestId('goal-verdict')).not.toContainText('достигнута');
+  await page.goto('/goals/' + goal + '/edit');
+  await mode.selectOption('income');
+  await page.getByTestId('goal-source').locator('select').selectOption(source);
+  await page.getByTestId('goal-percent').locator('input').fill('25');
+  await expect(page.getByTestId('goal-form-result')).toContainText(/4\s?800/);
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.getByTestId('goal-basis-rule')).toContainText('Работа');
+  await page.goto('/plan/income/' + source);
+  await page.getByTestId('source-delete').click();
+  await page.getByTestId('source-delete-confirm').click();
+  await expect(page).not.toHaveURL(new RegExp(source));
+  await page.goto('/goals/' + goal);
+  await expect(page.getByTestId('goal-unavailable')).toContainText('Источник дохода');
+  await expect(page.getByTestId('goal-of')).toHaveCount(0);
+});
+
+test('an offline link cannot erase a newer claim on the same account', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  const { goal, account } = await saving(person, null, 'Резерв');
+  const second = await made(person, '/goals', {
+    name: 'Поездка',
+    currency: 'USD',
+    targetAmount: '4000',
+  });
+  const third = await made(person, '/goals', {
+    name: 'Учёба',
+    currency: 'USD',
+    targetAmount: '1000',
+  });
+  await enter(page, person);
+  await page.goto('/goals/' + second);
+  await page.getByTestId('goal-link-open').click();
+  const offer = page.getByTestId('link-account-' + account);
+  await expect(offer).toContainText('Резерв');
+  await whileOffline(async () => {
+    await offer.click();
+    await expect(offer).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await person.api('PATCH', '/accounts/' + account, { goalIds: [goal, third].sort() });
+  });
+  await page.getByTestId('unsaved-notice').click({ timeout: 20000 });
+  await expect(page.getByTestId('changed-now')).toContainText('Учёба');
+  await expect(page.getByTestId('changed-mine')).toContainText('Поездка');
+  await page.locator('[data-testid^="unsaved-dismiss-"]').click();
+  const [held] = await (await person.api('GET', '/accounts')).json();
+  expect(held.goalIds).toEqual([goal, third].sort());
+});
+
+test('two tabs editing a target keep the formula together with the amount', async ({
+  page,
+  person,
+  otherTab,
+}) => {
+  const { goal } = await saving(person, null, 'Резерв');
+  await made(person, '/budgets', {
+    currency: 'USD',
+    activeFrom: '2020-01-01',
+    name: 'Питание',
+    monthlyLimit: '500',
+  });
+  await enter(page, person);
+  const path = '/goals/' + goal + '/edit';
+  await page.goto(path);
+  await page.getByTestId('goal-target').locator('input').fill('3200');
+  const other = await otherTab(path);
+  await other.getByTestId('goal-mode').locator('select').selectOption('expenses');
+  await expect(other.getByTestId('goal-form-result')).toContainText(/1\s?500/);
+  await other.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(other.getByTestId('goal-basis-rule')).toBeVisible();
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(
+    page.getByTestId('changed-now').filter({ hasText: 'Траты и бюджеты' }),
+  ).toBeVisible();
+  const [kept] = await (await person.api('GET', '/goals')).json();
+  expect(kept.targetRule).toEqual({ kind: 'expenses', months: 3 });
 });
