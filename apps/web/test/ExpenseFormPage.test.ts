@@ -175,6 +175,51 @@ describe('ExpenseFormPage', () => {
     w.unmount();
   });
 
+  it.each([
+    ['Остальное', ['Обязательные', 'Остальное', 'Подписки'], { categoryName: 'Обязательные' }],
+    ['Прочее', ['Обязательные', 'Прочее', 'Подписки'], { categoryName: 'Обязательные' }],
+    ['оБЯЗАТЕЛЬНЫЕ', ['оБЯЗАТЕЛЬНЫЕ', 'Подписки', 'Прочее'], { categoryId: CAT }],
+    ['пОдПиСкИ', ['Обязательные', 'пОдПиСкИ', 'Прочее'], { categoryName: 'Обязательные' }],
+  ] as const)(
+    'offers presets next to %s once and only creates on save',
+    async (name, choices, category) => {
+      const posts: unknown[] = [];
+      const { w } = await mountForm('/plan/expenses/new', async (path, init) => {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return json(dto, 201);
+        }
+        if (path === '/expense-categories')
+          return json([{ id: CAT, name, icon: null, sortOrder: 0 }]);
+        return base(path) ?? json([]);
+      });
+      try {
+        const fieldList = field('expense-category').attributes('list');
+        expect(
+          w.findAll('datalist[id="' + fieldList + '"] option').map((o) => o.attributes('value')),
+        ).toEqual(choices);
+        expect(w.find('[data-testid="expense-essential"]').exists()).toBe(false);
+        await field('expense-name').setValue('Rent');
+        await amount().setValue('55');
+        if ('categoryName' in category) {
+          const preset = w.findAll('button').find((b) => b.text() === 'Обязательные');
+          expect(preset).toBeDefined();
+          await preset!.trigger('click');
+          expect((field('expense-category').element as HTMLInputElement).value).toBe(
+            'Обязательные',
+          );
+        } else await field('expense-category').setValue(choices[0]);
+        expect(posts).toHaveLength(0);
+        await save();
+        await flushPromises();
+        expect(posts).toHaveLength(1);
+        expect(posts[0]).toMatchObject({ ...category, isEssential: false });
+      } finally {
+        w.unmount();
+      }
+    },
+  );
+
   it('sends categoryName for a category typed in, and categoryId for a known one', async () => {
     const posts: unknown[] = [];
     const fetch = vi.fn(async (path: string, init?: RequestInit) => {

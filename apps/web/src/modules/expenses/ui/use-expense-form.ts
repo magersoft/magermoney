@@ -8,6 +8,7 @@ import { useNewRecordCurrency } from '@/modules/rates';
 import { useDraft, useFormCheck, type Say } from '@/shared/forms';
 import { useExpenseCategories } from '../application/use-expense-categories';
 import { useCreateExpense, useUpdateExpense } from '../application/use-expense-mutations';
+import { namedCategory } from './category-choices';
 import { todayIso } from '@/shared/dates/today';
 
 /** «Not set»: a native select has no null. */
@@ -128,7 +129,7 @@ export function useExpenseForm({
   /** By the names of the form's fields: the category is one of them, and two in the request. */
   function answers() {
     const name = form.category.trim();
-    const known = categories.value.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const known = namedCategory(categories.value, name);
     return {
       category: known ? { categoryId: known.id } : { categoryName: name },
       name: form.name.trim(),

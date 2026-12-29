@@ -323,18 +323,18 @@ test('creates only on request, renames, sets an icon, reorders and deletes only 
       sortOrder: number;
     }[];
   await page.getByTestId('categories').click();
-  await page.getByRole('button', { name: 'Остальное', exact: true }).click();
+  await page.getByRole('button', { name: 'Прочее', exact: true }).click();
   expect(await categories()).toHaveLength(4);
   await page.getByTestId('category-save').click();
   const edit = page
     .getByTestId('category-manager')
     .locator('[data-testid^="category-edit-"]')
-    .filter({ hasText: 'Остальное' });
+    .filter({ hasText: 'Прочее' });
   await expect(edit).toBeFocused();
   await edit.click();
   // Create and edit share the input. Wait for the chosen category to own it.
   const name = page.getByTestId('category-name').locator('input');
-  await expect(name).toHaveValue('Остальное');
+  await expect(name).toHaveValue('Прочее');
   await expect(name).toBeFocused();
   await name.fill('Подарки');
   await page.getByTestId('category-icon').locator('select').selectOption('🎧');
@@ -358,6 +358,84 @@ test('creates only on request, renames, sets an icon, reorders and deletes only 
   await page.getByTestId('category-delete').click();
   await page.getByTestId('category-delete-confirm').click();
   await expect.poll(async () => (await categories()).length).toBe(4);
+});
+
+test('a preset creates one category on save or move and leaves old flags alone', async ({
+  page,
+  person,
+}) => {
+  const create = async (name: string, amount: string, isEssential: boolean) =>
+    (
+      await person.api('POST', '/expenses', {
+        name,
+        amount,
+        currency: 'EUR',
+        period: 'monthly',
+        activeFrom: '2026-01-01',
+        categoryName: 'Прочее',
+        isEssential,
+      })
+    ).json();
+  const old = await create('Телефон', '10', true);
+  const next = await create('Журнал', '20', false);
+  await create('Офис', '300', false);
+  const categories = async () =>
+    (await (await person.api('GET', '/expense-categories')).json()) as {
+      id: string;
+      name: string;
+    }[];
+  await openExpenses(page, person);
+  await page.getByTestId('expense-row-' + old.id).click();
+  await expect(page.getByTestId('expense-essential')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Обязательные', exact: true }).click();
+  expect(await categories()).toHaveLength(1);
+  await page.getByTestId('form-submit').click();
+  const first = page.locator('[data-testid^="expenses-share-"]').first();
+  await expect(first).toContainText('Обязательные');
+  const essential = (await categories()).find((c) => c.name === 'Обязательные')!;
+  await page.getByTestId('expenses-select').click();
+  await page
+    .getByTestId('expense-row-' + next.id)
+    .getByRole('checkbox')
+    .check();
+  const picker = page.getByTestId('move-target').locator('select');
+  await expect(picker.locator('option')).toHaveText([
+    'Выбрать',
+    'Обязательные',
+    'Прочее',
+    'Подписки',
+    'Новая категория',
+  ]);
+  await picker.selectOption({ label: 'Подписки' });
+  await expect(page.getByTestId('move-name')).toHaveCount(0);
+  expect(await categories()).toHaveLength(2);
+  await page.getByTestId('move-submit').click();
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  const after = await categories();
+  expect(after).toHaveLength(3);
+  const subs = after.find((c) => c.name === 'Подписки')!;
+  expect(await (await person.api('GET', '/expenses')).json()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: old.id, isEssential: true, categoryId: essential.id }),
+      expect.objectContaining({ id: next.id, isEssential: false, categoryId: subs.id }),
+      expect.objectContaining({ name: 'Офис', categoryId: old.categoryId }),
+    ]),
+  );
+  await page.getByTestId('move-undo').click();
+  await expect(page.getByTestId('move-panel')).toHaveCount(0);
+  await page.getByTestId('expenses-select').click();
+  await page
+    .getByTestId('expense-row-' + next.id)
+    .getByRole('checkbox')
+    .check();
+  await picker.selectOption('new');
+  await page.getByTestId('move-name').locator('input').fill(' пОдПиСкИ ');
+  await page.getByTestId('move-submit').click();
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  expect(await categories()).toEqual(after);
+  expect(await (await person.api('GET', '/expenses')).json()).toContainEqual(
+    expect.objectContaining({ id: next.id, categoryId: subs.id }),
+  );
 });
 
 test('moves a selection to a new category and undoes it across two originals, offline is read-only', async ({

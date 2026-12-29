@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -131,6 +131,35 @@ describe('ExpensesSegment', () => {
   const text = (w: ReturnType<typeof mountSegment>, id: string) =>
     w.get(`[data-testid="${id}"]`).text().replace(/\s/g, ' ');
   const FOOD = '55555555-5555-4555-8555-555555555555';
+
+  it('offers the same categories in the manager and move picker, without a second Other', async () => {
+    const w = mountSegment([exp(A, { version: '1' })]);
+    try {
+      await flushPromises();
+      await w.get('[data-testid=categories]').trigger('click');
+      const manager = w.get('[data-testid=category-manager]');
+      expect(manager.text()).toContain('Прочее');
+      expect(manager.text()).not.toContain('Остальное');
+      await w.get('[data-testid=categories]').trigger('click');
+      await w.get('[data-testid=expenses-select]').trigger('click');
+      await w.get('input[type=checkbox]').setValue(true);
+      const body = new DOMWrapper(document.body);
+      const picker = body.get('[data-testid=move-target] select');
+      const options = picker.findAll('option');
+      expect(options.slice(1).map((o) => o.text())).toEqual([
+        'Обязательные',
+        'Housing',
+        'Подписки',
+        'Прочее',
+        'Новая категория',
+      ]);
+      await picker.setValue(options[1]!.attributes('value'));
+      expect(body.find('[data-testid=move-name]').exists()).toBe(false);
+      expect(body.get('[data-testid=move-submit]').attributes('disabled')).toBeUndefined();
+    } finally {
+      w.unmount();
+    }
+  });
 
   it('allocates the last cent in the visible headings and centre, leaving percentages exact', async () => {
     const w = mountSegment(

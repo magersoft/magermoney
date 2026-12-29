@@ -8,6 +8,7 @@ import { RecordChangedError } from '@/shared/api/edits';
 import { ChangedElsewhere, DeleteQuestion, useDeleteQuestion, useWriteHold } from '@/shared/forms';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
+import { useCategoryChoices } from './category-choices';
 import { PartialOrderError, useCategoryMutations } from '../application/use-category-mutations';
 import { FIRST_CATEGORY_ORDER, MANUAL_CATEGORY_ORDER } from '@magermoney/contracts';
 
@@ -50,11 +51,7 @@ const icons = computed(() =>
     ]),
   ].map((v) => (typeof v === 'string' ? { value: v, label: v } : v)),
 );
-const suggestions = computed(() =>
-  ['essential', 'subs', 'other']
-    .map((key, i) => ({ name: t('expenses.categories.' + key), icon: ['🏠', '🔁', '🌿'][i]! }))
-    .filter((s) => !props.categories.some((c) => c.name.toLowerCase() === s.name.toLowerCase())),
-);
+const { suggestions } = useCategoryChoices(() => props.categories);
 const manager = useTemplateRef<HTMLElement>('manager');
 function focusWithin(selector: string) {
   void nextTick(() => {

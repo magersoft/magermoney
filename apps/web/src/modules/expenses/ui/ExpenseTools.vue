@@ -11,6 +11,7 @@ import { keyboardUp, roomOver } from '@/shared/layout/view-edges';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useMoveExpenses } from '../application/use-category-mutations';
+import { namedCategory, useCategoryChoices } from './category-choices';
 import ExpenseCategories from './ExpenseCategories.vue';
 
 const props = defineProps<{
@@ -48,15 +49,24 @@ const move = useMoveExpenses();
 const hold = useWriteHold('expense', () => true);
 const { held } = hold;
 const used = computed(() => new Set(props.expenses.map((e) => e.categoryId)));
-const ordered = computed(() => {
+const byPlan = computed(() => {
   const rank = (c: ExpenseCategoryDto) =>
     props.order.indexOf(c.id) === -1 ? Infinity : props.order.indexOf(c.id);
   return [...props.categories].sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
 });
+const { ordered, options: choices, suggestions } = useCategoryChoices(() => byPlan.value);
 const options = computed(() => [
-  ...ordered.value.map((c) => ({ value: c.id, label: c.name })),
+  ...choices.value,
   { value: 'new', label: t('expenses.categories.new') },
 ]);
+const destination = computed(() => {
+  const typed =
+    target.value === 'new'
+      ? name.value.trim()
+      : suggestions.value.find((s) => s.key === target.value)?.name;
+  if (typed) return namedCategory(props.categories, typed) ?? { name: typed, id: undefined };
+  return props.categories.find((c) => c.id === target.value);
+});
 const changed = computed(() =>
   chosen.value.some(
     (e) => !e.version || !props.expenses.some((d) => d.id === e.id && e.version === d.version),
@@ -68,10 +78,8 @@ const ready = computed(
     !held.value &&
     !changed.value &&
     chosen.value.length > 0 &&
-    (target.value === 'new'
-      ? !!name.value.trim()
-      : props.categories.some((c) => c.id === target.value) &&
-        chosen.value.some((e) => e.categoryId !== target.value)),
+    destination.value !== undefined &&
+    chosen.value.some((e) => e.categoryId !== destination.value?.id),
 );
 function reset() {
   selecting.value = false;
@@ -133,17 +141,17 @@ defineExpose({
 });
 async function submit(reverse = false) {
   if (!online.value || !revealFirst() || (!reverse && !ready.value)) return;
-  const adding = target.value === 'new';
-  const rows = chosen.value.filter((e) => e.categoryId !== target.value);
+  const to = destination.value;
+  const rows = chosen.value.filter((e) => e.categoryId !== to?.id);
   const input = reverse
     ? undo.value
     : {
         items: rows.map((e) => ({
           id: e.id,
           version: e.version!,
-          ...(adding ? {} : { categoryId: target.value }),
+          ...(to?.id ? { categoryId: to.id } : {}),
         })),
-        ...(adding ? { newCategory: name.value.trim() } : {}),
+        ...(to && !to.id ? { newCategory: to.name } : {}),
       };
   if (!input) return;
   const release = hold.take();

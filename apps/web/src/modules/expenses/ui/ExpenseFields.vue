@@ -4,6 +4,7 @@ import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { EXPENSE_PERIODS } from '@magermoney/domain';
 import { InputRow, SelectRow } from '@magermoney/ui';
+import { useCategoryChoices } from './category-choices';
 import { NO_MONTH, type ExpenseForm } from './use-expense-form';
 
 const props = defineProps<{ expense: ExpenseForm }>();
@@ -11,6 +12,8 @@ const { form, invalid, errors, categories, categoryKept, amountLocale } = props.
 
 const { t } = useI18n();
 const listId = useId();
+const { options, suggestions } = useCategoryChoices(() => categories.value);
+const shortcuts = computed(() => suggestions.value.filter((s) => s.key !== 'other'));
 const periodOptions = computed(() =>
   EXPENSE_PERIODS.map((p) => ({ value: p, label: t(`expenses.period.${p}`) })),
 );
@@ -38,8 +41,19 @@ const monthOptions = computed(() => [
     data-testid="expense-category"
   />
   <datalist :id="listId">
-    <option v-for="c in categories" :key="c.id" :value="c.name" />
+    <option v-for="c in options" :key="c.value" :value="c.label" />
   </datalist>
+  <div v-if="shortcuts.length" class="flex flex-wrap gap-x-4 px-3">
+    <button
+      v-for="s in shortcuts"
+      :key="s.key"
+      type="button"
+      class="min-h-11 rounded-lg text-sm text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      @click="form.category = s.name"
+    >
+      {{ s.name }}
+    </button>
+  </div>
 
   <SelectRow
     v-model="form.period"
