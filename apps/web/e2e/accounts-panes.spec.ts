@@ -449,17 +449,33 @@ test.describe('One finger over the accounts', () => {
     const update = page.getByTestId('old-balances');
     await expect(note).toBeVisible();
     await expect(update).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
     for (const size of [100, 200]) {
+      // Read the three boxes in one frame, after font loading and the resize observers.
       await page.evaluate((n) => (document.documentElement.style.fontSize = n + '%'), size);
-      const link = (await note.boundingBox())!;
-      expect(link.height).toBeGreaterThanOrEqual(44);
-      expect.soft(link.y + link.height).toBeLessThanOrEqual((await update.boundingBox())!.y);
-      if (size === 200) {
-        const count = (await page.getByTestId('accounts-count').boundingBox())!;
-        expect((await note.locator('span').first().boundingBox())!.y).toBeGreaterThanOrEqual(
-          count.y + count.height,
+      await expect(note).toHaveCSS('line-height', size === 200 ? '40px' : '20px');
+      const bounds = await note.evaluate(async (link) => {
+        await document.fonts.ready;
+        await new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
         );
+        const count = document
+          .querySelector('[data-testid=accounts-count]')!
+          .getBoundingClientRect();
+        const next = document.querySelector('[data-testid=old-balances]')!.getBoundingClientRect();
+        const text = link.querySelector('span')!.getBoundingClientRect();
+        const box = link.getBoundingClientRect();
+        return {
+          height: box.height,
+          gap: next.top - box.bottom,
+          line: count.height,
+          step: text.top - count.top,
+        };
+      });
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.gap).toBeGreaterThanOrEqual(0);
+      if (size === 200) {
+        expect(bounds.line).toBe(40);
+        expect(bounds.step).toBeGreaterThanOrEqual(bounds.line);
       }
     }
   });
@@ -478,7 +494,26 @@ test.describe('One finger over the accounts', () => {
     const pull = page.locator('[data-slot=pull-to-refresh]').first();
     const swipe = async (y: number, dx: number, dy: number) => {
       if (!cdp) {
-        // WebKit exposes wheel input and taps but no native touch drag.
+        // WebKit exposes no native touch drag. Check cancellation on the
+        // actual target, then measure native scrolling separately by wheel.
+        if (dx) {
+          const allowed = await page.evaluate((top) => {
+            const target = document.elementFromPoint(300, top)!;
+            return [2, 12, 45].map((down) => {
+              const send = (type: string, clientX: number, clientY: number) =>
+                target.dispatchEvent(
+                  Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+                    touches: [{ clientX, clientY }],
+                  }),
+                );
+              send('touchstart', 300, top);
+              const moved = send('touchmove', 120, top + down);
+              send('touchend', 120, top + down);
+              return moved;
+            });
+          }, y);
+          expect(allowed).toEqual([true, true, true]);
+        }
         await page.mouse.move(120, y);
         await page.mouse.wheel(-dx, -dy);
         return;
@@ -493,16 +528,20 @@ test.describe('One finger over the accounts', () => {
       if (dx) await expect(pull).toHaveAttribute('data-phase', 'idle');
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    const cardY = (await strip.boundingBox())!.y + 30;
+    const cardY = async () => (await strip.boundingBox())!.y + 30;
     const drift = cdp ? [2, 12, 45] : [0];
-    for (const down of drift) {
-      await strip.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
-      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
-      await swipe(cardY, -180, down);
+    for (const [i, down] of drift.entries()) {
+      // A new document starts each flick without momentum from the previous one.
+      if (i) {
+        await page.goto('/');
+        await expect(strip).toBeVisible();
+      }
+      expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
+      await swipe(await cardY(), -180, down);
       await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
       expect(await page.evaluate(() => scrollY)).toBe(0);
     }
-    await swipe(cardY, 0, -110);
+    await swipe(await cardY(), 0, -110);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
 
     await page.goto('/accounts');
@@ -522,6 +561,8 @@ test.describe('One finger over the accounts', () => {
         await expect(bar).toHaveAttribute('aria-valuenow', '1');
         expect(await page.evaluate(() => scrollY)).toBe(0);
       }
+    } else {
+      await swipe(y, -180, 0);
     }
     await swipe(y, 0, -110);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
@@ -532,7 +573,7 @@ test.describe('One finger over the accounts', () => {
         page.waitForRequest(
           (req) => req.method() === 'POST' && req.url().endsWith('/rates/refresh'),
         ),
-        swipe((await strip.boundingBox())!.y + 20, 0, 150),
+        swipe(await cardY(), 0, 150),
       ]);
       await cdp.detach();
     }
