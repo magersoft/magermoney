@@ -45,6 +45,12 @@ const card = (page: Page) => page.locator('[data-testid^="unsaved-row-"]');
 const answer = (page: Page, name: 'together' | 'typed') =>
   page.locator(`[data-testid^="unsaved-${name}-"]`);
 
+/**
+ * Another device is taken in hand. The order is told by how long ago the record was
+ * made, to within the time a request is on its way, and a person is slower than that.
+ */
+const onAnotherDevice = (page: Page) => page.waitForTimeout(1500);
+
 /** An account as it was yesterday: what is written today lies over it. */
 async function account(person: Person, name: string, amount: string) {
   const recordedAt = new Date(Date.now() - 86_400_000).toISOString();
@@ -89,6 +95,7 @@ for (const [choice, recorded] of [
     await page.getByTestId('account-record').click();
     await field(page).fill('300');
     await confirm(page);
+    await onAnotherDevice(page);
     await person.api('POST', '/transfers', {
       fromAccountId: west,
       toAccountId: east,
@@ -125,6 +132,7 @@ test('a transfer typed before a balance entered on another device is asked about
   await page.getByTestId('transfer-to').locator('select').selectOption(east);
   await field(page).fill('50');
   await confirm(page);
+  await onAnotherDevice(page);
   /* Both are looked up at the bank, with the transfer in them. */
   await person.api('POST', `/accounts/${east}/balances`, { amount: '950' });
   await person.api('POST', `/accounts/${west}/balances`, { amount: '450' });
@@ -213,8 +221,7 @@ test('an inflow typed before another device closed the month belongs to that mon
   await field(page).fill('200');
   await expect(page.getByTestId('inflow-account').locator('select')).toHaveValue('');
   await confirm(page);
-  /* The month is closed by a person on another device, not in the same millisecond. */
-  await page.waitForTimeout(1000);
+  await onAnotherDevice(page);
   const month = monthBack(1);
   const day = await page.evaluate(() => {
     const now = new Date();
