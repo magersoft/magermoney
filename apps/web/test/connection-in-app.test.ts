@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import { ref } from 'vue';
 import { APP_UPDATE, createAppUpdate } from '@/app/app-update';
+import { SHOW_AFTER } from '@/app/connection-mark';
 import { UNSAVED_KEY, type UnsavedWrite } from '@/shared/api/unsaved-writes';
 import { testBinding } from './fixtures/privacy';
 import { privacyDevice } from './fixtures/privacy-tab';
@@ -117,15 +118,22 @@ it('dates a screen by its own answers, not by those the shell holds', async () =
     const accounts = queryClient.getQueryCache().find({ queryKey: ['accounts'] })!;
     await vi.waitFor(() => expect(accounts.state.status).toBe('success'));
 
-    vi.setSystemTime(new Date('2026-12-27T13:10:00'));
+    /* From here the time a lost connection is given before it is told of passes by itself. */
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: new Date('2026-12-27T13:10:00'),
+    });
     await router.push('/settings');
     const profile = queryClient.getQueryCache().find({ queryKey: ['me'] })!;
-    await queryClient.refetchQueries({ queryKey: ['me'] });
+    const asked = queryClient.refetchQueries({ queryKey: ['me'] });
+    await vi.advanceTimersByTimeAsync(1000);
+    await asked;
     expect(accounts.getObserversCount()).toBeGreaterThan(0);
     expect(new Date(accounts.state.dataUpdatedAt).getMinutes()).toBe(40);
     expect(new Date(profile.state.dataUpdatedAt).getMinutes()).toBe(10);
     onlineManager.setOnline(false);
-    await vi.waitFor(() => expect(mark()).toBe('Нет связи. Данные на 13:10'), 5000);
+    await vi.advanceTimersByTimeAsync(SHOW_AFTER);
+    expect(mark()).toBe('Нет связи. Данные на 13:10');
 
     /* The accounts themselves are of 12:40, whoever else holds them. */
     await router.push('/accounts');
