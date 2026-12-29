@@ -81,6 +81,24 @@ const archived = (id: string): Row[] =>
   );
 
 describe('what is typed into each kind', () => {
+  it('offers Subscriptions in a quick expense and sends the category only on confirmation', async () => {
+    await go('expense');
+    const sheet = body().get('[data-testid="expense-form"]');
+    expect(sheet.text()).not.toContain('Обязательный расход');
+    await amount().setValue('10');
+    await field('expense-name').setValue('Музыка');
+    await sheet
+      .findAll('button')
+      .find((b) => b.text() === 'Подписки')!
+      .trigger('click');
+    expect(field('expense-category').element.value).toBe('Подписки');
+    expect(writes).toEqual([]);
+    await press();
+    expect(writes).toMatchObject([
+      { path: '/expenses', body: { categoryName: 'Подписки', isEssential: false } },
+    ]);
+  });
+
   it('is kept while the sheet is open, each kind its own', async () => {
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     await amount().setValue('700');
