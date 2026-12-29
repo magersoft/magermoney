@@ -169,6 +169,8 @@ for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
       expect(await posts()).toBe(1);
       expect((await snapshot()) === before).toBe(true);
       await retry.click();
+      // The button reloads the document. Read IndexedDB in the new page.
+      await expect(record).toBeVisible({ timeout: 8000 });
       await expect.poll(counts).toEqual([0, 1]);
     } else if (step !== 'open') {
       await page.addInitScript((step) => {
