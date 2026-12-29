@@ -128,6 +128,34 @@ describe('IncomeSourceFormPage', () => {
     }
   });
 
+  it.each([false, true])('does not warn when the server confirms separate=%s', async (separate) => {
+    toast.mockClear();
+    let body: unknown;
+    const { wrapper, router } = await mountAt(
+      IncomeSourceFormPage,
+      '/plan/income/new',
+      apiOf((_path, init) => {
+        if (init?.method !== 'POST') return undefined;
+        body = JSON.parse(String(init.body));
+        return json({ ...sourceDto, separate, isPrimary: false }, 201);
+      }),
+    );
+    try {
+      await flushPromises();
+      await field('source-name').setValue('Salary');
+      if (separate) {
+        await sheet().get('[data-testid="source-separate"] [role=switch]').trigger('click');
+      }
+      await save();
+      await flushPromises();
+      expect(body).toMatchObject({ separate });
+      expect(router.currentRoute.value.path).toBe('/plan/income/' + sourceDto.id);
+      expect(toast).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it.each(['POST', 'PATCH'])(
     'warns when an older server drops separate income on %s',
     async (method) => {
