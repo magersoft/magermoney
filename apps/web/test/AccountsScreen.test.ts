@@ -280,7 +280,10 @@ describe('the accounts in a wide window', () => {
       ).toEqual([title]);
       for (const id of ['account-record', 'account-edit', 'accounts-add-action', 'account-pin'])
         expect(all(id), id).toHaveLength(1);
-      expect(body().findAll('[data-slot="relief-stage"], [role="slider"]')).toHaveLength(1);
+      expect(body().findAll('[data-slot="relief-stage"]')).toHaveLength(1);
+      const bars = body().findAll('[role="slider"]');
+      expect(bars).toHaveLength(1);
+      expect(bars[0]!.attributes('aria-label')).toBe(ru.accounts.shares.title);
       /* Every account is a link once: a stop on the way of Tab is never repeated. */
       const links = body()
         .findAll('main a')
