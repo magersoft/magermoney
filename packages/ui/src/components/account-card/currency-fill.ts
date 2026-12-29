@@ -1,8 +1,7 @@
 /**
  * The colour of a currency, chosen by hand for the currencies the app ships.
  *
- * Colour in this product belongs to money and to nothing else: the interface
- * around it is neutral, and a currency is one colour on its card, on its disc
+ * A currency has the same colour in the relief, on its disc
  * and beside its name (docs/design/direction.md, «Цвет»). That makes these few
  * fills the look of the whole app, and a rule applied to a hue could not carry
  * it: the wheel gave the dollar a red and the euro a green, which side by side
@@ -41,7 +40,7 @@ export const CURRENCY_FILLS: Readonly<Record<string, CardFill>> = {
   TRX: { l: 0.45, c: 0.17, h: 350, ink: 'light' }, //   plum
 };
 
-/** What an account is painted when nobody painted it: the colour of what it holds. */
+/** Currency colours are independent of account and bank colours. */
 export function currencyFill(code: string): CardFill {
   return CURRENCY_FILLS[code.toUpperCase()] ?? fillForHue(currencyHue(code));
 }

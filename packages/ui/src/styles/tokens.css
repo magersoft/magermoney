@@ -169,11 +169,6 @@
    */
   --mm-light-segment-l: 0.56;
   --mm-light-segment-c: 0.09;
-  /* The tile of an account's kind: a breath off the surface, its picture at AA (`kind-mark.ts` has the hues). */
-  --mm-light-kind-fill-l: 0.93;
-  --mm-light-kind-fill-c: 0.035;
-  --mm-light-kind-ink-l: 0.46;
-  --mm-light-kind-ink-c: 0.085;
   /* The card is lifted, not outlined: one soft diffuse shadow, nothing deeper. */
   --mm-light-shadow-card:
     0 1px 2px oklch(0.254 0.026 284 / 0.05), 0 8px 24px oklch(0.254 0.026 284 / 0.06);
@@ -256,10 +251,6 @@
   /* An arc is lighter than every dark surface, where light is darker than every light one. */
   --mm-dark-segment-l: 0.74;
   --mm-dark-segment-c: 0.115;
-  --mm-dark-kind-fill-l: 0.36;
-  --mm-dark-kind-fill-c: 0.045;
-  --mm-dark-kind-ink-l: 0.84;
-  --mm-dark-kind-ink-c: 0.075;
   /*
    * A shadow that draws nothing, rather than the keyword that draws nothing.
    * Tailwind composes `shadow-*` and `ring-*` into one comma-separated
@@ -369,10 +360,6 @@
   --mm-glass-line: var(--mm-light-glass-line);
   --mm-segment-l: var(--mm-light-segment-l);
   --mm-segment-c: var(--mm-light-segment-c);
-  --mm-kind-fill-l: var(--mm-light-kind-fill-l);
-  --mm-kind-fill-c: var(--mm-light-kind-fill-c);
-  --mm-kind-ink-l: var(--mm-light-kind-ink-l);
-  --mm-kind-ink-c: var(--mm-light-kind-ink-c);
   --mm-shadow-card: var(--mm-light-shadow-card);
   --mm-card-edge: var(--mm-light-card-edge);
   --mm-glass-fill: var(--mm-light-glass-fill);
@@ -419,10 +406,6 @@
     --mm-glass-line: var(--mm-dark-glass-line);
     --mm-segment-l: var(--mm-dark-segment-l);
     --mm-segment-c: var(--mm-dark-segment-c);
-    --mm-kind-fill-l: var(--mm-dark-kind-fill-l);
-    --mm-kind-fill-c: var(--mm-dark-kind-fill-c);
-    --mm-kind-ink-l: var(--mm-dark-kind-ink-l);
-    --mm-kind-ink-c: var(--mm-dark-kind-ink-c);
     --mm-shadow-card: var(--mm-dark-shadow-card);
     --mm-card-edge: var(--mm-dark-card-edge);
     --mm-glass-fill: var(--mm-dark-glass-fill);
@@ -465,10 +448,6 @@
   --mm-glass-line: var(--mm-dark-glass-line);
   --mm-segment-l: var(--mm-dark-segment-l);
   --mm-segment-c: var(--mm-dark-segment-c);
-  --mm-kind-fill-l: var(--mm-dark-kind-fill-l);
-  --mm-kind-fill-c: var(--mm-dark-kind-fill-c);
-  --mm-kind-ink-l: var(--mm-dark-kind-ink-l);
-  --mm-kind-ink-c: var(--mm-dark-kind-ink-c);
   --mm-shadow-card: var(--mm-dark-shadow-card);
   --mm-card-edge: var(--mm-dark-card-edge);
   --mm-glass-fill: var(--mm-dark-glass-fill);

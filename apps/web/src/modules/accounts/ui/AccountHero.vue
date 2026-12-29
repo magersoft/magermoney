@@ -20,9 +20,8 @@ import {
   HeroAmount,
   Skeleton,
   amountsHidden,
-  cardFill,
+  type CardFill,
   cardFillStyle,
-  currencyFill,
   formatAmountLockup,
   hiddenAmountLabel,
   lockupLabel,
@@ -39,6 +38,7 @@ import AccountYearReading from './AccountYearReading.vue';
 
 const {
   account,
+  fill,
   heading = 'h1',
   scale,
   months,
@@ -47,6 +47,7 @@ const {
   change,
 } = defineProps<{
   account: AccountDto;
+  fill: CardFill;
   /** The name is the screen's heading, unless the screen is named by the list beside it. */
   heading?: 'h1' | 'h2';
   scale: number;
@@ -64,9 +65,9 @@ const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 
-const paint = computed(() => cardFillStyle(currencyFill(account.currency), account.colorway));
+const paint = computed(() => cardFillStyle(fill));
 /* The months are the card's own colour, the one its owner painted it. */
-const tint = () => cardFill(currencyFill(account.currency), account.colorway);
+const tint = () => fill;
 
 const body = computed<ReliefBody>(() => {
   const drawn = months.map((m, i) => ({

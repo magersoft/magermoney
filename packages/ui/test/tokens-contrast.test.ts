@@ -3,6 +3,7 @@
 // `import.meta.url` is served over http and the lookup cannot resolve.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+import { BANK_FILLS, GRAPHITE } from '../src/components/account-card/bank-fills';
 import { describe, expect, it } from 'vitest';
 import { CURRENCY_FILLS } from '../src/components/account-card/currency-fill';
 import {
@@ -229,6 +230,14 @@ describe('the card palette', () => {
       ),
       contrastOn(fill.ink, through(fill, [[0, shade]])),
     );
+
+  it.each([...BANK_FILLS, GRAPHITE])(
+    'keeps bank ink readable before and after the sheen at hue $h',
+    (fill) => {
+      expect(contrastOn(fill.ink, fillLuminance(fill))).toBeGreaterThanOrEqual(5.75);
+      expect(worstThroughGloss(fill)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it.each(ACCOUNT_COLORWAYS)('carries its ink at AA through the sheen: %s', (name) => {
     expect(worstThroughGloss(ACCOUNT_COLORWAY_FILLS[name])).toBeGreaterThanOrEqual(4.5);

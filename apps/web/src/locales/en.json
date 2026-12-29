@@ -184,6 +184,13 @@
       "plain": "Hi"
     },
     "accounts": {
+      "position": "{n} of {total}",
+      "previous": "Previous account",
+      "next": "Next account",
+      "showAll": "All accounts",
+      "more": "{n} more",
+      "ending": "ending in {digits}",
+      "balance": "balance",
       "all": "All",
       "empty": "Enter the currency and balance of your account to see your total here."
     },
@@ -254,7 +261,9 @@
       "none": "Savings and results appear after the first closed month"
     },
     "where": {
-      "title": "Where it’s kept",
+      "title": "By currency",
+      "more": "{n} more",
+      "less": "Show less",
       "noRate": "no rate"
     }
   },
@@ -1027,6 +1036,13 @@
     },
     "noBalance": "No balance recorded",
     "noRate": "No rate",
+    "shares": {
+      "title": "Share by bank",
+      "largest": "Largest: {bank}",
+      "others": "Others ({n})",
+      "hidden": "Shares are shown when amounts are visible",
+      "debt": "Debt is left out of the bar: {banks}."
+    },
     "noProvider": "No provider",
     "credit": "Credit card",
     "kind": {
@@ -1043,7 +1059,7 @@
     },
     "pinned": "On Home",
     "colorway": {
-      "default": "Currency colour ({code})",
+      "default": "Bank colour",
       "red": "Red",
       "orange": "Orange",
       "amber": "Amber",

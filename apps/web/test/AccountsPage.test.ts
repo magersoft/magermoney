@@ -1,3 +1,5 @@
+import { amountsSwitch, page, stillClock } from './fixtures/hidden-amounts';
+import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -318,7 +320,7 @@ describe('AccountsPage', () => {
       `/accounts/${USD_ID}`,
       `/accounts/${EUR_ID}`,
     ]);
-    expect(w.findAll('[tabindex]')).toHaveLength(0);
+    expect(w.findAll('[tabindex]:not([tabindex="-1"])')).toHaveLength(0);
   });
 
   describe('by provider', () => {
@@ -338,12 +340,117 @@ describe('AccountsPage', () => {
       ]);
       await flushPromises();
 
-      expect(headings(w)).toEqual(['Alpha', 'Beta']);
+      expect(headings(w).map(plain)).toEqual(['Alpha 67 %', 'Beta 33 %']);
       expect(cardHrefs(w)).toEqual([USD_ID, RUB_ID, EUR_ID].map((id) => `/accounts/${id}`));
       const alpha = w.findAll('[data-testid="account-provider"]')[0]!;
       expect(plain(alpha.get('[data-testid="account-provider-total"]').text())).toContain('200,00');
     });
 
+    it('keeps the bank ink for the heading and segment', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', kind: 'bank_account', colorway: 'red' }),
+        acc(EUR_ID, { bank: 'B', kind: 'bank_account' }),
+        acc(RUB_ID, { bank: 'C', kind: 'bank_account', balance: '-5' }),
+      ]);
+      await flushPromises();
+      expect(row(w, USD_ID).get('[data-slot=account-kind-mark]').attributes('style')).toContain(
+        '--mm-card-hue: 29;',
+      );
+      for (const selector of ['[role=slider] > span', '[data-testid=account-provider] h2 > span'])
+        expect(w.get(selector).attributes('style')).toContain('--mm-card-hue: 242;');
+    });
+
+    it('names the bank whose debt was left out of the bar', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A' }),
+        acc(EUR_ID, { bank: 'B' }),
+        acc(RUB_ID, { bank: 'C', balance: '-5' }),
+      ]);
+      await flushPromises();
+      expect(w.text()).toContain('В полосу не вошёл долг: C.');
+    });
+
+    it('lets the page scroll from the bar without selecting the bank under the finger', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', balance: '75' }),
+        acc(EUR_ID, { bank: 'B', balance: '25' }),
+      ]);
+      await flushPromises();
+      const slider = w.get('[role="slider"]');
+      const capture = vi.fn();
+      slider.element.setPointerCapture = capture;
+      vi.spyOn(slider.get('span').element, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 150, 52),
+      );
+      const point = async (type: string, clientX: number, clientY: number) => {
+        slider.element.dispatchEvent(
+          new PointerEvent(type, {
+            pointerType: 'touch',
+            pointerId: 1,
+            isPrimary: true,
+            clientX,
+            clientY,
+          }),
+        );
+        await flushPromises();
+      };
+      expect(slider.attributes('aria-valuenow')).toBe('1');
+      await point('pointerdown', 140, 10);
+      await point('pointermove', 160, 45);
+      expect(slider.attributes('aria-valuenow')).toBe('1');
+      expect(capture).not.toHaveBeenCalled();
+      await point('pointercancel', 160, 45);
+
+      await point('pointerdown', 140, 10);
+      await point('pointermove', 160, 12);
+      expect(slider.attributes('aria-valuenow')).toBe('2');
+      expect(capture).toHaveBeenCalledWith(1);
+      await point('pointerup', 160, 12);
+    });
+
+    it('offers the largest bank then follows arrows, end, home and escape', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', balance: '10' }),
+        acc(EUR_ID, { bank: 'B', balance: '90' }),
+      ]);
+      await flushPromises();
+      const slider = w.get('[role="slider"]');
+      expect(slider.attributes('aria-valuenow')).toBe('2');
+      expect(plain(slider.attributes('aria-valuetext')!)).toBe('B, 90 %');
+      for (const [key, n] of [
+        ['Home', '1'],
+        ['ArrowRight', '2'],
+        ['ArrowLeft', '1'],
+        ['End', '2'],
+        ['Home', '1'],
+        ['Escape', '2'],
+      ]) {
+        await slider.trigger('keydown', { key });
+        expect(slider.attributes('aria-valuenow')).toBe(n);
+      }
+      expect(w.text()).toContain('Больше всего: B');
+    });
+    it('has the same page, including the slider, either side of zero when hidden', async () => {
+      stillClock();
+      const masked = amountsSwitch(false);
+      async function read(balance: string) {
+        const w = mountPage([acc(USD_ID, { bank: 'A', balance }), acc(EUR_ID, { bank: 'B' })]);
+        await flushPromises();
+        expect(leaks(w.element, ['7428731'])).not.toEqual([]);
+        masked.value = true;
+        await flushPromises();
+        expect(leaks(w.element, ['7428731'])).toEqual([]);
+        const slider = w.get('[role="slider"]');
+        expect(slider.attributes('aria-valuetext')).toBe('A');
+        expect(slider.attributes('aria-valuemax')).toBe('2');
+        expect(w.text()).not.toMatch(/%|долг|Остальные/);
+        const result = page(w);
+        w.unmount();
+        masked.value = false;
+        return result;
+      }
+      expect(await read('7428731')).toEqual(await read('-7428731'));
+    });
     it('has a name for accounts with no provider at all', async () => {
       const w = mountPage([acc(USD_ID, { bank: ' ' })]);
       await flushPromises();
@@ -363,7 +470,8 @@ describe('AccountsPage', () => {
       expect(plain(converted(w, USD_ID).text())).toContain('86,21');
     });
 
-    it('says that there is no rate, and never a zero for it', async () => {
+    it('shows a missing rate instead of zero only while amounts are visible', async () => {
+      const masked = amountsSwitch();
       connected = [...currencies, { ...currencies[0], code: 'GEL' }];
       const w = mountPage([
         acc(USD_ID, { bank: 'Alpha' }),
@@ -374,6 +482,10 @@ describe('AccountsPage', () => {
       expect(converted(w, EUR_ID).text()).toBe(ru.accounts.noRate);
       expect(row(w, EUR_ID).text()).not.toMatch(/\b0,00/);
       expect(w.find('[data-testid="account-provider-total"]').exists()).toBe(false);
+
+      masked.value = true;
+      await flushPromises();
+      expect(row(w, EUR_ID).text()).not.toContain(ru.accounts.noRate);
     });
 
     it('says that no balance was written, and does not convert the zero it never was', async () => {
@@ -409,7 +521,9 @@ describe('AccountsPage', () => {
 
       const marks = w.findAll(`${ROW} [data-kind]`);
       expect(marks.map((m) => m.attributes('data-kind'))).toEqual(['card', 'card', 'deposit']);
-      expect(marks[0]!.attributes('style')).toBe(marks[1]!.attributes('style'));
+      expect(marks[0]!.attributes('style')).toContain('--mm-card-hue: 29');
+      expect(marks[1]!.attributes('style')).toContain('--mm-card-hue: 242');
+      expect(marks[1]!.attributes('style')).toBe(marks[2]!.attributes('style'));
       expect(row(w, RUB_ID).text()).toContain(ru.accounts.kind.deposit);
     });
 

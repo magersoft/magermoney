@@ -637,7 +637,7 @@ function openSaved() {
       <AccountPick
         v-else-if="listOpen || !account"
         ref="list"
-        :accounts="active"
+        :accounts="accounts"
         :model-value="accountId"
         :error="lost ?? errors.account"
         @update:model-value="pick"

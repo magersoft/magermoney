@@ -24,7 +24,7 @@ export const AccountDtoSchema = z
     cardNetwork: z.string().nullable(),
     cardTier: z.string().nullable(),
     cardExpires: IsoDateSchema.nullable(),
-    /** The colour the owner painted the card. Null means the currency's own. */
+    /** The colour the owner painted the card. Null means the bank's colour. */
     colorway: AccountColorwaySchema.nullable(),
     note: z.string().nullable(),
     sortOrder: z.number().int(),

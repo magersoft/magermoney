@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { SystemClock } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 
 /**
@@ -353,4 +354,292 @@ test('a link to the archive shows what is in it, and moves nothing else', async 
     await expect(page.getByRole('button', { name: 'Скрыть архив' })).toBeInViewport({ ratio: 1 });
     if (size === WIDE) expect(await page.evaluate(() => scrollY)).toBe(0);
   }
+});
+
+async function manyAccounts(page: Page, person: Person) {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  for (const [i, amount] of ['60', '30', '10', '1', '1', '1', '1'].entries()) {
+    await person.api('POST', '/accounts', {
+      name: 'Account ' + i,
+      bank: 'Bank ' + i,
+      country: 'PT',
+      currency: 'USD',
+      kind: 'bank_account',
+      sortOrder: i,
+      openingBalance: { amount },
+    });
+  }
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.setViewportSize(PHONE);
+  await page.goto('/');
+}
+
+test('the strip and bank slider each have one stop and take the reader to the account', async ({
+  page,
+  person,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await manyAccounts(page, person);
+  const strip = page.getByTestId('dash-strip');
+  const all = page.getByTestId('dash-card-all');
+  await expect(strip.locator('a[tabindex="0"]')).toHaveCount(1);
+  await strip.locator('a').first().press('End');
+  await expect(all).toBeFocused();
+  await expect(all).toBeInViewport({ ratio: 1 });
+  await all.press('ArrowLeft');
+  await expect(page.getByTestId('dash-card').last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('dash-card').first()).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  const slider = page.getByRole('slider', { name: 'Доли банков' });
+  await expect(slider).toHaveAttribute('aria-valuemax', '4');
+  // The neutral segment uses the secondary ink, not the faint surface behind controls.
+  const ink = await page.getByTestId('accounts-count').evaluate((el) => getComputedStyle(el).color);
+  const line = page.locator('[role=slider] + button');
+  await expect.soft(slider.locator(':scope > span').last()).toHaveCSS('background-color', ink);
+  await expect.soft(line.locator('svg')).toHaveCSS('color', ink);
+  await slider.press('End');
+  await expect(slider).toHaveAttribute('aria-valuetext', /Остальные .4./);
+  await expect.soft(line.locator(':scope > span').first()).toHaveCSS('background-color', ink);
+  const others = page.getByRole('button', { name: /Остальные/ });
+  await others.click();
+  await expect(others).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: /Bank 6/ }).click();
+  await expect(page.getByRole('heading', { name: /Bank 6/ })).toBeFocused();
+  await slider.press('Home');
+  await expect(others).toHaveCount(0);
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', /Bank 1/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /Больше всего: Bank 0/ })).toBeVisible();
+  expect(await overflow(page)).toBe(0);
+});
+
+test.describe('One finger over the accounts', () => {
+  test.use({
+    hasTouch: true,
+    // Mobile WebKit cannot receive Playwright wheel events.
+    isMobile: async ({ browserName }, use) => use(browserName === 'chromium'),
+    reducedMotion: 'reduce',
+  });
+
+  test('the wrapped rate keeps a full line below the account count and a separate tap target', async ({
+    page,
+    person,
+  }) => {
+    await threeAccounts(page, person);
+    await person.api('PUT', '/rates/manual', {
+      base: 'EUR',
+      date: new SystemClock().today(),
+      value: '1.12',
+    });
+    await person.api('POST', '/accounts', {
+      name: 'Earlier',
+      bank: 'Provider one',
+      currency: 'USD',
+      country: 'PT',
+      kind: 'bank_account',
+      openingBalance: { amount: '5', recordedAt: '2020-01-01T00:00:00Z' },
+    });
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto('/accounts');
+    const note = page.getByTestId('accounts-rate-note');
+    const update = page.getByTestId('old-balances');
+    await expect(note).toBeVisible();
+    await expect(update).toBeVisible();
+    for (const size of [100, 200]) {
+      // Read the three boxes in one frame, after font loading and the resize observers.
+      await page.evaluate((n) => (document.documentElement.style.fontSize = n + '%'), size);
+      await expect(note).toHaveCSS('line-height', size === 200 ? '40px' : '20px');
+      const bounds = await note.evaluate(async (link) => {
+        await document.fonts.ready;
+        await new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        );
+        const count = document
+          .querySelector('[data-testid=accounts-count]')!
+          .getBoundingClientRect();
+        const next = document.querySelector('[data-testid=old-balances]')!.getBoundingClientRect();
+        const text = link.querySelector('span')!.getBoundingClientRect();
+        const box = link.getBoundingClientRect();
+        return {
+          height: box.height,
+          gap: next.top - box.bottom,
+          line: count.height,
+          step: text.top - count.top,
+        };
+      });
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.gap).toBeGreaterThanOrEqual(0);
+      if (size === 200) {
+        expect(bounds.line).toBe(40);
+        expect(bounds.step).toBeGreaterThanOrEqual(bounds.line);
+      }
+    }
+  });
+
+  test('vertical gestures leave the strip and the slider to scroll the page', async ({
+    page,
+    person,
+    browserName,
+  }) => {
+    await manyAccounts(page, person);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const strip = page.getByTestId('dash-strip');
+    await expect(strip).toBeVisible();
+    const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+    // Catch even a short pull that springs back before touchend is inspected.
+    const pull = page.locator('[data-slot=pull-to-refresh]').first();
+    const swipe = async (y: number, dx: number, dy: number) => {
+      if (!cdp) {
+        // WebKit exposes no native touch drag. Check cancellation on the
+        // actual target, then measure native scrolling separately by wheel.
+        if (dx) {
+          const allowed = await page.evaluate((top) => {
+            const target = document.elementFromPoint(300, top)!;
+            return [2, 12, 45].map((down) => {
+              const send = (type: string, clientX: number, clientY: number) =>
+                target.dispatchEvent(
+                  Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+                    touches: [{ clientX, clientY }],
+                  }),
+                );
+              send('touchstart', 300, top);
+              const moved = send('touchmove', 120, top + down);
+              send('touchend', 120, top + down);
+              return moved;
+            });
+          }, y);
+          expect(allowed).toEqual([true, true, true]);
+        }
+        await page.mouse.move(120, y);
+        await page.mouse.wheel(-dx, -dy);
+        return;
+      }
+      const x = dx ? 300 : 120;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 10; i++)
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }],
+        });
+      if (dx) await expect(pull).toHaveAttribute('data-phase', 'idle');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const cardY = async () => (await strip.boundingBox())!.y + 30;
+    const drift = cdp ? [2, 12, 45] : [0];
+    for (const [i, down] of drift.entries()) {
+      // A new document starts each flick without momentum from the previous one.
+      if (i) {
+        await page.goto('/');
+        await expect(strip).toBeVisible();
+      }
+      expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
+      await swipe(await cardY(), -180, down);
+      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+    await swipe(await cardY(), 0, -110);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+
+    await page.goto('/accounts');
+    const bar = page.getByRole('slider', { name: 'Доли банков' });
+    await bar.tap({ position: { x: 10, y: 15 } });
+    await expect(bar).toHaveAttribute('aria-valuenow', '1');
+    const y = (await bar.boundingBox())!.y + 20;
+    await page.mouse.move(30, y);
+    await page.mouse.down();
+    await page.mouse.move(340, y, { steps: 10 });
+    await expect(bar).toHaveAttribute('aria-valuenow', '4');
+    await page.mouse.up();
+    if (cdp) {
+      for (const down of drift) {
+        await bar.press('End');
+        await swipe(y, -180, down);
+        await expect(bar).toHaveAttribute('aria-valuenow', '1');
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
+    } else {
+      await swipe(y, -180, 0);
+    }
+    await swipe(y, 0, -110);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+    if (cdp) {
+      await page.goto('/');
+      await expect(strip).toBeVisible();
+      await Promise.all([
+        page.waitForRequest(
+          (req) => req.method() === 'POST' && req.url().endsWith('/rates/refresh'),
+        ),
+        swipe(await cardY(), 0, 150),
+      ]);
+      await cdp.detach();
+    }
+  });
+});
+
+test('the archive holds its colour across the list, sheets, detail, form and offline Home', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  test.setTimeout(60_000);
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const daysAgo = new Date();
+  daysAgo.setDate(daysAgo.getDate() - 50);
+  const add = async (bank: string, name: string, colorway: string | null) => {
+    const response = await person.api('POST', '/accounts', {
+      name,
+      bank,
+      country: 'PT',
+      currency: 'USD',
+      kind: 'bank_account',
+      colorway,
+      openingBalance: { amount: '1', recordedAt: daysAgo.toISOString() },
+    });
+    return ((await response.json()) as { id: string }).id;
+  };
+  const archived = await add('A', 'Past', null);
+  const active = await add('B', 'Daily', null);
+  const chosen = await add('B', 'Trip', 'red');
+  await person.api('POST', '/accounts/' + archived + '/archive');
+  await page.goto('/sign-in');
+  // Stay here through the install. WebKit can lose a worker if this document leaves too soon.
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 28_000 })
+    .toBe(true);
+  await person.openSession(page);
+  await page.goto('/accounts');
+  const mark = (id: string) => page.getByTestId(id).locator('[data-slot=account-kind-mark]');
+  const bank = /--mm-card-hue:\s*335/;
+  const red = /--mm-card-hue:\s*29;/;
+  const check = async (prefix: string) => {
+    await expect(mark(prefix + active)).toHaveAttribute('style', bank);
+    await expect(mark(prefix + chosen)).toHaveAttribute('style', red);
+  };
+  await check('account-row-');
+  await page.getByTestId('old-balances').click();
+  await check('old-balance-');
+  await page.keyboard.press('Escape');
+  await row(page, active).click();
+  await expect(card(page)).toHaveAttribute('style', bank);
+  await page.goto('/accounts/' + active + '/edit');
+  await expect(page.getByTestId('colorway-preview')).toHaveAttribute('style', bank);
+  await page.goto('/');
+  const daily = page.getByTestId('dash-card').filter({ hasText: 'Daily' });
+  const trip = page.getByTestId('dash-card').filter({ hasText: 'Trip' });
+  await expect(daily).toHaveAttribute('style', bank);
+  await expect(trip).toHaveAttribute('style', red);
+  await page.getByTestId('quick-add').click();
+  await page.getByTestId('segment-balance').click();
+  await check('balance-pick-');
+  await whileOffline(async () => {
+    await page.reload();
+    await expect(daily).toHaveAttribute('style', bank);
+    await expect(trip).toHaveAttribute('style', red);
+    await daily.click();
+    await expect(card(page)).toHaveAttribute('style', bank);
+  });
 });

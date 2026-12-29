@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLazyComponent } from '@/shared/layout/lazy-component';
 /**
  * Which account a balance is written for, one tap away: a list on the sheet and
  * not a menu to open first, because this choice stands between the person and
@@ -40,6 +41,10 @@ const emit = defineEmits<{ 'update:modelValue': [id: string, keyboard?: boolean]
 
 const { t, locale } = useI18n();
 const currencies = useCurrencies();
+// The balance sheet has to work on the very first tap, before any screen has loaded.
+const palette = useLazyComponent(() => import('../domain/bank-colours'));
+palette.load();
+const colours = computed(() => palette.component.value?.bankColours(props.accounts));
 const { needsCode } = useAccountMoney();
 const uid = useId();
 const list = useTemplateRef<HTMLElement>('list');
@@ -175,7 +180,12 @@ function onKeydown(event: KeyboardEvent) {
           :class="row.id === active && 'group-focus-visible/list:bg-surface-sunken'"
           @click="emit('update:modelValue', row.id)"
         >
-          <AccountKindMark :kind="row.kind" />
+          <AccountKindMark v-if="colours" :fill="colours.account(row.id)" :kind="row.kind" />
+          <span
+            v-else
+            class="grid shrink-0 place-items-center w-[54px] h-[36px] rounded-[12px] bg-muted"
+            ><AccountKindMark :kind="row.kind"
+          /></span>
           <!-- With large text the balance goes under the name before the name is cut in the middle. -->
           <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
             <span class="flex w-min max-w-full min-w-0 grow flex-col">

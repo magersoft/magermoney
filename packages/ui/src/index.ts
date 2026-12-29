@@ -79,6 +79,7 @@ export { default as RouteError } from './components/async-fallback/RouteError.vu
 export { default as AmountLockup } from './components/amount-lockup/AmountLockup.vue';
 export { default as HeroAmount } from './components/amount-lockup/HeroAmount.vue';
 export {
+  amountEms,
   formatAmountLockup,
   resolveCurrencySymbol,
   lockupLabel,
@@ -118,12 +119,10 @@ export { default as AmountFigure } from './components/amount-figure/AmountFigure
  * home strip and the accounts stack are the same object seen twice.
  */
 export { default as AccountCard } from './components/account-card/AccountCard.vue';
-export { default as AccountCardStrip } from './components/account-card/AccountCardStrip.vue';
 export { default as AccountColorPicker } from './components/account-card/AccountColorPicker.vue';
 export { default as AccountKindMark } from './components/account-card/AccountKindMark.vue';
-export { ACCOUNT_KIND_HUES } from './components/account-card/kind-mark';
 export type { AccountKindName } from './components/account-card/kind-mark';
-export { default as CardBrandMark } from './components/account-card/CardBrandMark.vue';
+export { BANK_FILLS, GRAPHITE } from './components/account-card/bank-fills';
 export { currencyFill, CURRENCY_FILLS } from './components/account-card/currency-fill';
 export { currencyHue, CURRENCY_TINT_ORDER } from './components/account-card/currency-tint';
 export {
@@ -137,8 +136,6 @@ export {
   ACCOUNT_COLORWAY_FILLS,
 } from './components/account-card/palette';
 export type { AccountColorway, CardFill, CardInk } from './components/account-card/palette';
-export { cardBrand, CARD_BRANDS } from './components/account-card/card-brand';
-export type { CardBrand } from './components/account-card/card-brand';
 export type { AccountCardItem } from './components/account-card/types';
 
 /*

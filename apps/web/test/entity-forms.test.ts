@@ -956,10 +956,12 @@ describe('a card number saved as the network of a card', () => {
 
   it('never reaches the sample of the card, saved or being typed', async () => {
     await open(form, form.edit);
+    expect(sample()).not.toContain('Visa');
     expect(sample()).not.toContain('411111111111');
     await type('form-card-network', `Mir ${PAN}`);
     await settle();
-    expect(sample()).toContain('Mir');
+    expect((field('form-card-network').element as HTMLInputElement).value).toContain('Mir');
+    expect(sample()).not.toContain('Mir');
     expect(sample()).not.toContain('411111111111');
   });
 });

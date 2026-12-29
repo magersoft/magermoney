@@ -69,6 +69,7 @@ const travel = computed(() =>
   busy.value ? Math.max(offset.value, props.threshold) : offset.value,
 );
 
+let startX = 0;
 let startY: number | null = null;
 let scroller: Element | null = null;
 
@@ -79,6 +80,7 @@ function onTouchStart(e: TouchEvent) {
   scroller = scrollableAncestor(e.target as Element | null);
   // Arming only at the top is what keeps an ordinary scroll an ordinary scroll.
   if (!atTop(scroller)) return;
+  startX = touch.clientX;
   startY = touch.clientY;
   settling.value = false;
 }
@@ -88,6 +90,16 @@ function onTouchMove(e: TouchEvent) {
   const touch = e.touches[0];
   if (!touch) return;
   const distance = touch.clientY - startY;
+  if (offset.value === 0) {
+    // Let the first deliberate move decide. A carousel or slider keeps a
+    // sideways swipe even if the finger then drifts down past the threshold.
+    const across = Math.abs(touch.clientX - startX);
+    if (Math.max(across, Math.abs(distance)) < 4) return;
+    if (across > distance) {
+      startY = null;
+      return;
+    }
+  }
   if (distance <= 0) {
     // Pulled back up past the start: hand the gesture back to the scroller.
     offset.value = 0;

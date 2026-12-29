@@ -1,3 +1,21 @@
+import type { Decimal } from '@magermoney/domain';
+
+/** The visible whole percentages leave a remainder only if none of them reads '<1 %'. */
+export function foldedPercent(
+  part: Decimal,
+  total: Decimal,
+  visible: readonly (number | 'under')[],
+): number | 'under' {
+  const scaled = part.times(100);
+  if (scaled.lt(total)) return 'under';
+  let remaining = 100;
+  for (const percent of visible) {
+    if (percent === 'under') return scaled.div(total).round().toNumber();
+    remaining -= percent;
+  }
+  return remaining;
+}
+
 /**
  * Shares of one whole as whole per cent that add up to a hundred: the points
  * lost in rounding down go to the largest remainders. A share under one per

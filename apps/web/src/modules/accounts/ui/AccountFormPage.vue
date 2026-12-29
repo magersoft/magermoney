@@ -51,7 +51,8 @@ import { errorKeyFor } from '@/shared/api/error-messages';
 import { useCountryOptions } from '@/shared/countries/options';
 import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { ACCOUNT_KIND_KEYS } from '../domain/labels';
-import { accountReference, cardExpiry } from '../domain/account-card';
+import { bankColours } from '../domain/bank-colours';
+import { accountReference } from '../domain/account-card';
 import { useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { ACCOUNTS_KEY, useAccounts } from '../application/use-accounts';
 import { useCreateAccount, useUpdateAccount } from '../application/use-account-mutations';
@@ -64,7 +65,7 @@ const currencies = useCurrencies();
 /* The report currencies first: the ones this person already thinks in. */
 const { options: reportingCurrencies } = useDisplayCurrency();
 const countries = useCountryOptions();
-const { accounts } = useAccounts();
+const { accounts, isLoaded } = useAccounts();
 const {
   id: editingId,
   record: existing,
@@ -92,7 +93,7 @@ const draft = useDraft(
     cardExpires: '',
     note: '',
     openingBalance: '',
-    /* Null is a colour too: the one the account's currency gives it. */
+    /* Null is a colour too: the one the bank gives it. */
     colorway: null as AccountColorway | null,
   },
   [['kind', 'cardType', 'cardNetwork', 'cardTier', 'cardLast4', 'cardExpires']],
@@ -155,6 +156,17 @@ const amountLocale = computed(() => locale.value as AmountLocale);
  * no balance yet and shows the opening one, which is the number it will open
  * with.
  */
+const previewFill = computed(() => {
+  const { bank, kind } = form;
+  const current = existing.value;
+  const firstBalance = current
+    ? current.firstBalance
+    : form.openingBalance
+      ? { createdAt: new Date().toISOString(), amount: form.openingBalance }
+      : null;
+  const entry = { id: current?.id ?? 'preview', bank, kind, colorway: null, firstBalance };
+  return bankColours([...accounts.value.filter((a) => a.id !== entry.id), entry]).bank(bank, kind);
+});
 const preview = computed<AccountCardItem>(() => {
   const isCardKind = form.kind === 'card';
   return {
@@ -167,9 +179,9 @@ const preview = computed<AccountCardItem>(() => {
     scale: scale.value,
     colorway: form.colorway,
     isCard: isCardKind,
-    network: isCardKind ? maskCardNumber(form.cardNetwork) : null,
+    bankFill: previewFill.value,
     last4: isCardKind ? form.cardLast4.slice(-4) : null,
-    expires: isCardKind ? cardExpiry(form.cardExpires || null) : null,
+
     reference: isCardKind
       ? null
       : accountReference({ bank: form.bank.trim() || '—', country: form.country ?? '—' }),
@@ -483,12 +495,13 @@ async function submit() {
     -->
     <FormSection :title="t('accounts.form.colorSection')">
       <AccountColorPicker
+        v-if="isLoaded"
         v-model="form.colorway"
         :account="preview"
         :locale="amountLocale"
         :label="t('accounts.form.color')"
         :color-labels="colorLabels"
-        :default-label="t('accounts.colorway.default', { code: form.currency })"
+        :default-label="t('accounts.colorway.default')"
         :hint="t('accounts.form.colorHint')"
         data-testid="form-colorway"
       />

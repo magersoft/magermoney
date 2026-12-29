@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AccountCard from '../src/components/account-card/AccountCard.vue';
 import AccountColorPicker from '../src/components/account-card/AccountColorPicker.vue';
-import { cardBrand, CARD_BRANDS } from '../src/components/account-card/card-brand';
+import { GRAPHITE } from '../src/components/account-card/bank-fills';
 import {
   cardFill,
   cardFillStyle,
@@ -19,6 +19,7 @@ import type { AccountCardItem } from '../src/components/account-card/types';
 
 const account = (over: Partial<AccountCardItem> = {}): AccountCardItem => ({
   id: 'a1',
+  bankFill: GRAPHITE,
   name: 'Tinkoff',
   href: '/accounts/a1',
   amount: '1200.00',
@@ -114,56 +115,7 @@ describe('cardFill', () => {
   });
 });
 
-describe('cardBrand', () => {
-  it('reads a scheme out of however it was typed', () => {
-    expect(cardBrand('Visa')).toBe('visa');
-    expect(cardBrand('visa debit')).toBe('visa');
-    expect(cardBrand('Master Card')).toBe('mastercard');
-    expect(cardBrand('MASTERCARD')).toBe('mastercard');
-    expect(cardBrand('МИР')).toBe('mir');
-  });
-
-  it('names no scheme when the field is empty or says something else', () => {
-    expect(cardBrand(null)).toBeNull();
-    expect(cardBrand('')).toBeNull();
-    expect(cardBrand('   ')).toBeNull();
-    expect(cardBrand('Sberbank')).toBeNull();
-  });
-
-  it('knows every scheme it claims to', () => {
-    for (const brand of CARD_BRANDS) expect(cardBrand(brand)).toBe(brand);
-  });
-});
-
 describe('AccountCard, as a bank card', () => {
-  it('shows a payment card its scheme, its digits and its expiry', () => {
-    const card = mount(AccountCard, {
-      props: {
-        account: account({
-          isCard: true,
-          network: 'Visa',
-          last4: '2340',
-          expires: '04/25',
-        }),
-      },
-    });
-    expect(card.find('[data-slot="card-brand"]').attributes('data-brand')).toBe('visa');
-    expect(card.find('[data-slot="account-card-footing"]').text()).toBe('•• 2340');
-    expect(card.find('[data-slot="account-card-expires"]').text()).toBe('04/25');
-    /* The one shape that says «card» before a word is read. */
-    expect(card.find('[data-slot="account-card-chip"]').exists()).toBe(true);
-  });
-
-  it('draws the mastercard glyph rather than a word', () => {
-    const card = mount(AccountCard, {
-      props: { account: account({ isCard: true, network: 'Mastercard' }) },
-    });
-    const mark = card.find('[data-slot="card-brand"]');
-    expect(mark.element.tagName.toLowerCase()).toBe('svg');
-    expect(mark.findAll('circle')).toHaveLength(2);
-  });
-
-  /* Four digits is all this app ever holds of a card, so four is all it can say. */
   it('never writes more of a number than the last four digits', () => {
     const card = mount(AccountCard, {
       props: { account: account({ isCard: true, last4: '2340' }) },
@@ -180,7 +132,7 @@ describe('AccountCard, as a bank card', () => {
     expect(card.find('[data-slot="account-card-expires"]').exists()).toBe(false);
   });
 
-  it('carries the picked colour into its fill, and the currency when none was picked', () => {
+  it('carries the picked colour into its fill, and the bank when none was picked', () => {
     const painted = mount(AccountCard, { props: { account: account({ colorway: 'red' }) } });
     const style = painted.attributes('style') ?? '';
     expect(style).toContain(`--mm-card-hue: ${ACCOUNT_COLORWAY_FILLS.red.h}`);
@@ -188,7 +140,7 @@ describe('AccountCard, as a bank card', () => {
     expect(painted.attributes('data-colorway')).toBe('red');
 
     const plain = mount(AccountCard, { props: { account: account() } });
-    expect(plain.attributes('style')).toContain(`--mm-card-hue: ${currencyFill('USD').h}`);
+    expect(plain.attributes('style')).toContain(`--mm-card-hue: ${GRAPHITE.h}`);
   });
 });
 
@@ -200,7 +152,7 @@ describe('AccountColorPicker', () => {
         account: account(),
         label: 'Card colour',
         colorLabels: labels,
-        defaultLabel: 'Currency colour',
+        defaultLabel: 'Bank colour',
         'onUpdate:modelValue': (v: unknown) => picked.push(v as string | null),
         modelValue: colorway,
       },
@@ -243,7 +195,7 @@ describe('AccountColorPicker', () => {
     expect(wrapper.find('[data-testid="colorway-pink"]').attributes('tabindex')).toBe('-1');
     expect(teal.attributes('aria-label')).toBe('Colour teal');
     expect(wrapper.find('[data-testid="colorway-default"]').attributes('aria-label')).toBe(
-      'Currency colour',
+      'Bank colour',
     );
 
     picked = [];

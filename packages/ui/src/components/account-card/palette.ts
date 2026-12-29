@@ -16,7 +16,7 @@
  * hairline edge) still belongs to the theme.
  *
  * Two kinds of colour live here, and they earn their guarantees differently.
- * The named colorways are design decisions — eight hand-picked fills, each
+ * The named colorways and bank colours are hand-picked fills, each
  * carrying its own contrast test. The colour a currency gets is a rule applied
  * to a hue, so it is proven across all 360° instead, the way the pastel wheel
  * was (`test/tokens-contrast.test.ts`).
@@ -214,8 +214,7 @@ export const ACCOUNT_COLORWAYS = Object.keys(ACCOUNT_COLORWAY_FILLS) as readonly
 
 /**
  * The fill a card is drawn in: the colour the owner picked, or — for an account
- * that was never painted — `base`, the colour of what it holds
- * (`currencyFill`). A bare number is a hue on the wheel.
+ * that was never painted — `base`, the bank colour. A bare number is a hue on the wheel.
  *
  * A name this build does not know falls back the same way, so a card painted in
  * a colour added after this client shipped still renders.

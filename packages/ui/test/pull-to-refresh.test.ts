@@ -10,7 +10,7 @@ import {
   pullProgress,
 } from '../src/components/pull-to-refresh/pull';
 
-const touch = (clientY: number) => ({ touches: [{ clientY }] });
+const touch = (clientY: number, clientX = 0) => ({ touches: [{ clientY, clientX }] });
 
 const mountIt = (props: Record<string, unknown> = {}) =>
   mount(PullToRefresh, {
@@ -55,6 +55,54 @@ describe('pull arithmetic', () => {
 });
 
 describe('PullToRefresh', () => {
+  it.each([-180, 180])(
+    'leaves a sideways drag (%i px) alone until the finger lifts',
+    async (dx) => {
+      const onRefresh = vi.fn();
+      const w = mountIt({ onRefresh });
+      await w.trigger('touchstart', touch(50, 200));
+      for (const [x, y] of [
+        [0, 1],
+        [dx, 45],
+        [dx, PAST_THRESHOLD],
+      ] as const) {
+        const event = Object.assign(
+          new Event('touchmove', { bubbles: true, cancelable: true }),
+          touch(50 + y, 200 + x),
+        );
+        w.element.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      await w.trigger('touchend');
+      expect(onRefresh).not.toHaveBeenCalled();
+      w.unmount();
+    },
+  );
+
+  it('takes a 45 degree downward gesture as a pull', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const w = mountIt({ onRefresh });
+    await w.trigger('touchstart', touch(0));
+    await w.trigger('touchmove', touch(PAST_THRESHOLD, PAST_THRESHOLD));
+    expect(w.attributes('data-phase')).toBe('ready');
+    await w.trigger('touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it('keeps a pull that turns sideways before it reaches the threshold', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const w = mountIt({ onRefresh });
+    await pull(w, 10);
+    expect(w.attributes('data-phase')).toBe('pulling');
+    await w.trigger('touchmove', touch(20, 70));
+    await w.trigger('touchmove', touch(PAST_THRESHOLD, 70));
+    expect(w.attributes('data-phase')).toBe('ready');
+    await w.trigger('touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
   it('refreshes when a pull past the threshold is released', async () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
     const w = mountIt({ onRefresh });
