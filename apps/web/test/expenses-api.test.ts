@@ -51,3 +51,20 @@ describe('expensesApi', () => {
     await expect(expensesApi({ fetch }).list()).rejects.toThrow();
   });
 });
+
+it('moves only the selected expense versions in one request and versions category edits', async () => {
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/expenses/move') return json([{ ...dto, version: '3' }], 201);
+    if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+    return json({ id: dto.categoryId, name: 'New', sortOrder: 0, version: '2', icon: null });
+  });
+  const api = expensesApi({ fetch });
+  const input = { items: [{ id: dto.id, version: '1' }], newCategory: 'New' };
+  expect(await api.move(input, 'intent')).toMatchObject([{ version: '3' }]);
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual(input);
+  await api.editCategory(dto.categoryId, { name: 'New' }, '1');
+  await api.deleteCategory(dto.categoryId, '2');
+  expect(
+    fetch.mock.calls.slice(1).map(([, init]) => new Headers(init?.headers).get('record-version')),
+  ).toEqual(['1', '2']);
+});

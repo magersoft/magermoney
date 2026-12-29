@@ -10,10 +10,23 @@ const place = ({ file, line, column }: Frame): string =>
     .join(':');
 
 /** What makes two failures one. Without a place in the code the screen has to do. */
-export const fingerprint = ({ app, type, code, message, route, frames }: ErrorRecord): string[] =>
-  [app, type, code, message, ...(frames.length ? frames.slice(0, 2).map(place) : [route])].filter(
-    (part) => part !== undefined,
-  );
+export const fingerprint = ({
+  app,
+  type,
+  code,
+  cacheError,
+  message,
+  route,
+  frames,
+}: ErrorRecord): string[] =>
+  [
+    app,
+    type,
+    code,
+    cacheError !== type ? cacheError : undefined,
+    message,
+    ...(frames.length ? frames.slice(0, 2).map(place) : [route]),
+  ].filter((part) => part !== undefined);
 
 /** The record in the words of the service. */
 export function toEvent(record: ErrorRecord): Event & { event_id: string } {
@@ -31,7 +44,12 @@ export function toEvent(record: ErrorRecord): Event & { event_id: string } {
      * the address of the connection, also where storing addresses is turned off.
      * It leaves alone what a report says itself, so ours says that there is nothing.
      */
-    tags: { app, ...(code && { code }), 'client.as.number': '0' },
+    tags: {
+      app,
+      ...(code && { code }),
+      ...(record.cacheError && { cache_error: record.cacheError }),
+      'client.as.number': '0',
+    },
     user: { geo: { region: 'not collected' } },
     fingerprint: fingerprint(record),
     exception: {

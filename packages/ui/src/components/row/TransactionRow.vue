@@ -28,6 +28,8 @@ interface Props extends PrimitiveProps {
   wrapTitle?: boolean;
   /** Which category it fell into. Optional — a transfer has none. */
   category?: string;
+  /** A caption that needs the space below both the title and the amount. */
+  fullWidthCategory?: boolean;
   /** The exact decimal string, as stored. Nothing for a row that moved no money. */
   amount?: string;
   code: string;
@@ -90,6 +92,7 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
+    <slot name="leading" />
     <span v-if="$slots.date" class="sr-only"><slot name="date" /></span>
 
     <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it. On a phone, or
@@ -104,10 +107,10 @@ const linkAttrs = computed(() => {
               ? 'wrap-anywhere whitespace-normal'
               : 'truncate @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal'
           "
-          >{{ props.title }}</span
-        >
+          >{{ props.title }}<slot name="badge"
+        /></span>
         <span
-          v-if="props.category"
+          v-if="props.category && !props.fullWidthCategory"
           data-slot="transaction-row-category"
           class="text-muted-foreground truncate text-xs hyphens-auto @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal"
           >{{ props.category }}</span
@@ -139,6 +142,12 @@ const linkAttrs = computed(() => {
           >{{ props.time }}</span
         >
       </span>
+      <span
+        v-if="props.category && props.fullWidthCategory"
+        data-slot="transaction-row-category"
+        class="text-muted-foreground basis-full text-xs hyphens-none"
+        >{{ props.category }}</span
+      >
     </span>
 
     <ChevronRightIcon

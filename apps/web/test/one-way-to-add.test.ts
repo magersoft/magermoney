@@ -111,7 +111,11 @@ describe('one way to add on the open screen', () => {
   });
 
   it.each(TABS)('%s: empty, it is in the middle', async (_, screen, at, list) => {
-    await open(screen, at, { ...FILLED, [list]: [] });
+    await open(screen, at, {
+      ...FILLED,
+      ...(list === '/expenses' ? { '/budgets': [] } : {}),
+      [list]: [],
+    });
     expect(bar()).toEqual([]);
     expect(inside()).toHaveLength(1);
   });
@@ -137,9 +141,16 @@ describe('one way to add on the open screen', () => {
     expect(bar()).toEqual([]);
   });
 
+  it('keeps the bar’s when limits alone make up the outgo', async () => {
+    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/expenses': [] });
+    expect([bar().length, inside().length]).toEqual([1, 0]);
+    expect(norm('expenses-blocks')).toContain('Food');
+    expect(norm('expenses-empty-month')).toBeUndefined();
+  });
+
   it('keeps the bar’s when everything there has ended', async () => {
     const ended = (FILLED['/expenses'] as object[]).map((e) => ({ ...e, activeTo: '2021-01-01' }));
-    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/expenses': ended });
+    await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/expenses': ended, '/budgets': [] });
     expect([bar().length, inside().length]).toEqual([1, 0]);
     expect(norm('expenses-empty-month')).toBe('Сейчас ни один расход не действует.');
   });
@@ -268,7 +279,7 @@ describe('what the plan leaves', () => {
     expect(norm('plan-remainder-rule')).toBe('У дохода нет курса, остаток не посчитать');
   });
 
-  it('names what it could not count of the other two ledgers, and not of its own', async () => {
+  it('names only omissions that the open ledger has not already explained', async () => {
     const coin = (at: string) =>
       (FILLED[at] as { id: string }[]).map((e) => ({
         ...e,
@@ -286,6 +297,7 @@ describe('what the plan leaves', () => {
     for (const tab of ['income', 'expenses', 'budgets']) {
       await open(PlanPage, `/plan?tab=${tab}`, data);
       said[tab] = norm('plan-remainder');
+      if (tab === 'expenses') expect(norm('expenses-segment')).toContain('Coin /budgets');
       w!.unmount();
       document.body.innerHTML = '';
     }
@@ -295,7 +307,7 @@ describe('what the plan leaves', () => {
         said[tab]!.includes(`Coin ${at}`),
       );
     expect(named('income')).toEqual(['/expenses', '/budgets']);
-    expect(named('expenses')).toEqual(['/income-sources', '/budgets']);
+    expect(named('expenses')).toEqual(['/income-sources']);
     expect(named('budgets')).toEqual(['/income-sources', '/expenses']);
   });
 
