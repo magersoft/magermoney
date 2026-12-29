@@ -1,6 +1,7 @@
+import { clampDay, parseIso, isActiveOn, sameValue } from '@magermoney/domain';
 import { err, ok, type Result } from 'neverthrow';
 import type { IncomeSourceDto, UpdateIncomeSourceInput } from '@magermoney/contracts';
-import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import {
   assertDefaultAccount,
@@ -10,6 +11,17 @@ import {
 } from './create-income-source.js';
 import { toIncomeSourceDto } from './dto.js';
 import type { NewIncomeSource } from './income-source-repository.js';
+
+export function validPayday(source: NewIncomeSource, date: string) {
+  const { year, month } = parseIso(date);
+  return (
+    !source.separate &&
+    isActiveOn(source, date) &&
+    source.payDays.some((day) => clampDay(year, month, day) === date)
+  );
+}
+export const invalidPayday = () =>
+  new ConflictError('payday_changed', 'Check the pay schedule again');
 
 const pick = <T>(next: T | undefined, current: T): T => (next === undefined ? current : next);
 
@@ -49,6 +61,14 @@ export const updateIncomeSource =
         activeTo: pick(input.activeTo, current.activeTo),
         defaultAccountId: pick(input.defaultAccountId, current.defaultAccountId),
       };
+      const changed = !sameValue('payDays', current.payDays, merged.payDays);
+      const prior = current.paidThrough;
+      merged.paidThrough = pick(
+        input.paidThrough,
+        !changed && prior && validPayday(merged, prior) ? prior : null,
+      );
+      if (merged.paidThrough && !validPayday(merged, merged.paidThrough))
+        return err(new ValidationError('The date is not a scheduled payment', 'payday_changed'));
       const data = validateSource(merged, deps.registry);
       if (data.isErr()) return err(data.error);
       if (data.value.separate && !current.separate && (await repos.inflows.hasCredit(userId, id)))

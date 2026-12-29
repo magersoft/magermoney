@@ -5,7 +5,7 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
-import { versioned } from './edit.js';
+import { versioned, VersionSchema } from './edit.js';
 import { MonthKeySchema } from './snapshot.js';
 import { saysWhenWritten } from './written.js';
 
@@ -62,6 +62,7 @@ export const CreateInflowInputSchema = z
     ...inflowFields,
     accountId: z.uuid().optional(),
     creditedAmount: PositiveDecimalString.optional(),
+    payday: z.object({ date: IsoDateSchema, version: VersionSchema }).optional(),
     ...saysWhenWritten,
   })
   .refine((v) => v.creditedAmount === undefined || v.accountId !== undefined, CREDIT_MESSAGE)

@@ -25,6 +25,45 @@ const create = async (app: ReturnType<typeof createApp>, body: object) =>
   authed(app, 'POST', '/income-sources', body);
 
 describe('income sources', () => {
+  it('marks a cutoff, guards concurrent edits and clears them only on a changed schedule', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const patch = (input: object, version?: string) =>
+      authed(
+        app,
+        'PATCH',
+        '/income-sources/' + s.id,
+        input,
+        undefined,
+        version ? { 'record-version': version } : {},
+      );
+    const marks = { paidThrough: '2026-09-25' };
+    expect(await (await patch(marks, s.version)).json()).toMatchObject(marks);
+    expect((await patch(marks, s.version)).status).toBe(200);
+    expect((await patch({ paidThrough: null }, s.version)).status).toBe(409);
+    expect(await (await patch({ name: 'Job', payDays: [25, 10] })).json()).toMatchObject(marks);
+    for (const paidThrough of ['2026-09-12', '2025-09-25'])
+      expect((await patch({ paidThrough })).status).toBe(400);
+    expect(await (await patch({ payDays: [1, 25] })).json()).toMatchObject({ paidThrough: null });
+  });
+  it('a receipt and its explicit advance mark succeed or fail together', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const receive = (date: string) =>
+      authed(app, 'POST', '/inflows', {
+        incomeSourceId: s.id,
+        amount: '5',
+        receivedOn: '2026-09-11',
+        payday: { date, version: s.version },
+      });
+    expect((await receive('2026-09-14')).status).toBe(400);
+    expect((await receive('2026-09-25')).status).toBe(201);
+    expect((await receive('2026-10-10')).status).toBe(409);
+    expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(1);
+    expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
+      { paidThrough: '2026-09-25' },
+    ]);
+  });
   it('creates a source, sorts its pay days, derives the monthly net and lists it', async () => {
     const { app } = setup();
     const res = await create(app, salary);
