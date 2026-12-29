@@ -7,7 +7,7 @@ import {
   NonNegativeDecimalString,
 } from './common.js';
 import { ACTIVE_PERIOD_MESSAGE, endsAfterItStarts } from './income-source.js';
-import { versioned } from './edit.js';
+import { VersionSchema, versioned } from './edit.js';
 
 export const ExpensePeriodSchema = z.enum(EXPENSE_PERIODS);
 
@@ -107,3 +107,26 @@ export const UpdateExpenseInputSchema = z
   .refine(endsAfterItStarts, ACTIVE_PERIOD_MESSAGE)
   .openapi('UpdateExpenseInput');
 export type UpdateExpenseInput = z.infer<typeof UpdateExpenseInputSchema>;
+
+/** One version per row. An undo can point back to several categories. */
+export const MoveExpensesSchema = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          id: z.uuid().toLowerCase(),
+          version: VersionSchema,
+          categoryId: z.uuid().toLowerCase().optional(),
+        }),
+      )
+      .min(1)
+      .max(500),
+    newCategory: categoryFields.name.optional(),
+  })
+  .refine(
+    ({ items, newCategory }) =>
+      new Set(items.map((i) => i.id)).size === items.length &&
+      items.every((i) => (i.categoryId === undefined) === (newCategory !== undefined)),
+  )
+  .openapi('MoveExpenses');
+export type MoveExpenses = z.infer<typeof MoveExpensesSchema>;

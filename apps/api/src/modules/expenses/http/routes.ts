@@ -4,6 +4,7 @@ import {
   ExpenseCategoryInputSchema,
   ExpenseDtoSchema,
   ExpenseInputSchema,
+  MoveExpensesSchema,
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateExpenseCategoryInputSchema,
@@ -23,6 +24,7 @@ import {
 } from '../application/categories.js';
 import { deleteExpense } from '../application/delete-expense.js';
 import { toCategoryDto, toExpenseDto } from '../application/dto.js';
+import { moveExpenses } from '../application/move-expenses.js';
 import { listExpenses } from '../application/list-expenses.js';
 import { createExpense, updateExpense, type ExpenseDeps } from '../application/save-expense.js';
 
@@ -140,6 +142,23 @@ export function expenseRoutes(deps: AppDeps) {
       return createOnce(c, deps, input, (tx) =>
         createExpense({ ...uc, ...tx })(c.var.userId, input),
       );
+    },
+  );
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/expenses/move',
+      security: [{ bearer: [] }],
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(MoveExpensesSchema) },
+      responses: {
+        201: json(z.array(ExpenseDtoSchema), 'Moved expenses'),
+        ...ERRORS,
+        ...ONCE_ERRORS,
+      },
+    }),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) => moveExpenses(tx, c.var.userId, input));
     },
   );
   r.openapi(

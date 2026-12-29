@@ -264,3 +264,31 @@ describe('expenses', () => {
     expect((await app.request('/expense-categories')).status).toBe(401);
   });
 });
+
+it('moves and restores a selection atomically, refusing the entire stale selection', async () => {
+  const app = mk();
+  const create = async (name: string) =>
+    (await authed(app, 'POST', '/expenses', { ...rent, name, categoryName: name })).json();
+  const a = await create('A'),
+    b = await create('B');
+  const dest = await (await authed(app, 'POST', '/expense-categories', { name: 'C' })).json();
+  const move = (items: unknown[], uid?: string) =>
+    authed(app, 'POST', '/expenses/move', { items }, uid);
+  const items = [a, b].map(({ id, version }) => ({ id, version, categoryId: dest.id }));
+  expect((await move(items, OTHER)).status).toBe(404);
+  expect((await move([items[0], { ...items[1], version: 'old' }])).status).toBe(409);
+  const list = async () => (await authed(app, 'GET', '/expenses')).json();
+  expect(await list()).toEqual([a, b]);
+  const moved = await move(items);
+  expect(moved.status).toBe(201);
+  const next = await list();
+  expect(next).toMatchObject([{ categoryId: dest.id, isEssential: true }, { categoryId: dest.id }]);
+  expect(
+    (
+      await move(
+        [a, b].map(({ id, categoryId }, i) => ({ id, categoryId, version: next[i].version })),
+      )
+    ).status,
+  ).toBe(201);
+  expect(await list()).toMatchObject([{ categoryId: a.categoryId }, { categoryId: b.categoryId }]);
+});
