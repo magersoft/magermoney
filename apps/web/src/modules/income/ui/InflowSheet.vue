@@ -277,7 +277,11 @@ const options = computed(() => {
     receivedOn.value,
     uiLocale.value,
   );
-  return choices[0] && choices[0].value > receivedOn.value ? choices : [];
+  if (!choices[0] || choices[0].value <= receivedOn.value) return [];
+  // When the source ends after one last payment there is no later date to pick.
+  if (choices.length === 1 && chosenSource.value.activeTo)
+    choices.push({ value: 'received', label: t('income.received'), through: choices[0].value });
+  return choices;
 });
 watch([source, receivedOn, () => props.open, () => chosenSource.value?.version], () => {
   advance.value = '';

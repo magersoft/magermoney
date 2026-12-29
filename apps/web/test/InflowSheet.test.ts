@@ -33,7 +33,10 @@ const postBodies = (calls: [string, RequestInit | undefined][], path: string) =>
   calls.filter(([p, i]) => p === path && i?.method === 'POST').map(([, i]) => typedBody(i?.body));
 
 /** The fixture's source has no default account; these tests also need one that has. */
-type Source = Omit<typeof sourceDto, 'defaultAccountId'> & { defaultAccountId: string | null };
+type Source = Omit<typeof sourceDto, 'defaultAccountId' | 'activeTo'> & {
+  defaultAccountId: string | null;
+  activeTo: string | null;
+};
 
 function api(
   calls: [string, RequestInit | undefined][],
@@ -76,6 +79,28 @@ describe('InflowSheet', () => {
       await flushPromises();
       expect(postBodies(calls, '/inflows')).toMatchObject([
         { receivedOn: '2026-03-28', payday: { date: '2026-04-25', version: 'v1' } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('can mark the last payment before a source ends even without a date after it', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, activeTo: '2026-04-10', version: 'v1' };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-04-06' },
+    });
+    try {
+      await flushPromises();
+      const select = row('inflow-next-payday');
+      expect(select.element).toHaveProperty('value', '2026-04-10');
+      await select.setValue('received');
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { payday: { date: '2026-04-10', version: 'v1' } },
       ]);
     } finally {
       wrapper.unmount();
