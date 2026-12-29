@@ -1,0 +1,206 @@
+import { PushConfig, PushDevice, PushState, type Preferences } from '@magermoney/contracts/push';
+import { parse, type ApiClient } from '@/shared/api/client';
+
+export const DEVICE = 'mm:notifications';
+const SYNCED = 'mm:notifications:synced';
+const CANCEL = 'mm:notifications:cancel';
+type Device = ReturnType<typeof PushDevice.parse>;
+type State = ReturnType<typeof PushState.parse>;
+
+export function availability(
+  ios: boolean,
+  installed: boolean,
+  online: boolean,
+  supported: boolean,
+  permission: NotificationPermission,
+) {
+  if (ios && !installed) return 'install';
+  if (!supported) return 'unsupported';
+  if (!online) return 'offline';
+  return permission === 'denied' ? 'denied' : null;
+}
+
+export function problem() {
+  const ios =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return availability(
+    ios,
+    matchMedia('(display-mode: standalone)').matches ||
+      !!(navigator as Navigator & { standalone?: boolean }).standalone,
+    navigator.onLine,
+    !!navigator.serviceWorker && !!window.PushManager && !!window.Notification,
+    window.Notification?.permission ?? 'default',
+  );
+}
+function stored() {
+  const value = localStorage.getItem(DEVICE);
+  return value ? PushDevice.parse(JSON.parse(value)) : null;
+}
+export async function flushCancellation() {
+  const raw = localStorage.getItem(CANCEL);
+  if (!raw) return true;
+  try {
+    const response = await fetch(import.meta.env.VITE_API_URL + '/push/revoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: raw,
+      redirect: 'error',
+      keepalive: true,
+      signal: AbortSignal.timeout(6000),
+    });
+    if (response.ok && localStorage.getItem(CANCEL) === raw) localStorage.removeItem(CANCEL);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+export async function disconnect() {
+  const device = stored();
+  if (!device) return flushCancellation();
+  localStorage.setItem(CANCEL, JSON.stringify(device));
+  localStorage.removeItem(DEVICE);
+  localStorage.removeItem(SYNCED);
+  const remote = flushCancellation();
+  const registration = await navigator.serviceWorker?.getRegistration();
+  const sub = await registration?.pushManager?.getSubscription();
+  if (sub) await sub.unsubscribe();
+  for (const n of (await registration?.getNotifications?.()) ?? []) n.close();
+  return remote;
+}
+function fresh(owner: string): Device {
+  return { id: crypto.randomUUID(), owner, revoke: crypto.randomUUID() };
+}
+const base64 = (key: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(key)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+async function signature(sub: PushSubscription, revision: string) {
+  const { endpoint, keys } = sub.toJSON();
+  return base64(
+    await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify([endpoint, keys, revision])),
+    ),
+  );
+}
+export function connection(api: ApiClient, owner: string) {
+  let device = fresh(owner);
+  let current: State | null = null;
+  let publicKey = '';
+  const post = (path: string, data: object) =>
+    api.fetch('/push/' + path, { method: 'POST', owner, body: JSON.stringify(data) });
+  async function save(sub: PushSubscription, preferences: Preferences) {
+    if (stored()?.id !== device.id) throw new Error('Device changed');
+    const { endpoint, keys } = sub.toJSON();
+    current = await parse(
+      await post('save', {
+        ...device,
+        endpoint,
+        keys,
+        preferences,
+        revision: current?.revision ?? null,
+      }),
+      PushState,
+    );
+    if (stored()?.id !== device.id) {
+      // Registration crossed a sign-out.
+      await fetch(import.meta.env.VITE_API_URL + '/push/revoke', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(device),
+        keepalive: true,
+      });
+      throw new Error('Device changed');
+    }
+    localStorage.setItem(SYNCED, await signature(sub, current.revision));
+    return current.preferences;
+  }
+  async function load(locale: Preferences['locale']) {
+    const existing = stored();
+    if (existing && existing.owner !== owner) await disconnect();
+    if (!(await flushCancellation())) throw new Error('Cancellation pending');
+    device = stored() ?? fresh(owner);
+    const config = await parse(await post('state', device), PushConfig);
+    publicKey = config.publicKey;
+    current = config.current;
+    if (!stored() || stored()?.id !== device.id) return null;
+    const sub = await (
+      await navigator.serviceWorker.getRegistration()
+    )?.pushManager.getSubscription();
+    const key = sub?.options.applicationServerKey;
+    if (
+      !sub ||
+      !current ||
+      Notification.permission !== 'granted' ||
+      (key && base64(key) !== publicKey)
+    ) {
+      await disconnect();
+      current = null;
+      device = fresh(owner);
+      return null;
+    }
+    const preferences = {
+      ...current.preferences,
+      locale,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+    // The browser may have replaced the endpoint or encryption keys while no page was open.
+    if (
+      current.preferences.locale === locale &&
+      current.preferences.zone === preferences.zone &&
+      localStorage.getItem(SYNCED) === (await signature(sub, current.revision))
+    )
+      return preferences;
+    return save(sub, preferences);
+  }
+  async function enable(preferences: Preferences) {
+    if (
+      Notification.permission !== 'granted' &&
+      (await Notification.requestPermission()) !== 'granted'
+    )
+      return null;
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration?.active) throw new Error('Worker unavailable');
+    if (stored()) throw new Error('Device changed');
+    device = fresh(owner);
+    current = null;
+    localStorage.setItem(DEVICE, JSON.stringify(device));
+    try {
+      const prior = await registration.pushManager.getSubscription();
+      if (prior) await prior.unsubscribe();
+      const sub = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: publicKey,
+      });
+      return await save(sub, preferences);
+    } catch (e) {
+      if (stored()?.id === device.id) await disconnect();
+      throw e;
+    }
+  }
+  return {
+    load,
+    enable,
+    async change(preferences: Preferences) {
+      const sub = await (
+        await navigator.serviceWorker.getRegistration()
+      )?.pushManager.getSubscription();
+      if (!sub) throw new Error('Subscription lost');
+      return save(sub, preferences);
+    },
+    async test() {
+      return (await post('test', device)).ok;
+    },
+  };
+}
+export async function refresh(api: ApiClient, owner: string | null, locale: string) {
+  await flushCancellation();
+  if (!owner || !stored()) return;
+  if (stored()?.owner !== owner || window.Notification?.permission === 'denied') {
+    await disconnect();
+    return;
+  }
+  if (!problem()) await connection(api, owner).load(locale === 'en' ? 'en' : 'ru');
+}

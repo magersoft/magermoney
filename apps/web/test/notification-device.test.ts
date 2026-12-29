@@ -1,0 +1,38 @@
+import { it, expect, vi, afterEach } from 'vitest';
+import { availability, disconnect, flushCancellation, DEVICE } from '@/shared/notifications/device';
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+it('explains why this browser cannot subscribe without asking', () => {
+  expect(availability(true, false, true, false, 'default')).toBe('install');
+  expect(availability(true, true, false, true, 'granted')).toBe('offline');
+  expect(availability(false, false, true, false, 'default')).toBe('unsupported');
+  expect(availability(true, true, true, true, 'denied')).toBe('denied');
+  expect(availability(false, false, true, true, 'default')).toBeNull();
+});
+it('unsubscribes locally and retries only the cancellation after offline sign-out', async () => {
+  const unsubscribe = vi.fn(async () => true);
+  const request = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ ok: true });
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('navigator', {
+    serviceWorker: {
+      getRegistration: async () => ({
+        pushManager: { getSubscription: async () => ({ unsubscribe }) },
+      }),
+    },
+  });
+  const device = {
+    id: crypto.randomUUID(),
+    owner: crypto.randomUUID(),
+    revoke: crypto.randomUUID(),
+  };
+  localStorage.setItem(DEVICE, JSON.stringify(device));
+  await disconnect();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(DEVICE)).toBeNull();
+  await flushCancellation();
+  await flushCancellation();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1]?.[1].body).toBe(JSON.stringify(device));
+});
