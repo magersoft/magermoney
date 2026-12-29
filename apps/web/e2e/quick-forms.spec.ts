@@ -843,3 +843,28 @@ for (const [width, height, keys, least] of [
     }
     await context.close();
   });
+
+test('after the primary ends the plus records personal income without changing the source', async ({
+  page,
+  person,
+}) => {
+  const base = { grossAmount: '50', currency: 'EUR' };
+  await person.api('POST', '/income-sources', {
+    ...base,
+    name: 'Past job',
+    isPrimary: true,
+    activeFrom: '2024-01-01',
+    activeTo: '2024-12-31',
+  });
+  await person.api('POST', '/income-sources', { ...base, name: 'A studio', separate: true });
+  const own = await (await person.api('POST', '/income-sources', { ...base, name: 'Work' })).json();
+  await enter(page, person);
+  await plus(page);
+  await kind(page, 'inflow');
+  await expect(page.getByTestId('inflow-source').locator('select')).toHaveValue(own.id);
+  await amountOf(page).fill('77');
+  await confirmOf(page).click();
+  await expect(sheetOf(page)).toBeHidden();
+  const rows = await (await person.api('GET', '/inflows')).json();
+  expect(rows).toMatchObject([{ incomeSourceId: own.id }]);
+});

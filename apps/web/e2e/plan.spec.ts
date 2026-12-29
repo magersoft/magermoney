@@ -245,3 +245,34 @@ test('separate income is recorded without an account and counted only beside ann
   expect(sizes).toHaveLength(3);
   expect(sizes[0]).toBeGreaterThan(Math.max(...sizes.slice(1)));
 });
+
+test.describe('a new form while the API is still being deployed', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('an older server saves one ordinary source and the form warns about the missing flag', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    await person.createAccount('Everyday');
+    await page.goto('/');
+    await person.openSession(page);
+    await page.route(environment.api + '/income-sources', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const input = route.request().postDataJSON();
+      delete input.separate;
+      const response = await route.fetch({ postData: input });
+      const json = await response.json();
+      delete json.separate;
+      await route.fulfill({ response, json });
+    });
+    await page.goto('/plan/income/new');
+    await page.getByTestId('source-name').locator('input').fill('Studio');
+    await page.getByTestId('source-separate').getByRole('switch').click();
+    await page.getByTestId('form-submit').click();
+    await expect(page.getByText(/Сервер не подтвердил отдельный учёт/)).toBeVisible();
+    await expect(page.getByTestId('source-record-inflow')).toBeVisible();
+    const rows = await (await person.api('GET', '/income-sources')).json();
+    expect(rows).toMatchObject([{ name: 'Studio', separate: false }]);
+  });
+});
