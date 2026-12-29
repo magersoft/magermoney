@@ -1,13 +1,13 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
-import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { QueryClient, QueryObserver, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import en from '../src/locales/en.json' with { type: 'json' };
 import ru from '../src/locales/ru.json' with { type: 'json' };
 import { useWriteWords } from '../src/app/write-words.js';
 import { ApiError, NotSentError } from '../src/shared/api/client.js';
-import { DeletionUnknownError, useDeletion } from '../src/shared/api/deletion.js';
+import { DeletionUnknownError, REREAD_FOR, useDeletion } from '../src/shared/api/deletion.js';
 import { SavedBeforeError } from '../src/shared/api/idempotency.js';
 import { lateAnswers, tellLate } from '../src/shared/api/late-answers.js';
 import { retryWhileOnline } from '../src/shared/api/offline-write.js';
@@ -585,4 +585,40 @@ it('is told of at twelve seconds and let go of at forty-five: before Safari drop
 it('knows a silence inside a delete nobody knows the end of', () => {
   expect(isSilentWrite(new DeletionUnknownError(new SilentWriteError()))).toBe(true);
   expect(isSilentWrite(new DeletionUnknownError(new TypeError('Failed to fetch')))).toBe(false);
+});
+
+describe('a delete whose lists do not come again', () => {
+  /** On screen, and silent from the second reading on. */
+  function silentList() {
+    let reads = 0;
+    const list = new QueryObserver(qc, {
+      queryKey: ['accounts'],
+      queryFn: () => (++reads === 1 ? ['a'] : new Promise<string[]>(() => undefined)),
+    });
+    onTestFinished(list.subscribe(() => undefined));
+  }
+
+  it.each([
+    ['done', () => Promise.resolve()],
+    ['refused', () => Promise.reject(new ApiError(409, 'record_changed', ''))],
+  ])('tells how it ended without them: %s', async (ending, send) => {
+    inScope(useWriteWords);
+    silentList();
+    await pass(0);
+    const { remove } = inScope(() =>
+      useDeletion(send, { record: 'goals', lists: [['accounts']], drop: () => undefined }),
+    );
+    let told = '';
+    void remove({ id: '1' }).then(
+      () => (told = 'done'),
+      () => (told = 'refused'),
+    );
+    await pass(1000);
+    /* A moment for them: what is said next is worded by what they are now. */
+    expect(told).toBe('');
+    await pass(REREAD_FOR);
+    expect(told).toBe(ending);
+    await pass(TELL_AFTER);
+    expect(toast).not.toHaveBeenCalled();
+  });
 });
