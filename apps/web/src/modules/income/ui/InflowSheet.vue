@@ -87,6 +87,8 @@ const props = withDefaults(
      * twice. These are the words that say so under the field.
      */
     held?: string;
+    /** When the money came, where that is known better than «today»: the day of the balance that has it. */
+    day?: string;
     inflow?: InflowDto;
     types?: readonly SegmentedOption[];
     type?: string;
@@ -105,6 +107,7 @@ const props = withDefaults(
   {
     sourceId: undefined,
     held: undefined,
+    day: undefined,
     inflow: undefined,
     types: () => [],
     type: '',
@@ -220,7 +223,7 @@ const note = ref('');
 
 const today = useToday();
 watch(today, (now) => {
-  if (!dateTouched.value && !props.inflow) receivedOn.value = now;
+  if (!dateTouched.value && !props.inflow) receivedOn.value = props.day ?? now;
 });
 const currentSources = computed(() =>
   sources.value.filter(
@@ -323,7 +326,7 @@ function reset() {
   amountTyped.value = false;
   paid.fresh();
   arrived.fresh();
-  receivedOn.value = i?.receivedOn ?? todayIso();
+  receivedOn.value = i?.receivedOn ?? props.day ?? todayIso();
   dateTouched.value = !props.inflow && props.draft?.receivedOn !== undefined;
   accountId.value = i ? (i.accountId ?? NO_ACCOUNT) : usualAccount(chosenSource.value);
   accountTouched.value = false;

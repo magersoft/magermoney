@@ -211,6 +211,7 @@ function mountPage(
     assets?: unknown[];
     budgets?: unknown[];
     transfers?: unknown[];
+    journal?: unknown[];
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -229,6 +230,7 @@ function mountPage(
     if (path === '/me/currencies') return json(connected);
     if (path.startsWith('/rates')) return json(rateRows);
     if (path === '/accounts') return json(data.accounts ?? [account]);
+    if (path.startsWith(`/accounts/${ACCOUNT}/balances`)) return json(data.journal ?? []);
     if (path.startsWith('/income-sources')) return json(data.sources);
     if (path.startsWith('/inflows')) return json(data.inflows);
     if (path === '/expenses') return json(data.expenses);
@@ -860,7 +862,7 @@ describe('DashboardPage', () => {
         expect(w.getComponent(InflowSheet).props()).toMatchObject({
           open: true,
           sourceId: SRC,
-          held: expect.stringContaining('Если деньги уже в остатке, счёт не нужен'),
+          held: expect.stringMatching(/^Если деньги уже в остатке, счёт не нужен\. Если остаток /),
         });
       });
 
@@ -873,10 +875,15 @@ describe('DashboardPage', () => {
       it.each([
         {
           what: 'the balance is from yesterday',
-          over: { accounts: [{ ...account, balanceRecordedAt: '2026-09-16T08:00:00.000Z' }] },
+          over: {
+            accounts: [
+              { ...account, balance: '950', balanceRecordedAt: '2026-09-16T08:00:00.000Z' },
+            ],
+          },
         },
         {
           what: 'the pay is recorded',
+          plan: true,
           over: {
             accounts: [{ ...account, balance: '3950' }],
             inflows: [{ ...pay, receivedOn: '2026-09-17', createdAt: written }],
@@ -895,11 +902,12 @@ describe('DashboardPage', () => {
             ],
           },
         },
-      ])('is as on any other day where $what', async ({ over }) => {
+      ])('asks for nothing where $what', async ({ over, plan = false }) => {
         const w = await open({ ...payDay, ...over });
         expect(reason(w)).toBeUndefined();
         expect(w.find(line).exists()).toBe(false);
-        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(true);
+        /* And calls nothing «on plan» until the pay itself is there. */
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(plan);
       });
 
       it('does not ask for pay that is on its way already', async () => {
@@ -939,6 +947,193 @@ describe('DashboardPage', () => {
         expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         expect(w.text()).not.toContain('в день');
       });
+    });
+
+    describe('before a pay day', () => {
+      /* 400 has gone by the 14th, and on the 16th the balance is up by the 340 due on the 20th. */
+      const entry = (n: number, day: string, amount: string, origin = 'manual') => ({
+        id: `9090909${n}-9090-4090-8090-909090909090`,
+        accountId: ACCOUNT,
+        transferId: null,
+        amount,
+        recordedAt: `${day}T08:00:00.000Z`,
+        note: null,
+        origin,
+      });
+      const journal = [
+        entry(3, '2026-09-16', '940'),
+        entry(2, '2026-09-14', '600'),
+        entry(1, '2026-09-10', '1000'),
+      ];
+      const early = {
+        ...kept,
+        sources: [{ ...sourceDto, grossAmount: '340', netMonthly: '340', payDays: [20] }],
+        accounts: [{ ...account, balance: '940', balanceRecordedAt: '2026-09-16T08:00:00.000Z' }],
+        journal,
+      };
+      const line = '[data-testid="vessel-pay-today"]';
+
+      it('says that the pay may be in already, and records it on the day of the balance', async () => {
+        const w = await open(early);
+        expect(reason(w)).toBeUndefined();
+        expect(at(w, 'vessel-headline')).toContain('250,00');
+        expect(at(w, 'vessel-pay-today')).toMatch(/^Возможно, выплата уже на счёте/);
+        expect(at(w, 'vessel-pay-today')).toContain('«Свободно» завышено');
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
+        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
+        expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
+        const { InflowSheet } = await import('../src/modules/income/index.js');
+        await w.get('[data-testid="vessel-pay-action"]').trigger('click');
+        expect(w.getComponent(InflowSheet).props()).toMatchObject({
+          open: true,
+          sourceId: SRC,
+          day: '2026-09-16',
+          held: 'Если деньги уже в остатке, счёт не нужен.',
+        });
+      });
+
+      it.each([
+        {
+          what: 'the balance was moved by a transfer',
+          over: { journal: [entry(3, '2026-09-16', '940', 'transfer'), ...journal.slice(1)] },
+        },
+        {
+          what: 'the pay is recorded',
+          over: {
+            inflows: [
+              {
+                ...pay,
+                amount: '340',
+                receivedOn: '2026-09-16',
+                createdAt: '2026-09-16T09:00:00.000Z',
+              },
+            ],
+          },
+        },
+        {
+          what: 'the balance only went down',
+          over: { journal: [entry(3, '2026-09-16', '940'), entry(1, '2026-09-10', '1000')] },
+        },
+        {
+          what: 'the pay day is far off',
+          over: { sources: [{ ...sourceDto, grossAmount: '340', payDays: [27] }] },
+        },
+      ])('is as on any other day where $what', async ({ over }) => {
+        const w = await open({ ...early, ...over });
+        expect(reason(w)).toBeUndefined();
+        expect(w.find(line).exists()).toBe(false);
+        expect(w.find('[data-testid="vessel-state"]').exists()).toBe(true);
+      });
+
+      /** The figure is there, and nothing that the journal could take back. */
+      const waits = (w: ReturnType<typeof mountPage>) => {
+        expect(at(w, 'vessel-headline')).toContain('250,00');
+        expect(w.find(line).exists()).toBe(false);
+        expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
+        for (const id of ['vessel-state', 'vessel-per-day'])
+          expect(w.get(`[data-testid="${id}"]`).classes(), id).toContain('invisible');
+      };
+
+      it('does not wait for the journal, and says nothing it may take back', async () => {
+        const failed = mountPage(early, `/accounts/${ACCOUNT}/balances`);
+        await flushPromises();
+        waits(failed);
+        inFlight = (path) => path.includes('/balances');
+        waits(await open(early));
+        inFlight = () => false;
+        const w = await open({ ...early, journal: [entry(3, '2026-09-16', '940'), journal[2]!] });
+        expect(at(w, 'vessel-pace')).toContain('меньше, чем по плану');
+        for (const id of ['vessel-state', 'vessel-per-day'])
+          expect(w.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
+      });
+
+      it('says as little while a balance is newer than its journal: it was written without a connection', async () => {
+        const [card] = early.accounts;
+        const quiet = [entry(3, '2026-09-16', '980'), journal[2]!];
+        waits(await open({ ...early, journal: quiet }));
+        waits(
+          await open({
+            ...early,
+            accounts: [{ ...card!, balanceRecordedAt: '2026-09-17T08:00:00.000Z' }],
+            journal: [entry(3, '2026-09-16', '940'), journal[2]!],
+          }),
+        );
+      });
+
+      it('takes the day of a balance where the person is, and not in Greenwich', async () => {
+        vi.stubEnv('TZ', 'Asia/Tokyo');
+        try {
+          const recordedAt = '2026-09-15T20:00:00.000Z';
+          const [card] = early.accounts;
+          const w = await open({
+            ...early,
+            accounts: [{ ...card!, balanceRecordedAt: recordedAt }],
+            journal: [{ ...journal[0]!, recordedAt }, ...journal.slice(1)],
+          });
+          await w.get('[data-testid="vessel-pay-action"]').trigger('click');
+          const { InflowSheet } = await import('../src/modules/income/index.js');
+          expect(w.getComponent(InflowSheet).props('day')).toBe('2026-09-16');
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      });
+
+      it('says nothing while the journal of another account is not there: the money may be from it', async () => {
+        const [card] = early.accounts;
+        const [closed] = kept.snapshots;
+        const both = {
+          ...early,
+          accounts: [card!, { ...card!, id: second, name: 'Cash', balance: '1000' }],
+          snapshots: [
+            {
+              ...closed!,
+              balances: [
+                ...closed!.balances,
+                { accountId: second, amount: '1000', currency: 'USD' },
+              ],
+            },
+          ],
+        };
+        expect((await open(both)).find(line).exists()).toBe(true);
+        const w = mountPage(both, `/accounts/${second}/balances`);
+        await flushPromises();
+        waits(w);
+      });
+
+      it('asks for no journal on an ordinary day', async () => {
+        paths.length = 0;
+        await open({ ...early, sources: [{ ...sourceDto, payDays: [27] }] });
+        expect(paths.filter((path) => path.includes('/balances'))).toEqual([]);
+      });
+
+      it('is told by an amount, so the page is the same with and without it while they are hidden', async () => {
+        stillClock(new Date('2026-09-17T09:00:00.000Z'));
+        const plain = { ...early, journal: [] };
+        const hidden = amountsSwitch(false);
+        const [said, silent] = [await open(early), await open(plain)];
+        expect(page(said)).not.toEqual(page(silent));
+        hidden.value = true;
+        await flushPromises();
+        expect(page(said)).toEqual(page(silent));
+        expect(said.find(line).exists()).toBe(false);
+        hidden.value = false;
+      });
+    });
+
+    it('does not say on the pay day that less has gone, whenever the balances are from', async () => {
+      const before = [
+        { ...account, balance: '950', balanceRecordedAt: '2026-09-16T08:00:00.000Z' },
+      ];
+      const paid = (day: number) =>
+        open({ ...kept, accounts: before, sources: [{ ...sourceDto, payDays: [day] }] });
+      const [due, plain] = [await paid(17), await paid(27)];
+      expect(at(due, 'vessel-pace')).toBe('7-й день из 30.');
+      expect(at(plain, 'vessel-pace')).toContain('меньше, чем по плану');
+      /* Nor that it is on plan, or how much there is for a day. */
+      for (const id of ['vessel-state', 'vessel-per-day']) {
+        expect(due.find(`[data-testid="${id}"]`).exists(), id).toBe(false);
+        expect(plain.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
+      }
     });
 
     it('counts a charge of today as still ahead, and says so', async () => {

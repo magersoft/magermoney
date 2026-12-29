@@ -2,6 +2,7 @@ import { isActiveOn } from './active-period.js';
 import type { Budget } from './budget.js';
 import { addDays, addMonthsToDay, daysBetween, type YearMonth } from './calendar.js';
 import { owedPayouts } from './close-reminder.js';
+import { earlyPay, journalsForPay, type Journals, type PayEarly } from './early-pay.js';
 import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
 import { PAYDAY_LOOKAHEAD_DAYS, perDay } from './income-source.js';
 import { Money } from './money.js';
@@ -111,6 +112,10 @@ export interface PlanWithFact {
    * today may hold it: then `free` is too much by as much.
    */
   payToday: string[];
+  /** The same of pay due in the next days, or since the last balance, that a balance seems to hold (`earlyPay`). */
+  payEarly: PayEarly[];
+  /** A pay day is today and its pay is not recorded, whatever the balances: the pace says nothing. */
+  payDue: boolean;
   /** Whether the money is there: for all the plan leaves, for the charges only, or not even for them. */
   cash: 'enough' | 'tight' | 'short' | null;
 }
@@ -124,6 +129,8 @@ export interface PlanProgressInput extends Omit<OutflowsInput, 'previous'> {
   budgets: readonly Budget[];
   /** From how many days on a balance is old: the app's one rule for it. */
   oldAfter: number;
+  /** The journals of the Accounts `earlyPayAccounts` names; without them no early pay is noticed. */
+  journals?: Journals | undefined;
 }
 
 const add = (a: Money, b: Money): Money => a.add(b)._unsafeUnwrap();
@@ -282,6 +289,20 @@ function withoutFact(input: PlanProgressInput, why: NoFactReason): PlanWithoutFa
   };
 }
 
+/** Whether the pay of today is still to be recorded, for any of the sources. */
+const isPayDue = ({ sources, inflows, today }: PlanProgressInput, from: IsoDate): boolean =>
+  sources.some((source) =>
+    owedPayouts({ source, inflows, from: from < today ? from : today, to: today, today }).some(
+      (x) => x.payout.date === today,
+    ),
+  );
+
+/** Whose journals `planProgress` needs besides, to notice pay that came early. None on an ordinary day. */
+export function earlyPayAccounts(input: PlanProgressInput): string[] {
+  const previous = input.snapshots.at(-1);
+  return previous?.kind === 'closed' ? journalsForPay({ ...input, previous }) : [];
+}
+
 /**
  * How the month's plan is doing: what has gone, what is still to be charged and
  * what is free, or the plan alone with the reason why there is no fact.
@@ -388,6 +409,10 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     uneven: mixed.behind,
     dueToday: mixed.dueToday,
     payToday: found.value.payToday,
+    payEarly: earlyPay({ ...input, previous }, (after, to) =>
+      add(p.between(after, to), spread(add(p.undated, p.budgets), daysBetween(after, to), days)),
+    ),
+    payDue: isPayDue(input, period.from),
     status: left.isNegative() ? 'over' : isBelow(expected.round(), outflows) ? 'near' : 'ok',
     cash: room && (room.isNegative() ? 'short' : byCash ? 'tight' : 'enough'),
   };

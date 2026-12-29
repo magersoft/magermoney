@@ -10,13 +10,16 @@ import {
   type CloseReminder,
   type CurrencyRegistry,
   type DatedAccount,
+  type Journals,
   type OwnTransfer,
 } from '@magermoney/domain';
 import {
   OLD_AFTER,
   declaredAt,
+  oldestFirst,
   toAccount,
   useAccounts,
+  useBalanceJournals,
   useCapitalSummary,
 } from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
@@ -34,7 +37,12 @@ import {
 import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
-import { buildDashboard, type DashboardModel } from './build-dashboard';
+import {
+  buildDashboard,
+  payJournals,
+  type DashboardInput,
+  type DashboardModel,
+} from './build-dashboard';
 import { localDay, useToday } from '@/shared/dates/today';
 
 const dated = (dto: AccountDto, registry: CurrencyRegistry): DatedAccount => {
@@ -134,7 +142,7 @@ export function useDashboard(): {
    * Ones that failed or wait for a connection leave the plan without a fact,
    * and Home is never held back by them.
    */
-  const model = computed(() =>
+  const known = computed<DashboardInput | undefined>(() =>
     snapshots.isLoading.value ||
     transfers.isLoading.value ||
     !assets.isLoaded.value ||
@@ -143,7 +151,7 @@ export function useDashboard(): {
     !budgets.isLoaded.value ||
     !inflows.isLoaded.value
       ? undefined
-      : buildDashboard({
+      : {
           capital: capital.summary.value,
           accounts: accounts.accounts.value.map((a) => dated(a, registry.value)),
           assets: assets.assets.value,
@@ -160,7 +168,31 @@ export function useDashboard(): {
           oldAfter: OLD_AFTER,
           savings: savings.months.value,
           months: months.value ?? [],
-        }),
+        },
+  );
+  /*
+   * Asked for only in the days before a pay day, when a balance has just been
+   * written. Home waits for none of them: without them it says less, not wrong.
+   */
+  const wanted = computed(() => (known.value ? payJournals(known.value) : []));
+  const read = useBalanceJournals(wanted);
+  const journals = computed<Journals | undefined>(() => {
+    if (read.isLoading.value || read.isError.value) return undefined;
+    const currencies = new Map(known.value?.accounts.map((a) => [a.id, a.balance.currency]));
+    return new Map(
+      wanted.value.map((id, i) => [
+        id,
+        oldestFirst(read.journals.value[i] ?? []).map((e) => ({
+          amount: Money.of(e.amount, currencies.get(id)!),
+          on: localDay(e.recordedAt),
+          at: e.recordedAt,
+          byHand: e.origin === 'manual',
+        })),
+      ]),
+    );
+  });
+  const model = computed(
+    () => known.value && buildDashboard({ ...known.value, journals: journals.value }),
   );
   /* Every number here is derived from all of these at once, so one that is
    * missing makes the whole screen wrong rather than incomplete. */

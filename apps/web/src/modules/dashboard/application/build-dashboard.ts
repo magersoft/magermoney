@@ -2,6 +2,7 @@ import {
   addDays,
   assetsTotal,
   daysBetween,
+  earlyPayAccounts,
   isActiveOn,
   mondayOf,
   nextPayday,
@@ -14,12 +15,14 @@ import {
   type Account,
   type Asset,
   type Budget,
+  type Currency,
   type CurrencyRegistry,
   type DatedAccount,
   type Expense,
   type IncomeSource,
   type Inflow,
   type IsoDate,
+  type Journals,
   type Money,
   type OwnTransfer,
   type PlanPeriod,
@@ -51,6 +54,8 @@ export interface DashboardInput {
   transfers: readonly OwnTransfer[] | null;
   /** Null for the same reason. */
   snapshots: readonly Snapshot[] | null;
+  /** The journals of the accounts `payJournals` names; absent until every one of them has come. */
+  journals?: Journals | undefined;
   /** Today's rates. */
   table: RateTable | undefined;
   registry: CurrencyRegistry;
@@ -111,6 +116,8 @@ export interface DashboardModel {
   owed: Money[];
   since: SinceClose | null;
   progress: VesselProgress;
+  /** The journals that tell whether pay came early are not there, or are older than the balances. */
+  payUnseen: boolean;
   /** The month since the latest close; null while none was closed in the app. */
   period: PlanPeriod | null;
   /** A yearly payment falls in that month, in full inside its plan. */
@@ -208,13 +215,43 @@ function progressOf(
   return alone.kind === 'plan' ? { ...alone, why: { code: 'not-loaded' }, closable: null } : alone;
 }
 
+const planInput = (input: DashboardInput, table: RateTable, display: Currency) => ({
+  accounts: input.accounts,
+  assets: input.assets,
+  sources: input.sources,
+  expenses: input.expenses,
+  budgets: input.budgets,
+  inflows: input.inflows,
+  journals: input.journals,
+  table,
+  display,
+  today: input.today,
+  oldAfter: input.oldAfter,
+});
+
+/** Whose journals tell whether a pay came before its pay day: nobody's on an ordinary day. */
+export function payJournals(input: DashboardInput): string[] {
+  const { snapshots, transfers, table } = input;
+  const display = input.registry.get(input.display).unwrapOr(null);
+  return snapshots && transfers && table && display
+    ? earlyPayAccounts({ ...planInput(input, table, display), snapshots, transfers })
+    : [];
+}
+
+/** An account that was written down since its journal was read, without a connection say, is in no journal yet. */
+const isUnseen = ({ accounts, journals }: DashboardInput, id: string): boolean => {
+  const { balance, updatedAt } = accounts.find((a) => a.id === id)!;
+  const last = journals?.get(id)?.at(-1);
+  return !last || !last.amount.amount.eq(balance.amount) || (!!updatedAt && last.at < updatedAt);
+};
+
 /** Pure: the whole home screen. Undefined while capital, rates or the display currency are missing. */
 export function buildDashboard(input: DashboardInput): DashboardModel | undefined {
   const { capital, accounts, assets, sources, expenses, budgets, inflows, table, today } = input;
   const display = input.registry.get(input.display).unwrapOr(null);
   if (!capital || !table || !display) return undefined;
 
-  const { snapshots, oldAfter, months = [] } = input;
+  const { snapshots, months = [] } = input;
   const closed = snapshots?.at(-1);
   const active = accounts.filter((a) => !a.archived);
   const spending = active.filter((a) => a.isSpending);
@@ -224,18 +261,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
 
   const period = closed?.kind === 'closed' ? planPeriod(closed.takenOn) : null;
 
-  const progress = progressOf(input, {
-    accounts,
-    assets,
-    sources,
-    expenses,
-    budgets,
-    inflows,
-    table,
-    display,
-    today,
-    oldAfter,
-  });
+  const progress = progressOf(input, planInput(input, table, display));
   const why = progress.kind === 'plan' ? progress.why : null;
   const recorded = why && 'inflows' in why ? why.inflows[0] : undefined;
 
@@ -248,6 +274,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     owed: debtsOf(capital.groups.flatMap((g) => g.accounts)),
     since: now?.against ? now : null,
     progress,
+    payUnseen: payJournals(input).some((id) => isUnseen(input, id)),
     inflowSource: inflows.find((f) => f.id === recorded)?.incomeSourceId ?? null,
     period,
     yearlyDue:

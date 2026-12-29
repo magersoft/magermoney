@@ -109,7 +109,7 @@ class ByCurrency {
  * came after, so a balance written before it does not. `accountId` is where the
  * money is known to go; without it all the active Accounts have to agree.
  */
-function heldBy(
+export function heldBy(
   accounts: readonly DatedAccount[],
   day: IsoDate,
   accountId: string | null,

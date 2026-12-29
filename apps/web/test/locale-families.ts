@@ -45,6 +45,8 @@ const families = {
   'dashboard.vessel.state': ['ok', 'near', 'over', 'tight', 'short', 'plan', 'hidden'],
   'dashboard.vessel.pace': ['less', 'more', 'even', 'lessOn', 'moreOn', 'evenOn', 'hidden', 'cash'],
   'dashboard.vessel.payToday': ['free', 'gone'],
+  'dashboard.vessel.payEarly': ['free', 'gone'],
+  'dashboard.vessel.held': ['early', 'any'],
   'dashboard.vessel.why': [
     'noClose',
     'noCloseYet',
