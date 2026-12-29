@@ -390,6 +390,15 @@ test('updates a live goal as the plan grows and never falls back to a deleted so
     taxRate: '0.2',
     payDays: [10],
   });
+  const separate = await made(person, '/income-sources', {
+    ...since,
+    name: 'Отдельный',
+    grossAmount: '500',
+    taxRate: '0',
+    payDays: [5],
+    separate: true,
+  });
+  expect(separate).toBeTruthy();
   const { goal } = await saving(person, null, 'Резерв');
   await enter(page, person);
   const mode = page.getByTestId('goal-mode').locator('select');
@@ -409,6 +418,9 @@ test('updates a live goal as the plan grows and never falls back to a deleted so
   await page.goto('/goals/' + goal + '/edit');
   await mode.selectOption('income');
   await page.getByTestId('goal-source').locator('select').selectOption(source);
+  await expect(
+    page.getByTestId('goal-source').locator('option[value="' + separate + '"]'),
+  ).toHaveCount(0);
   await page.getByTestId('goal-percent').locator('input').fill('25');
   await expect(page.getByTestId('goal-form-result')).toContainText(/4\s?800/);
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
@@ -420,6 +432,15 @@ test('updates a live goal as the plan grows and never falls back to a deleted so
   await page.goto('/goals/' + goal);
   await expect(page.getByTestId('goal-unavailable')).toContainText('Источник дохода');
   await expect(page.getByTestId('goal-of')).toHaveCount(0);
+  await page.goto('/goals/' + goal + '/edit');
+  await page.getByTestId('goal-name').getByRole('textbox').fill('Новый резерв');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('/goals/' + goal + '$'));
+  const all = await (await person.api('GET', '/goals')).json();
+  expect(all.find((g: Made) => g.id === goal)).toMatchObject({
+    name: 'Новый резерв',
+    targetRule: { kind: 'income', sourceId: source },
+  });
 });
 
 test('an offline link cannot erase a newer claim on the same account', async ({
