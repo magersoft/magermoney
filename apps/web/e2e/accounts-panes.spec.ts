@@ -436,7 +436,7 @@ test.describe('One finger over the accounts', () => {
     };
     // Playwright exposes genuine touch drags only in Chromium. WebKit also gets
     // real taps, a mouse drag, and a check of the browser's allowed pan directions.
-    await expect(strip).toHaveCSS('touch-action', 'auto');
+    await expect(strip).toHaveCSS('touch-action', 'pan-x pan-y');
     if (cdp) {
       const y = (await strip.boundingBox())!.y + 30;
       await swipe(y, false);

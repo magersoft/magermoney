@@ -253,6 +253,7 @@ function keyboard(e: KeyboardEvent) {
 <style scoped>
 .deck {
   display: flex;
+  touch-action: pan-x pan-y;
   gap: 10px;
   margin-inline: -1rem;
   padding: 4px 1rem 8px;

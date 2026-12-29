@@ -78,7 +78,7 @@ const lockup = (money: Money) => ({
       <AccountKindMark :fill="fill" :kind="row.kind" class="mt-0.5" />
       <span class="min-w-0 flex-1">
         <span class="block text-base leading-6 break-words">{{ row.name }}</span>
-        <span class="block text-sm text-muted-foreground">
+        <span class="block text-sm text-muted-foreground break-words">
           <span v-if="row.pinned" data-slot="account-pinned">
             <StarIcon aria-hidden="true" class="inline size-3.5 fill-current align-[-0.1em]" />
             <span class="sr-only">{{ t('accounts.pinned') }}</span>
@@ -87,7 +87,7 @@ const lockup = (money: Money) => ({
         </span>
         <span
           v-if="age"
-          class="block text-sm text-muted-foreground"
+          class="block text-sm text-muted-foreground break-words"
           data-testid="account-row-old"
           >{{ age }}</span
         >
