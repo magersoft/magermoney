@@ -24,11 +24,12 @@ time by recording a receipt or explicitly saying that payment never came.
 After either answer, run the same check again. The conversation keeps the
 absent dates until it ends. They are never stored as money.
 
-For the requested advance, an unused recent receipt is sufficient. A
-receipt already matched to the last pay day must cover that share and all
-the scheduled shares through the selected cutoff in the same currency.
-Otherwise ask whether to record money or confirm it is already included.
-A single transfer can therefore cover several dates even on a pay day.
+For the requested advance, sum recent unmatched receipts and those matched
+to the last past pay day. Count only the source currency and receipts after
+the last close. The sum must cover that past share and every scheduled share
+through the selected cutoff, even those marked on an earlier tap. An absent
+date costs nothing. Otherwise ask once for all newly selected dates.
+Recompute the question from the live list, including unsent receipts.
 A covered day does not become overdue when it passes.
 
 Monthly income, balances and closed months stay as recorded. Removing a

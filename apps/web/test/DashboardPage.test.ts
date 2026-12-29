@@ -405,6 +405,19 @@ describe('DashboardPage', () => {
     );
     expect(document.querySelector('[data-testid="inflow-next-payday"]')).toBeNull();
   });
+  it('names every newly covered date in one question for a choice two pay days ahead', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
+      inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
+    });
+    await w.get('[data-testid="next-payday"] select').setValue('2026-10-25');
+    await flushPromises();
+    expect(norm(w.get('[role="group"][aria-label="Когда следующая выплата?"] p').text())).toContain(
+      '25 сентября и 15 октября',
+    );
+    expect(at(w, 'payday-included')).toBe('Они уже входят в записанное');
+  });
   it('respects the close and asks about every missing date before the advance, guarding a second tap', async () => {
     const w = await open({
       ...month,

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { beforeMark, type IncomeSource, type Inflow } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
-import { Button, SelectRow, revealFirst } from '@magermoney/ui';
+import { Button, SelectRow, amountsHidden, revealFirst } from '@magermoney/ui';
 import { useSnapshots } from '@/modules/snapshots';
 import { useToday } from '@/shared/dates/today';
 import { formatNearDay, type DateLocale } from '@/shared/dates/format';
@@ -26,16 +26,31 @@ const options = computed(() =>
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
-type Question = NonNullable<ReturnType<typeof beforeMark>>;
-const pending = ref<{ through: string; question: Question; absent: string[] } | null>(null);
-const sheet = ref(false);
+// Keep the choice, not the answer. A parked receipt can reach the list
+// after the sheet has closed, and the next question must follow it.
+const choice = ref<{ through: string; absent: string[] } | null>(null);
+const pending = computed(() => {
+  const step = choice.value;
+  if (!step || !props.inflows || amountsHidden()) return null;
+  const question = check(step.through, step.absent, props.inflows);
+  return question ? { ...step, question } : null;
+});
+// An open sheet still belongs to the date the person tapped.
+const sheet = ref<typeof pending.value>(null);
 const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
+const dates = computed(() => {
+  const step = pending.value;
+  if (!step) return [];
+  if (step.question.kind === 'missing') return [short(step.question.date)];
+  return options.value.filter((o) => o.value <= step.through).map((o) => short(o.value));
+});
+const dateList = computed(() => new Intl.ListFormat(locale.value).format(dates.value));
 const guard = doubleTapGuard(() =>
   pending.value ? 'ask:' + pending.value.question.date : options.value[0]?.value,
 );
 watch([() => props.row.id, () => props.row.version, today], () => {
-  pending.value = null;
-  sheet.value = false;
+  choice.value = null;
+  sheet.value = null;
 });
 
 function check(through: string, absent: string[], inflows: Inflow[]) {
@@ -52,7 +67,7 @@ function check(through: string, absent: string[], inflows: Inflow[]) {
 // When the missing receipt also covers the advance, the same write must
 // carry its cutoff, so Undo takes both back together.
 function settles(receipt: Inflow) {
-  const step = pending.value;
+  const step = sheet.value;
   if (
     !step ||
     !props.inflows ||
@@ -65,9 +80,11 @@ function settles(receipt: Inflow) {
 }
 function request(through: string | undefined, absent: string[] = []) {
   if (!through || !ready.value || !props.inflows || !revealFirst()) return;
-  const question = check(through, absent, props.inflows);
-  pending.value = question ? { through, question, absent } : null;
-  if (!question) void mark(props.row, through);
+  choice.value = { through, absent };
+  if (!pending.value) {
+    choice.value = null;
+    void mark(props.row, through);
+  }
 }
 function answer() {
   const step = pending.value;
@@ -75,20 +92,17 @@ function answer() {
   if (step.question.kind === 'missing') {
     request(step.through, [...step.absent, step.question.date]);
   } else {
-    pending.value = null;
+    choice.value = null;
     void mark(props.row, step.through);
   }
 }
-async function recorded() {
-  const step = pending.value;
-  sheet.value = false;
-  pending.value = null;
-  if (step?.question.kind === 'missing') {
-    // Wait for the optimistic receipt (also when parked) to reach the parent.
-    await nextTick();
-    if (props.source.paidThrough !== step.through) request(step.through, step.absent);
-  }
+function recorded() {
+  if (sheet.value?.question.kind === 'confirm') choice.value = null;
+  sheet.value = null;
 }
+watch(pending, (step) => {
+  if (!step) choice.value = null;
+});
 </script>
 
 <template>
@@ -96,15 +110,22 @@ async function recorded() {
     <div v-if="pending" class="space-y-1" role="group" :aria-label="t('income.when')">
       <p class="text-pretty">
         {{
-          t(pending.question.kind === 'missing' ? 'income.missingPay' : 'income.confirmPay', {
-            dates: short(pending.question.date),
-          })
+          t(
+            pending.question.kind === 'missing'
+              ? 'income.missingPay'
+              : dates.length > 1
+                ? 'income.confirmMany'
+                : 'income.confirmPay',
+            {
+              dates: dateList,
+            },
+          )
         }}
       </p>
       <Button
         class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
         data-testid="payday-record"
-        @click="sheet = true"
+        @click="sheet = pending"
       >
         {{ t('inflows.record') }}
       </Button>
@@ -114,12 +135,20 @@ async function recorded() {
         :data-testid="pending.question.kind === 'missing' ? 'payday-absent' : 'payday-included'"
         @click="answer"
       >
-        {{ t(pending.question.kind === 'missing' ? 'income.absent' : 'income.included') }}
+        {{
+          t(
+            pending.question.kind === 'missing'
+              ? 'income.absent'
+              : dates.length > 1
+                ? 'income.includedMany'
+                : 'income.included',
+          )
+        }}
       </Button>
       <Button
         class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
         variant="ghost"
-        @click="pending = null"
+        @click="choice = null"
       >
         {{ t('income.source.cancel') }}
       </Button>
@@ -145,13 +174,13 @@ async function recorded() {
       </Button>
     </template>
     <InflowSheet
-      v-if="sheet && pending"
+      v-if="sheet"
       :open="true"
       :source-id="row.id"
-      :day="pending.question.kind === 'missing' ? pending.question.date : undefined"
-      :settling="pending.question.kind === 'missing' ? settles : undefined"
-      :mark-through="pending.question.kind === 'confirm' ? pending.through : undefined"
-      @update:open="sheet = false"
+      :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
+      :settling="sheet.question.kind === 'missing' ? settles : undefined"
+      :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"
+      @update:open="sheet = null"
       @saved="recorded"
     />
   </div>

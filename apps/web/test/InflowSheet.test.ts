@@ -62,6 +62,24 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('keeps No account selected when switching between two sources with newer balances', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const first = { ...sourceDto, defaultAccountId: USD_ACC };
+    const second = { ...sourceDto, id: GBP_ACC, name: 'Second', defaultAccountId: EUR_ACC };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [first, second]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-08-20' },
+    });
+    try {
+      await flushPromises();
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      await row('inflow-source').setValue(GBP_ACC);
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      await row('inflow-date', 'input').setValue(todayIso());
+      expect(row('inflow-account').element).toHaveProperty('value', EUR_ACC);
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it('does not default to crediting a newer balance and explains the choice', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
