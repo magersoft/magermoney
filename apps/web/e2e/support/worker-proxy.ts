@@ -1,6 +1,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+/** An install that WebKit left to the next launch (ADR 0021), said of a test that passed too. */
+export const STRANDED_INSTALL = 'stranded-install';
+
 type Hold = (file: { path: string; own: boolean }) => Promise<void> | undefined;
 
 /**
