@@ -346,6 +346,7 @@ test('shares a balance in priority order, previews both shares and names both go
   const offer = page.getByTestId('link-account-' + account);
   await expect(offer).toContainText(/Резерв.*1\s?200/);
   await expect(offer).toContainText(/Поездка.*1\s?800/);
+  await expect(offer).toContainText(/Всего было.*3\s?000.*станет.*1\s?200/);
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/accounts/' + account) && r.request().method() === 'PATCH' && r.ok(),
   );
@@ -364,6 +365,8 @@ test('shares a balance in priority order, previews both shares and names both go
   await order.locator('summary').click();
   await order.getByRole('button', { name: /Поездка/ }).click();
   await expect(order.getByRole('listitem').first()).toContainText('Поездка');
+  await expect(order.getByRole('listitem').first()).toBeFocused();
+  await expect(page.getByTestId('goal-card-' + second)).toContainText('Приоритет № 1');
   await page.goto('/goals/' + second);
   await expect(page.getByTestId('goal-funded')).toContainText(/3\s?000/);
   await page.goto('/goals/' + goal);

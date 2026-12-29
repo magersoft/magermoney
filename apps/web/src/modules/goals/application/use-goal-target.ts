@@ -3,6 +3,7 @@ import ru from '@/locales/funding.ru.json';
 import { lateWords } from '@/shared/words/late-words';
 import { amountsHidden } from '@magermoney/ui';
 import { liveTarget, type Currency, type GoalRule } from '@magermoney/domain';
+import { computed } from 'vue';
 import { useBudgets } from '@/modules/budgets';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources } from '@/modules/income';
@@ -42,5 +43,5 @@ export function useGoalTarget() {
           });
     return { target, basis };
   }
-  return { resolve, sources: income.sources };
+  return { resolve, sources: computed(() => income.sources.value.filter((s) => !s.separate)) };
 }

@@ -10,6 +10,7 @@ import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
+import { links } from '../application/funding';
 import type { FundingGoal } from '../application/funding';
 import type { GoalProgress } from '@magermoney/domain';
 import AmountText from '@/shared/money/AmountText.vue';
@@ -19,6 +20,7 @@ import { useGoalStory } from './use-goal-story';
 
 const props = defineProps<{
   goal: FundingGoal;
+  rank: number;
   progress: GoalProgress | undefined;
   progressUnavailable?: boolean;
   /** The accounts funding this goal: the card measures its own pace by their journals. */
@@ -51,6 +53,11 @@ const percent = computed(() =>
         <h3 class="text-base font-medium wrap-break-word">
           {{ goal.name }}
         </h3>
+        <span
+          v-if="linked.some((a) => !a.archivedAt && links(a).length > 1)"
+          class="text-muted-foreground text-sm"
+          >{{ t('goals.rank', { n: rank }) }}</span
+        >
         <GoalVerdict v-if="words && reached" :words="words" size="sm" />
       </div>
     </header>
@@ -59,6 +66,9 @@ const percent = computed(() =>
       {{ goal.basis }}
     </p>
     <p v-if="goal.issue && goal.issue !== 'hidden'" class="text-sm">
+      <template v-if="goal.issue === 'split'">
+        {{ t('goals.knownTarget', { amount: formatOwnMoney(goal.target, amountLocale) }) }}
+      </template>
       {{ t('goals.issue.' + goal.issue) }}
     </p>
     <GoalVerdict v-else-if="words && !reached" :words="words" />

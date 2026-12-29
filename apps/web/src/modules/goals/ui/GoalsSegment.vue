@@ -14,7 +14,7 @@
  * all the ones that are reached: nothing is left to do about those. That they
  * are is told by amounts, so while they are hidden the dates alone decide.
  */
-import { computed, watch } from 'vue';
+import { computed, watch, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -47,11 +47,14 @@ const { goals, dtos } = useGoals();
 const { update, isPending } = useUpdateGoal();
 const { toast } = useToast();
 const priority = computed(() => dtos.value.filter((g) => !g.archivedAt).sort(goalPriority));
+const list = useTemplateRef('list');
 async function promote(id: string) {
   const row = priority.value.find((g) => g.id === id);
   if (!row || !revealFirst() || isPending.value) return;
   try {
     await update(id, { sortOrder: priority.value[0]!.sortOrder - 1 }, row);
+    await nextTick();
+    list.value?.querySelector<HTMLElement>('li')?.focus();
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'goals.form.saveFailed')));
   }
@@ -160,10 +163,11 @@ const linkedOf = (goalId: string) =>
         <p class="text-muted-foreground pb-2">
           {{ t('goals.priorityHint') }}
         </p>
-        <ol class="divide-line divide-y" aria-live="polite">
+        <ol ref="list" class="divide-line divide-y" aria-live="polite">
           <li
             v-for="(g, i) in priority"
             :key="g.id"
+            tabindex="-1"
             class="flex min-h-11 flex-wrap items-center justify-between gap-x-2"
           >
             <span class="min-w-0 flex-[1_1_7rem] wrap-anywhere">{{ i + 1 }}. {{ g.name }}</span>
@@ -194,6 +198,7 @@ const linkedOf = (goalId: string) =>
               "
               :progress="progressById.get(g.id)"
               :progress-unavailable="hasReadProblem(progressState)"
+              :rank="priority.findIndex((p) => p.id === g.id) + 1"
               :linked="linkedOf(g.id)"
             />
           </RouterLink>

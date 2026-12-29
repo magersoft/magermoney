@@ -62,7 +62,9 @@ export function useGoalOutlook(
   const { accounts } = useAccounts();
   const shared = computed(() => linked.value.some((a) => links(a).length > 1));
   const history = computed(() =>
-    shared.value && goal.value ? connected(goal.value.id, accounts.value) : linked.value,
+    shared.value && goal.value
+      ? connected(goal.value.id, accounts.value, goals.value)
+      : linked.value,
   );
   const registry = useCurrencyRegistry();
   const { journals, isLoading, isError, refetch } = useBalanceJournals(() =>

@@ -47,7 +47,7 @@ export function progressOf(
 
 export function useGoalProgress(goal: Ref<Goal | undefined>): {
   progress: ComputedRef<GoalProgress | undefined>;
-  blocked: ComputedRef<boolean>;
+  blocked: ComputedRef<FundingGoal | undefined>;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
 } {
@@ -61,11 +61,8 @@ export function useGoalProgress(goal: Ref<Goal | undefined>): {
       : undefined,
   );
   return {
-    blocked: computed(
-      () =>
-        !!goal.value &&
-        !!split.value &&
-        [...(split.value.get(goal.value.id)?.values() ?? [])].includes(null),
+    blocked: computed(() =>
+      goals.value.find((g) => g.id === split.value?.get(goal.value?.id ?? '')?.blockedBy),
     ),
     progress: computed(() =>
       goal.value && isLoaded.value

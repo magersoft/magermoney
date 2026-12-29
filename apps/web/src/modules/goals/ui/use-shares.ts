@@ -7,6 +7,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { formatOwnMoney } from '@/shared/money/format';
 import { links, splitOf, toggleGoal, type FundingGoal } from '../application/funding';
+import { progressOf } from '../application/use-goal-progress';
 import { useGoals } from '../application/use-goals';
 
 export function linkChange(a: AccountDto, id: string) {
@@ -33,6 +34,9 @@ export function useShares() {
         ? { ...row, goalIds: toggleGoal(row, add) }
         : row,
     );
+    const preview = add && !ids.includes(add);
+    const before =
+      preview && table ? splitOf(targets, accounts.value, table, registry.value) : undefined;
     const split = table && splitOf(targets, pots, table, registry.value);
     return targets
       .filter((g) => ids.includes(g.id) || g.id === add)
@@ -44,7 +48,16 @@ export function useShares() {
             : part
               ? formatOwnMoney(part, locale.value === 'ru' ? 'ru' : 'en')
               : t('goals.otherShare');
-        return { id: g.id, text: g.name + ' · ' + amount };
+        const total = (rows: AccountDto[], allocation: typeof split) => {
+          const progress = progressOf(g, rows, table, registry.value, allocation);
+          return progress && !progress.unconvertible.length && !progress.unwritten.length
+            ? formatOwnMoney(progress.funded, locale.value === 'ru' ? 'ru' : 'en')
+            : null;
+        };
+        const was = before && total(accounts.value, before);
+        const now = before && total(pots, split);
+        const change = was && now ? t('goals.totals', { was, now }) : '';
+        return { id: g.id, text: g.name + ' · ' + amount, change };
       });
   }
   return { shares };

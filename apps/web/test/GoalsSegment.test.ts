@@ -329,3 +329,62 @@ describe('GoalsSegment', () => {
     wrapper.unmount();
   });
 });
+
+it('uses earlier journals for pace, ignores a younger lower claim and ignores a stale stamp', async () => {
+  const goals = [
+    goalDto({ id: ACC_B, name: 'First', targetAmount: '2000' }),
+    goalDto({ sortOrder: 1, targetDate: '2028-12-15', achievedAt: '2026-03-01T00:00:00Z' }),
+    goalDto({ id: ACC_C, name: 'Last', sortOrder: 2 }),
+  ];
+  const accounts = [
+    acc(ACC_A, 'USD', { goalIds: [ACC_B, GOAL_ID], balance: '3000' }),
+    acc(ACC_B, 'USD', { goalIds: [ACC_B], balance: '3000' }),
+    acc(ACC_C, 'USD', { goalIds: [GOAL_ID, ACC_C], balance: '0' }),
+  ];
+  const { wrapper } = await mountAt(
+    SavingsPage,
+    '/goals',
+    apiOf((path) => {
+      if (path === '/goals') return json(goals);
+      if (path === '/accounts') return json(accounts);
+      if (path.includes('/balances'))
+        return json(
+          path.includes(ACC_C)
+            ? journal.map((e) => ({ ...e, amount: '0', accountId: ACC_C }))
+            : journal.map((e) => ({ ...e, accountId: path.includes(ACC_B) ? ACC_B : ACC_A })),
+        );
+      return undefined;
+    }),
+    {},
+    true,
+  );
+  await settle();
+  const card = wrapper.get('[data-testid="goal-card-' + GOAL_ID + '"]');
+  expect(card.text()).not.toContain('была достигнута');
+  expect(card.text().replace(/\s/g, ' ')).toContain('Сейчас выходит $ 1 000');
+  wrapper.unmount();
+});
+it('promotes to the front, not the end', async () => {
+  const goals = [goalDto(), goalDto({ id: ACC_B, name: 'Trip', sortOrder: 1 })];
+  const { wrapper } = await mountAt(
+    SavingsPage,
+    '/goals',
+    apiOf((path, init) => {
+      if (path === '/goals') return json(goals);
+      if (path === '/goals/' + ACC_B && init?.method === 'PATCH') {
+        Object.assign(goals[1]!, JSON.parse(String(init.body)));
+        return json(goals[1]);
+      }
+      return undefined;
+    }),
+    {},
+    true,
+  );
+  await settle();
+  const order = wrapper.get('[data-testid="goal-priority"]');
+  await order.get('button').trigger('click');
+  await settle();
+  expect(goals[1]!.sortOrder).toBe(-1);
+  expect(order.get('li').text()).toContain('Trip');
+  wrapper.unmount();
+});

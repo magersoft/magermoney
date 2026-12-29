@@ -16,14 +16,23 @@
     "first": "Move to top",
     "firstNamed": "Move {name} to the top",
     "split": "How the balance will be shared",
-    "otherShare": "Check goal amounts and rates to see the split.",
+    "otherShare": "Share unavailable",
     "newGoal": "New goal",
     "issue": {
       "source": "This income source is inactive or missing. Choose another.",
       "rate": "A rate is missing for this target.",
       "empty": "The plan has no amount to use yet.",
       "pending": "Waiting for data to calculate the target.",
-      "split": "Check goal amounts and rates to see the split."
-    }
+      "split": "Open the goal to see why its share is unknown.",
+      "separate": "This income is tracked separately. Choose another source.",
+      "future": "This income source has not started yet."
+    },
+    "changedLinks": "Account links changed. Check the shares and press Create again.",
+    "oldRule": "The server saved a fixed amount only. Choose the calculation again after the update.",
+    "oldLink": "The server did not save the second link. Try again after the update.",
+    "rank": "Priority {n}",
+    "totals": "Total now {was}, after linking {now}",
+    "knownTarget": "Target {amount}.",
+    "checkGoal": "Cannot divide the balance yet. Check the amount and rates for"
   }
 }

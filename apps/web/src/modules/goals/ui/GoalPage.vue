@@ -16,7 +16,8 @@ import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
-import { useRoute, useRouter } from 'vue-router';
+import { formatOwnMoney } from '@/shared/money/format';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   AmountLockup,
   Button,
@@ -35,6 +36,7 @@ import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/form
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { links } from '../application/funding';
+import { ApiError } from '@/shared/api/client';
 import { useShares, linkChange } from './use-shares';
 import { formatDay } from '@/shared/dates/format';
 import { useGoalProgress } from '../application/use-goal-progress';
@@ -101,7 +103,13 @@ async function release(accountId: string) {
     const outcome = await update(accountId, linkChange(account, id.value), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
+    toast.error(() =>
+      t(
+        e instanceof ApiError && e.code === 'unsupported_goal_links'
+          ? 'goals.oldLink'
+          : errorKeyFor(e, 'goals.releaseFailed'),
+      ),
+    );
   }
 }
 
@@ -170,7 +178,21 @@ async function deleteGoal(record: GoalDto) {
 
     <template v-else-if="goal">
       <p v-if="issue && issue !== 'hidden'" role="status" data-testid="goal-unavailable">
-        {{ t('goals.issue.' + issue) }}
+        <template v-if="issue === 'split' && blocked && !amountsHidden()">
+          {{ t('goals.knownTarget', { amount: formatOwnMoney(goal.target, amountLocale) }) }}
+          {{ t('goals.checkGoal') }}
+          <RouterLink
+            v-if="blocked.id !== goal.id"
+            class="underline"
+            :to="{ name: 'goal', params: { id: blocked.id } }"
+          >
+            {{ blocked.name }}
+          </RouterLink>
+          <span v-else>{{ blocked.name }}</span>
+        </template>
+        <template v-else>
+          {{ t('goals.issue.' + issue) }}
+        </template>
       </p>
       <GoalSummary
         v-else-if="!issue"

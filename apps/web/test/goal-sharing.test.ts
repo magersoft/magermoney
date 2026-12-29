@@ -4,7 +4,7 @@ import type { AccountDto } from '@magermoney/contracts';
 import { acc } from './fixtures/income-mount';
 import { progressOf } from '../src/modules/goals/application/use-goal-progress';
 import { allocatedMonths } from '../src/modules/goals/application/use-goal-outlook';
-import { splitOf } from '../src/modules/goals/application/funding';
+import { connected, splitOf } from '../src/modules/goals/application/funding';
 const registry = CurrencyRegistry.sample();
 const currency = registry.get('USD')._unsafeUnwrap();
 const table = new RateTable('2026-03-01', [], registry);
@@ -55,4 +55,9 @@ it('replays the split each month including exclusive accounts, and leaves incomp
   expect(actual[0]!.complete).toBe(false);
   expect(actual.slice(1).map((m) => m.total?.toString())).toEqual(['200', '300']);
   expect(goalPace(actual)).toMatchObject({ growth: Money.of(100, currency) });
+});
+it('needs journals of earlier competitors only, regardless of how new the next account is', () => {
+  const rows = [...accounts, acc('young', 'USD', { goalId: next.id }) as AccountDto];
+  expect(connected(first.id, rows, [first, next]).map((a) => a.id)).toEqual(['s', 'p']);
+  expect(connected(next.id, rows, [first, next]).map((a) => a.id)).toEqual(['s', 'p', 'young']);
 });

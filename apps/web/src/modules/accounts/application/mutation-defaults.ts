@@ -6,7 +6,7 @@ import type {
   UpdateAccountInput,
   UpdateBalanceInput,
 } from '@magermoney/contracts';
-import { sendAs, type ApiClient } from '@/shared/api/client';
+import { ApiError, sendAs, type ApiClient } from '@/shared/api/client';
 import { sendDeletion, sendEdit, type EditStamp } from '@/shared/api/edits';
 import {
   assertOwner,
@@ -129,7 +129,12 @@ export function registerAccountMutations(
     ...PARKED_OFFLINE,
     mutationFn: async ({ ownerId, id, input, edit }: UpdateAccountVars): Promise<AccountDto> => {
       assertOwner(ownerId, signedInId());
-      return sendEdit(edit, input, (mine, version) => apiAs(ownerId).update(id, mine, version));
+      const saved = await sendEdit(edit, input, (mine, version) =>
+        apiAs(ownerId).update(id, mine, version),
+      );
+      if (input.goalIds && !saved.goalIds)
+        throw new ApiError(409, 'unsupported_goal_links', 'The server did not confirm the links');
+      return saved;
     },
     /*
      * The edit shows on every card at once — the list, the strip, the account's

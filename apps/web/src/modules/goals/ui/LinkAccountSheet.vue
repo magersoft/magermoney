@@ -25,6 +25,7 @@ import { useWriteWait } from '@/shared/api/use-write-wait';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { links } from '../application/funding';
+import { ApiError } from '@/shared/api/client';
 import { useShares, linkChange } from './use-shares';
 import { useGoals } from '../application/use-goals';
 
@@ -73,7 +74,13 @@ async function toggle(account: AccountDto) {
     const outcome = await update(account.id, linkChange(account, props.goalId), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.linkFailed')));
+    toast.error(() =>
+      t(
+        e instanceof ApiError && e.code === 'unsupported_goal_links'
+          ? 'goals.oldLink'
+          : errorKeyFor(e, 'goals.linkFailed'),
+      ),
+    );
   } finally {
     answered();
   }
@@ -110,7 +117,8 @@ async function toggle(account: AccountDto) {
                 :key="part.id"
                 class="text-muted-foreground text-sm wrap-anywhere tabular-nums"
                 data-testid="goal-link-preview"
-                >{{ part.text }}</span
+                >{{ part.text
+                }}<span v-if="part.change" class="block">{{ part.change }}</span></span
               >
               <span v-if="row.takenBy && !row.parts.length" class="text-muted-foreground text-xs">
                 {{ t('goals.takenBy', { name: row.takenBy }) }}

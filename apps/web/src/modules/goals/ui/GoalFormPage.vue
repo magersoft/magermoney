@@ -181,6 +181,7 @@ const isPending = computed(() => creating.value || updating.value);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('goals.form.nameRequired') : undefined),
   target: () => {
+    if (editingId.value && !draft.touched('targetRule')) return;
     if (form.targetRule === 'expenses')
       return !validMonths.value ? t('goals.monthError') : problem.value;
     if (form.targetRule === 'income')
@@ -194,7 +195,11 @@ const { errors, check } = useFormCheck({
   currency: () => (form.currency === '' ? t('form.currencyRequired') : undefined),
   date: () => (invalid.targetDate ? t('form.dateUnfinished') : undefined),
   source: () =>
-    form.targetRule === 'income' && !form.sourceId ? t('goals.chooseSource') : undefined,
+    (!editingId.value || draft.touched('targetRule')) &&
+    form.targetRule === 'income' &&
+    !form.sourceId
+      ? t('goals.chooseSource')
+      : undefined,
   accounts: () => deleted.value,
 });
 
@@ -247,6 +252,7 @@ const deleted = computed(() =>
 const notFree = computed(() => {
   const e = failure.value;
   if (!(e instanceof ApiError && /^account_(already_linked|archived)$/.test(e.code))) return;
+  if (e.code === 'account_already_linked') return t('goals.changedLinks');
   const taken = accounts.value.filter(
     (a) => form.accountIds.includes(a.id) && (links(a).length || a.archivedAt !== null),
   );
@@ -279,11 +285,18 @@ async function submit() {
           }),
         );
     /* Nothing touched, nothing written: nothing to say. */
-    if (saved && !draft.left()) toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
+    if (saved && !draft.left() && rule.value && !saved.targetRule) toast.error(t('goals.oldRule'));
+    else if (saved && !draft.left())
+      toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {
     /* The field names the account that is not there; «try again» beside it would be no help. */
     const said = e instanceof ApiError && e.status === 404 && deleted.value !== undefined;
+    if (e instanceof ApiError && e.code === 'account_already_linked') {
+      // onSettled has reread both lists. A second press confirms that preview.
+      for (const a of accounts.value)
+        if (form.accountIds.includes(a.id)) sharedWith.set(a.id, links(a));
+    }
     failure.value = said ? undefined : e;
     if (said || notFree.value) await page.value?.toInvalid();
   }
@@ -298,7 +311,13 @@ async function submit() {
     :draft="draft"
     :says="says"
     :busy="isPending"
-    :error="failure ? t(errorKeyFor(failure, 'goals.form.saveFailed')) : undefined"
+    :error="
+      failure instanceof ApiError && failure.code === 'separate_income_source'
+        ? t('goals.issue.separate')
+        : failure && !(failure instanceof ApiError && failure.code === 'account_already_linked')
+          ? t(errorKeyFor(failure, 'goals.form.saveFailed'))
+          : undefined
+    "
     :failure="failure"
     :saved-at="(id) => `/goals/${id}/edit`"
     :state="state"
@@ -394,7 +413,9 @@ async function submit() {
           <p class="text-muted-foreground">
             {{ derived.basis }}
           </p>
-          <p class="text-lg font-medium tabular-nums">
+          <p
+            class="overflow-x-auto text-[min(1.125rem,7vw)] font-medium whitespace-nowrap tabular-nums"
+          >
             {{ formatOwnMoney(derived.target, amountLocale) }}
           </p>
         </template>
@@ -434,7 +455,7 @@ async function submit() {
             {{ group.account.name }}
           </p>
           <p v-for="part in group.parts" :key="part.id" class="tabular-nums">
-            {{ part.text }}
+            {{ part.text }}<span v-if="part.change" class="block">{{ part.change }}</span>
           </p>
         </div>
       </div>
