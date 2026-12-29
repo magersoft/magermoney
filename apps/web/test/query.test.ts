@@ -34,13 +34,25 @@ describe('query persistence', () => {
   });
 });
 
-describe('a write refused for its currency', () => {
+describe('a write refused after the list changed', () => {
   const refuse = (code: string) =>
     queryClient
       .getMutationCache()
       .build(queryClient, { mutationFn: () => Promise.reject(new ApiError(400, code, 'no')) })
       .execute(undefined)
       .catch(() => {});
+
+  it('refreshes only the sources when an account credit was refused as separate income', async () => {
+    queryClient.setQueryData(INCOME_SOURCES_KEY, []);
+    queryClient.setQueryData(CURRENCIES_KEY, []);
+    try {
+      await refuse('separate_income');
+      expect(queryClient.getQueryState(INCOME_SOURCES_KEY)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(CURRENCIES_KEY)?.isInvalidated).toBe(false);
+    } finally {
+      queryClient.clear();
+    }
+  });
 
   it.each([
     ['the list: it still offers what has left it', CURRENCIES_KEY],

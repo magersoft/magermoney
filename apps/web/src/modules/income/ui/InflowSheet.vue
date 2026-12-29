@@ -225,24 +225,39 @@ const today = useToday();
 watch(today, (now) => {
   if (!dateTouched.value && !props.inflow) receivedOn.value = props.day ?? now;
 });
+// Only Home's pay question is restricted to personal money.
+const personalOnly = computed(() => props.held !== undefined);
 const currentSources = computed(() =>
   sources.value.filter(
     (s) =>
-      s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId,
+      (!personalOnly.value || !s.separate) &&
+      (s.activeTo === null || s.activeTo >= today.value || s.id === props.inflow?.incomeSourceId),
   ),
 );
 const activeAccounts = computed(() =>
   accounts.value.filter((a) => a.archivedAt === null || a.id === props.inflow?.accountId),
 );
 const chosenSource = computed(() => sources.value.find((s) => s.id === source.value));
+// A resumed draft or a fresh list can change the rule after an account was chosen.
+watch([chosenSource, accountId], ([chosen, id]) => {
+  if (chosen?.separate && id !== NO_ACCOUNT) pickAccount(NO_ACCOUNT);
+});
 const sourceOptions = computed(() => [
-  ...currentSources.value.map((s) => ({ value: s.id, label: `${s.name} · ${s.currency}` })),
+  ...currentSources.value.map((s) => ({
+    value: s.id,
+    label: [s.name, s.currency, s.separate ? t('income.separate') : ''].filter(Boolean).join(' · '),
+  })),
   ...(props.inflow ? [] : [{ value: NEW_SOURCE, label: t('inflows.newSource') }]),
 ]);
 const { money, needsCode } = useAccountMoney();
 /** Only for a new inflow: a saved one, or one being put right, says itself how much it was. */
 const payout = useExpectedPayout(() =>
-  props.open && !props.inflow && !props.draft && chosenSource.value && receivedOn.value !== ''
+  props.open &&
+  !props.inflow &&
+  !props.draft &&
+  chosenSource.value &&
+  !chosenSource.value.separate &&
+  receivedOn.value !== ''
     ? { sourceId: chosenSource.value.id, on: receivedOn.value }
     : undefined,
 );
@@ -310,10 +325,15 @@ function fromDraft(d: CreateInflowInput) {
  * would go past the account with nobody having said so.
  */
 function usualAccount(from: IncomeSourceDto | undefined): string {
-  const id = (props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
+  const id = (from?.separate || props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
   return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
 }
-const firstSource = () => props.sourceId ?? currentSources.value[0]?.id ?? NEW_SOURCE;
+// In the "+" prefer personal income, but a separate source can be the only one.
+const firstSource = () =>
+  props.sourceId ??
+  currentSources.value.find((s) => !s.separate)?.id ??
+  currentSources.value[0]?.id ??
+  NEW_SOURCE;
 
 function reset() {
   priming = true;
@@ -441,6 +461,7 @@ const lost = computed(() => {
  */
 const accountsLate = computed(() => accountUnknown.value && (!props.inflow || amountTyped.value));
 const heldBy = computed(() => {
+  if (personalOnly.value && chosenSource.value?.separate) return t('inflows.nowSeparate');
   if (isNew.value && !online.value) return t('inflows.newSourceOffline');
   return accountsLate.value ? t('form.accountsLate') : undefined;
 });
@@ -508,7 +529,7 @@ async function resolveSourceId(): Promise<string> {
   if (made?.name === name && made.currency === currency) return made.id;
   /* Named as one that is there, it is that one: a new one beside it would be made by a repeat alone. */
   const listed = currentSources.value.find(
-    (s) => s.name.toLowerCase() === name.toLowerCase() && s.currency === currency,
+    (s) => !s.separate && s.name.toLowerCase() === name.toLowerCase() && s.currency === currency,
   );
   const id = listed?.id ?? (await makeSource(name, currency));
   made = { id, name, currency };
@@ -793,6 +814,7 @@ function openSaved() {
       />
 
       <SelectRow
+        v-if="!chosenSource?.separate"
         :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
@@ -802,7 +824,7 @@ function openSaved() {
         @update:model-value="pickAccount"
       />
       <ReadProblem
-        v-if="accountsUnread"
+        v-if="!chosenSource?.separate && accountsUnread"
         :state="accountsUnread"
         :title="t('accounts.balance.accountsProblem')"
         :pending="askingAccounts"

@@ -1,5 +1,6 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import {
+  personalInflows,
   closeWindow,
   compareMonths,
   monthPlannedOutgoUsd,
@@ -114,7 +115,7 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
     const result = monthResult({
       previous: previous.value,
       current: snapshot,
-      inflows: inflows.inflows.value,
+      inflows: personalInflows(sources.sources.value, inflows.inflows.value),
       history,
       display: display.value,
       registry: registry.value,

@@ -54,6 +54,7 @@ export interface InflowDeps {
 
 /** What an inflow is before anyone asks where it landed. */
 export interface InflowFields {
+  accountId: string | null;
   incomeSourceId: string;
   amount: string;
   /** Undefined = the currency of the source. */
@@ -73,12 +74,16 @@ export async function resolveInflow(
   fields: InflowFields,
 ): Promise<
   Result<
-    { data: ResolvedInflow; currency: Currency },
+    { data: ResolvedInflow; currency: Currency; separate: boolean },
     NotFoundError | ValidationError | UnknownCurrencyError
   >
 > {
   const source = await repos.incomeSources.hold(userId, fields.incomeSourceId);
   if (!source) return err(new NotFoundError('income source'));
+  if (source.separate && fields.accountId !== null)
+    return err(
+      new ValidationError('Separate income cannot be credited to an account', 'separate_income'),
+    );
   const currency = deps.registry.get(fields.currency ?? source.currency);
   if (currency.isErr()) return err(currency.error);
   if (!new Decimal(fields.amount).gt(0))
@@ -92,6 +97,7 @@ export async function resolveInflow(
       new ValidationError('An inflow cannot be dated in the future', 'received_in_future'),
     );
   return ok({
+    separate: source.separate ?? false,
     currency: currency.value,
     data: {
       incomeSourceId: source.id,
@@ -125,6 +131,7 @@ export const createInflow =
         target = fresh.value;
       } else if (input.creditedAmount != null) return err(creditedWithoutAccount());
       const resolved = await resolveInflow(deps, repos, userId, {
+        accountId: input.accountId ?? null,
         incomeSourceId: input.incomeSourceId,
         amount: input.amount,
         currency: input.currency,
@@ -164,7 +171,8 @@ export const createInflow =
         ...(believed ? { createdAt: written.at } : {}),
       });
       if (plan) await writeCredit(repos, userId, row.id, plan);
-      const closedMonth = plan ? null : closedMonthOf(await closesOf(repos, userId), row);
+      const closedMonth =
+        plan || resolved.value.separate ? null : closedMonthOf(await closesOf(repos, userId), row);
       return ok({
         ...toInflowDto(row, plan?.realisedRate?.toFixed() ?? null),
         closedMonth: closedMonth && monthKey(closedMonth),

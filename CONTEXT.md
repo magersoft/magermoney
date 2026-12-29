@@ -52,7 +52,7 @@ _Avoid_: Exchange, conversion, swap
 ### What comes in
 
 **Income source**:
-A recurring origin of income with a monthly gross amount, tax rate, commission rate, a pay schedule (days of month) and an active period. Net is derived, never stored: gross × (1 − tax) × (1 − commission). One source is marked primary. A source with no pay days is irregular: it counts in the month plan with its expected amount (which may be zero) and never appears among upcoming events. One-off receipts belong to such a source ("Other"), so every Inflow has a source.
+A recurring origin of income with a monthly gross amount, tax rate, commission rate, a pay schedule (days of month) and an active period. Net is derived, never stored: gross × (1 − tax) × (1 − commission). At most one personal source is marked primary. A source with no pay days is irregular: it counts in the month plan with its expected amount (which may be zero) and never appears among upcoming events. One-off receipts belong to such a source ("Other"), so every Inflow has a source.
 _Avoid_: Salary, job
 
 **Pay schedule**:
@@ -62,6 +62,9 @@ The days of the month on which an Income source is expected to pay. The monthly 
 The dates between which an Income source, Expense or Budget counts towards current totals. Nothing is deleted when it ends; history keeps referring to it.
 One rule for every plan figure (Home, the three ledgers of the Plan, the plan a Month close freezes): what is active today counts, what has not started or is over does not; only a ledger read for another month counts what was active on any day of it, and says so.
 _Avoid_: Disabled, archived, deleted
+
+**Separate income**:
+Income of another person, marked on the Income source for its entire history. The source and its Inflows appear in Income and in calendar-year results, alongside personal income. A separate source cannot be primary or have an Account. All plan, pay and Month close calculations use personal income only (ADR 0034).
 
 **Inflow**:
 An actual dated receipt of money from an Income source, in its own currency, optionally with the USD rate realised that day. May be credited to an Account, producing one Balance entry (new balance = latest balance + credited amount). When the Account's currency differs, both amounts are declared — the Inflow amount and the credited amount — and the realised rate is derived, exactly as for a cross-currency Transfer; nothing is converted automatically. A credited Inflow must be the newest entry on its Account when recorded, and can be edited or deleted only while it still is.
@@ -96,7 +99,7 @@ What a Plan period costs: every charge dated in it, the yearly ones in full, plu
 The twelfths of the yearly Expenses that are not charged in this Plan period. Neither gone nor free.
 
 **Outflows to date**:
-What has gone from the Accounts since the last Month close: what they held then, plus Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates.
+What has gone from the Accounts since the last Month close: what they held then, plus personal Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates.
 _Avoid_: Spent (nobody records spending)
 
 **Free**:
@@ -134,7 +137,7 @@ A legacy Snapshot (imported from the spreadsheet) holds only pre-summed totals i
 _Avoid_: History row, month record
 
 **Saved**:
-For a closed month: the change of capital minus Revaluation, i.e. each Account's balance change valued at the closing Rates. Equals Inflows minus Outflows. Excludes Revaluation, so market and FX noise never counts as saving.
+For a closed month: the change of capital minus Revaluation, i.e. each Account's balance change valued at the closing Rates. Equals personal Inflows minus Outflows. Excludes Revaluation, so market and FX noise never counts as saving.
 _Avoid_: Delta, change in capital (that is the whole difference between two Snapshots)
 
 **Revaluation**:
@@ -142,7 +145,7 @@ The part of a month's capital change caused only by Rates moving while balances 
 _Avoid_: FX, market, unrealised gain
 
 **Outflows**:
-The remainder of a month's capital change after Inflows and Revaluation (Inflows minus Saved): spending and purchases. One figure per month, set against the Planned monthly outgo frozen in its Snapshot; never split by Budget.
+The remainder of a month's capital change after personal Inflows and Revaluation (personal Inflows minus Saved): spending and purchases. One figure per month, set against the Planned monthly outgo frozen in its Snapshot; never split by Budget.
 _Avoid_: Expenses (those are the planned recurring obligations)
 
 ### On the device

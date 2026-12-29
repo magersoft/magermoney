@@ -1,3 +1,4 @@
+import { updateIncomeSource } from '../../src/modules/income-sources/application/update-income-source.js';
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import { createIncomeSource } from '../../src/modules/income-sources/application/create-income-source.js';
@@ -127,4 +128,19 @@ describe('credited inflows under concurrency', () => {
       select count(*)::int as count from balance_entries where user_id = ${uid} and origin = 'inflow'`;
     expect(row!.count).toBe(0);
   });
+});
+
+it('a source cannot become separate while a credit lands on it', async () => {
+  const uid = await newUser('race');
+  const source = (await createIncomeSource(deps)(uid, salary))._unsafeUnwrap();
+  const account = await repos.accounts.create(uid, usd('card'));
+  const [credit, switching] = await Promise.all([
+    createInflow(deps)(uid, { incomeSourceId: source.id, amount: '50', accountId: account.id }),
+    updateIncomeSource(deps)(uid, source.id, { separate: true }),
+  ]);
+  expect([credit, switching].filter((x) => x.isOk())).toHaveLength(1);
+  expect((await repos.incomeSources.findById(uid, source.id))?.separate).toBe(switching.isOk());
+  expect(await repos.inflows.hasCredit(uid, source.id)).toBe(credit.isOk());
+  if (credit.isErr()) expect(credit.error).toMatchObject({ code: 'separate_income' });
+  if (switching.isErr()) expect(switching.error).toMatchObject({ code: 'source_has_credits' });
 });

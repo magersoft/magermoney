@@ -22,6 +22,7 @@ import { useMediaQuery } from '@vueuse/core';
 import { firstDayOf, monthKey, parseMonthKey } from '@magermoney/domain';
 import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
+import { useIncomeSources, INCOME_SOURCES_KEY } from '@/modules/income';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import {
@@ -47,6 +48,7 @@ import ResultsNotes from './ResultsNotes.vue';
 import ResultsSummary from './ResultsSummary.vue';
 import StoredNote from './StoredNote.vue';
 import YearEnd from './YearEnd.vue';
+import YearIncome from './YearIncome.vue';
 import YearStrip from './YearStrip.vue';
 
 const route = useRoute();
@@ -56,6 +58,8 @@ const snapshots = useSnapshots();
 const { months, isReady, savedAt, namesOf } = useSavingsHistory(snapshots);
 const { closable } = useClosableMonth(snapshots);
 const { history: capital } = useCapitalHistory(snapshots);
+const { dtos: incomeSources } = useIncomeSources();
+const sourceRead = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const wide = useMediaQuery('(min-width: 64rem)');
@@ -287,7 +291,26 @@ function openYear(year: number) {
         />
         <MonthList v-else :rows="view.rows" :scale="scale" :title="listTitle" />
       </section>
+    </template>
 
+    <div v-else class="flex flex-col gap-4">
+      <Skeleton class="h-72 w-full rounded-xl" />
+      <Skeleton class="h-40 w-full rounded-xl" />
+    </div>
+
+    <ReadProblem
+      v-if="state === 'ready' && hasReadProblem(sourceRead.state.value)"
+      :state="sourceRead.state.value"
+      :title="t('results.income.problem')"
+      :pending="sourceRead.retrying.value"
+      @retry="sourceRead.retry"
+    />
+    <YearIncome
+      v-else-if="state === 'ready' && incomeSources.some((s) => s.separate)"
+      :year="view?.year ?? null"
+    />
+
+    <template v-if="state === 'ready' && view">
       <!-- Last, so whatever it still waits for moves nothing when it comes. -->
       <CapitalHistoryBlock
         v-if="capital"
@@ -296,10 +319,5 @@ function openYear(year: number) {
         @arrived="router.replace({ name: 'savings', query: route.query })"
       />
     </template>
-
-    <div v-else class="flex flex-col gap-4">
-      <Skeleton class="h-72 w-full rounded-xl" />
-      <Skeleton class="h-40 w-full rounded-xl" />
-    </div>
   </section>
 </template>

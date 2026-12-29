@@ -22,6 +22,7 @@ export function toIncomeSource(dto: IncomeSourceDto, registry: CurrencyRegistry)
     commissionRate: new Decimal(dto.commissionRate),
     payDays: [...dto.payDays],
     isPrimary: dto.isPrimary,
+    separate: dto.separate ?? false,
     activeFrom: dto.activeFrom,
     activeTo: dto.activeTo,
     defaultAccountId: dto.defaultAccountId,

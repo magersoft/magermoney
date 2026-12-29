@@ -271,3 +271,29 @@ describe('credited inflows', () => {
     expect((await balances(app))[usd.id]).toBe('1300');
   });
 });
+
+it('keeps separate income off accounts even on edits in either direction', async () => {
+  const { app, usd, salary } = await setup();
+  const path = '/income-sources/' + salary.id;
+  const patch = (data: object) => authed(app, 'PATCH', path, data);
+  expect(salary.separate).toBe(false);
+  expect((await patch({ separate: true, isPrimary: true })).status).toBe(400);
+  expect((await patch({ separate: true, defaultAccountId: usd.id })).status).toBe(400);
+  expect(await (await patch({ separate: true })).json()).toMatchObject({ separate: true });
+  expect(await (await patch({ name: 'Other' })).json()).toMatchObject({ separate: true });
+  const body = { incomeSourceId: salary.id, amount: '12' };
+  expect(await (await post(app, { ...body, accountId: usd.id })).json()).toMatchObject({
+    code: 'separate_income',
+  });
+  const loose = await (await post(app, body)).json();
+  expect(loose.accountId).toBeNull();
+  const credit = () => authed(app, 'PATCH', '/inflows/' + loose.id, { accountId: usd.id });
+  expect(await (await credit()).json()).toMatchObject({ code: 'separate_income' });
+  expect((await balances(app))[usd.id]).toBe('1000');
+  expect((await patch({ separate: false })).status).toBe(200);
+  expect((await credit()).status).toBe(200);
+  expect(await (await patch({ separate: true })).json()).toMatchObject({
+    code: 'source_has_credits',
+  });
+  expect((await balances(app))[usd.id]).toBe('1012');
+});

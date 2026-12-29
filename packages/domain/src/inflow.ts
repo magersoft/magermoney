@@ -2,6 +2,7 @@ import type Decimal from 'decimal.js';
 import { err, ok, type Result } from 'neverthrow';
 import type { Currency } from './currency.js';
 import { InflowError, type CurrencyMismatchError } from './errors.js';
+import type { IncomeSource } from './income-source.js';
 import type { Money } from './money.js';
 import type { IsoDate } from './rate.js';
 import { RATE_SIGNIFICANT_DIGITS } from './transfer.js';
@@ -20,6 +21,15 @@ export interface Inflow {
   note: string | null;
   /** When it was written down, ISO; absent from an answer that does not say it. */
   createdAt?: string | undefined;
+}
+
+/** Classification follows the source even for receipts written before the change. */
+export function personalInflows(
+  sources: readonly IncomeSource[],
+  inflows: readonly Inflow[],
+): Inflow[] {
+  const separate = new Set(sources.filter((s) => s.separate).map((s) => s.id));
+  return inflows.filter((f) => !separate.has(f.incomeSourceId));
 }
 
 export interface InflowCredit {

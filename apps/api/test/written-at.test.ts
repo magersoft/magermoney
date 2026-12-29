@@ -92,6 +92,17 @@ describe('an Inflow on no Account written before a close', () => {
     expect(late.body).toMatchObject({ createdAt: since(-2 * HOUR), closedMonth: '2026-11' });
   });
 
+  it('a late separate receipt and its replay never claim that a closed month changed', async () => {
+    const { change, source, inflow } = await closed();
+    expect(await change('/income-sources/' + source, { separate: true })).toBe(200);
+    const input = { receivedOn: '2026-11-30' };
+    const first = await inflow('200', input);
+    expect(first.status).toBe(201);
+    expect(first.body.closedMonth).toBeNull();
+    const again = await inflow('200', input, first.key);
+    expect(again.body).toMatchObject({ id: first.body.id, closedMonth: null });
+  });
+
   it('is of the running month when it was written after it, and on an Account', async () => {
     const { east, inflow, since } = await closed();
     const receivedOn = '2026-12-01';

@@ -138,6 +138,9 @@ async function del(record: IncomeSourceDto) {
         >
           {{ dto.name }}
         </h1>
+        <Badge v-if="dto.separate" variant="secondary">
+          {{ t('income.separate') }}
+        </Badge>
         <Badge v-if="dto.isPrimary" variant="secondary">
           {{ t('income.primary') }}
         </Badge>
@@ -163,7 +166,7 @@ async function del(record: IncomeSourceDto) {
       <p class="mt-3 text-sm text-muted-foreground">
         {{ t('income.gross', { amount: formatOwnMoney(source.grossAmount, uiLocale) }) }}
       </p>
-      <p class="text-sm text-muted-foreground">
+      <p v-if="!dto.separate" class="text-sm text-muted-foreground">
         {{ days ? t('income.payDays', { days }) : t('income.irregular') }}
       </p>
       <p class="text-sm text-muted-foreground">
@@ -227,7 +230,12 @@ async function del(record: IncomeSourceDto) {
     <ul v-else class="mt-2 flex flex-col gap-1 rounded-xl bg-surface p-2 shadow-card">
       <DayRail v-for="[day, rows] in receipts" :key="day" :day="day" show-year>
         <li v-for="i in rows" :key="i.id">
-          <InflowRow :inflow="i" :account-name="accountName(i.accountId)" @select="openSheet" />
+          <InflowRow
+            :separate="!!dto.separate"
+            :inflow="i"
+            :account-name="accountName(i.accountId)"
+            @select="openSheet"
+          />
         </li>
       </DayRail>
     </ul>

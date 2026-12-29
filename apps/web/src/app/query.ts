@@ -85,11 +85,14 @@ export const queryClient: QueryClient = new QueryClient({
     /*
      * The person's list is kept for a day, so a currency taken off it on another
      * device is still offered on this one. The refusal is how this one learns.
-     * A source says the currency of its inflows, and may have moved with the list.
+     * Refresh the sources before correcting a receipt: another device may
+     * have changed its currency or marked its source as separate.
      */
     onError: (error) => {
-      if (!(error instanceof ApiError) || error.code !== 'CURRENCY_NOT_CONNECTED') return;
-      void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
+      if (!(error instanceof ApiError)) return;
+      if (error.code === 'CURRENCY_NOT_CONNECTED')
+        void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
+      else if (error.code !== 'separate_income') return;
       void queryClient.invalidateQueries({ queryKey: INCOME_SOURCES_KEY });
     },
   }),

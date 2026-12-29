@@ -23,6 +23,9 @@ export class MemoryInflowRepository implements InflowRepository {
   private mine(userId: string) {
     return this.rows.filter((r) => r.userId === userId);
   }
+  async hasCredit(userId: string, sourceId: string) {
+    return this.mine(userId).some((r) => r.incomeSourceId === sourceId && r.accountId !== null);
+  }
   async list(userId: string, f: InflowFilter) {
     let rows = this.mine(userId)
       .filter((r) => f.from === undefined || r.receivedOn >= f.from)

@@ -18,6 +18,7 @@ import {
   PercentRow,
   SelectRow,
   SwitchRow,
+  useToast,
   type AmountLocale,
 } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
@@ -42,6 +43,7 @@ import {
 import { todayIso } from '@/shared/dates/today';
 
 const { t, locale } = useI18n();
+const { toast } = useToast();
 const currencies = useCurrencies();
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
@@ -66,12 +68,16 @@ const draft = useDraft(
     taxRate: '0',
     commissionRate: '0',
     payDays: [] as number[],
+    separate: false,
     isPrimary: false,
     activeFrom: todayIso() as string,
     activeTo: '',
     defaultAccountId: NO_ACCOUNT,
   },
-  [['grossAmount', 'currency']],
+  [
+    ['grossAmount', 'currency'],
+    ['separate', 'isPrimary', 'defaultAccountId'],
+  ],
 );
 const { form, invalid } = draft;
 draft.fillFrom(
@@ -83,6 +89,7 @@ draft.fillFrom(
     taxRate: s.taxRate,
     commissionRate: s.commissionRate,
     payDays: s.payDays,
+    separate: s.separate ?? false,
     isPrimary: s.isPrimary,
     activeFrom: s.activeFrom,
     activeTo: s.activeTo ?? '',
@@ -160,16 +167,19 @@ async function submit() {
     taxRate: form.taxRate,
     commissionRate: form.commissionRate,
     payDays: form.payDays,
-    isPrimary: form.isPrimary,
+    separate: form.separate,
+    isPrimary: !form.separate && form.isPrimary,
     activeFrom: form.activeFrom,
     activeTo: form.activeTo || null,
-    defaultAccountId: form.defaultAccountId || null,
+    defaultAccountId: form.separate ? null : form.defaultAccountId || null,
   };
   try {
     const id = editingId.value;
     const saved = id
       ? await draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
       : await draft.send(() => create(input));
+    // An older API can save the source but omit the flag. Never invite a second creation.
+    if (saved && input.separate && !saved.separate) toast(t('income.form.notSeparate'));
     await draft.leave(`/plan/income/${saved?.id ?? id}`);
   } catch (e) {
     if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
@@ -255,7 +265,14 @@ async function submit() {
           >{{ netText }}</span
         >
       </p>
+      <SwitchRow
+        v-model="form.separate"
+        :label="t('income.form.separate')"
+        :hint="t('income.form.separateHint')"
+        data-testid="source-separate"
+      />
       <SelectRow
+        v-if="!form.separate"
         v-model="form.defaultAccountId"
         :label="t('income.form.defaultAccount')"
         :optional="t('form.optional')"
@@ -287,6 +304,7 @@ async function submit() {
         @invalid-change="invalid.activeTo = $event"
       />
       <SwitchRow
+        v-if="!form.separate"
         v-model="form.isPrimary"
         :label="t('income.form.primary')"
         :hint="t('income.form.primaryHint')"
@@ -294,7 +312,7 @@ async function submit() {
       />
     </FormSection>
 
-    <FormSection :title="t('income.form.payDays')">
+    <FormSection v-if="!form.separate" :title="t('income.form.payDays')">
       <DayOfMonthPicker
         :model-value="form.payDays"
         :aria-label="t('income.form.payDays')"

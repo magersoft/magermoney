@@ -70,7 +70,8 @@ export function monthPlan(input: {
   const outgo = new Tally(table, display, unconvertible);
   const essential = new Tally(table, display, unconvertible);
   for (const s of input.sources)
-    if (isActiveOn(s, today)) income.add(netMonthly(s), { kind: 'source', id: s.id, name: s.name });
+    if (!s.separate && isActiveOn(s, today))
+      income.add(netMonthly(s), { kind: 'source', id: s.id, name: s.name });
   for (const e of input.expenses) {
     if (!isActiveOn(e, today)) continue;
     const ref: PlanItemRef = { kind: 'expense', id: e.id, name: e.name };
@@ -86,6 +87,7 @@ export function monthPlan(input: {
     remainder: income.total.subtract(outgo.total)._unsafeUnwrap(),
     incomeFrom:
       input.sources
+        .filter((s) => !s.separate)
         .map((s) => s.activeFrom)
         .filter((from) => from > today)
         .sort()[0] ?? null,
@@ -185,6 +187,7 @@ export function inflowsVsPlan(input: {
   const inMonth = input.inflows.filter((i) => i.receivedOn >= first && i.receivedOn <= last);
   const rows: InflowsVsPlanRow[] = [];
   for (const s of input.sources) {
+    if (s.separate) continue;
     const mine = inMonth.filter((i) => i.incomeSourceId === s.id);
     const active = isActiveWithin(s, first, last);
     if (!active && mine.length === 0) continue;
