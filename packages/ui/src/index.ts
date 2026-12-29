@@ -124,6 +124,7 @@ export { default as AccountKindMark } from './components/account-card/AccountKin
 export { ACCOUNT_KIND_HUES } from './components/account-card/kind-mark';
 export type { AccountKindName } from './components/account-card/kind-mark';
 export { default as CardBrandMark } from './components/account-card/CardBrandMark.vue';
+export { BANK_FILLS, GRAPHITE } from './components/account-card/bank-fills';
 export { currencyFill, CURRENCY_FILLS } from './components/account-card/currency-fill';
 export { currencyHue, CURRENCY_TINT_ORDER } from './components/account-card/currency-tint';
 export {
