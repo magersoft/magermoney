@@ -9,7 +9,7 @@ import { toast } from './drop-toasts';
  */
 const passing = new Set<string | number>();
 
-/** Marks a toast about something done, by the id `toast()` gave: the next `QuickActionSheet` to open takes it away. */
+/** Marks a toast about something done, by the id `toast()` gave: the next quick action or payday sheet takes it away. */
 export function untilNextSheet(id: string | number): string | number {
   passing.add(id);
   return id;

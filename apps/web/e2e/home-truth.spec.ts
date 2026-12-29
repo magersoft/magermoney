@@ -364,6 +364,111 @@ test.describe('Home on short phones', () => {
     );
 });
 
+async function paydays(page: Page) {
+  const button = page.getByRole('button', { name: 'Настроить выплаты' });
+  await expect(button).toBeVisible();
+  const box = await button.boundingBox();
+  // Layout coordinates are fractional even for a whole 44 px target.
+  expect(box!.width).toBeGreaterThanOrEqual(43.9);
+  expect(box!.height).toBeGreaterThanOrEqual(43.9);
+  await button.click();
+  const panel = page.getByRole('dialog', { name: 'Выплаты', exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+test('the payday date stays whole below the pencil at double text size', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('Daily');
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    grossAmount: '60',
+    currency: 'USD',
+    payDays: [10],
+    activeFrom: today(),
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, person);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const date = page.getByTestId('dash-payday').locator('time');
+  await expect(date).toBeVisible();
+  expect(
+    await date.evaluate(async (el) => {
+      await document.fonts.ready;
+      const rects = el.getClientRects();
+      const card = el.closest('section')!.getBoundingClientRect();
+      return rects.length === 1 && rects[0]!.right <= card.right;
+    }),
+  ).toBe(true);
+});
+
+test.describe('the calendar pencil by touch', () => {
+  test.use({ hasTouch: true });
+  test('a double tap leaves the payments sheet open', async ({ page, person }) => {
+    await person.createAccount('Daily');
+    await open(page, person);
+    const pencil = page.getByTestId('payday-settings');
+    await pencil.scrollIntoViewIfNeeded();
+    const box = (await pencil.boundingBox())!;
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await tap();
+    const panel = page.getByTestId('paydays-sheet');
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute('data-state', 'open');
+    await panel.getByRole('link').click();
+    await expect(page).toHaveURL(/plan.*income/);
+  });
+});
+
+test('the pencil is available with amounts hidden and without a payment schedule', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('Daily');
+  await open(page, person);
+  await page.getByTestId('home-hide-amounts').click();
+  const panel = await paydays(page);
+  await expect(page.getByTestId('home-hide-amounts')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('combobox')).toHaveCount(0);
+  await panel.getByRole('link').click();
+  await expect(page).toHaveURL(/\/plan\?tab=income$/);
+});
+test('choosing the third date asks once, keeps the selected payday and opens the source', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('Daily');
+  const work = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Studio',
+      grossAmount: '60',
+      currency: 'USD',
+      payDays: [10, 25],
+      isPrimary: true,
+      activeFrom: today(),
+    })
+  ).json();
+  await open(page, person);
+  const panel = await paydays(page);
+  const select = panel.getByRole('combobox', { name: 'Следующая выплата' });
+  const dates = await select
+    .locator('option')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('value')!));
+  await select.selectOption(dates[2]!);
+  await expect(panel.getByTestId('payday-included')).toHaveText('Они уже входят в записанное');
+  const through = async () =>
+    (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
+  expect(await through()).toBeNull();
+  await panel.getByTestId('payday-included').click();
+  await expect.poll(through).toBe(dates[1]);
+  await expect(select).toHaveValue(dates[2]!);
+  await panel.getByRole('link', { name: 'Studio' }).click();
+  await expect(page).toHaveURL(new RegExp('/plan/income/' + work.id + '$'));
+  await expect(page.getByTestId('next-payday').locator('select')).toHaveValue(dates[2]!);
+});
+
 test('without a primary, Home follows the earliest personal schedule and remembers an offline advance', async ({
   page,
   person,
@@ -402,10 +507,14 @@ test('without a primary, Home follows the earliest personal schedule and remembe
   await open(page, person);
   const countdown = page.getByTestId('dash-payday');
   await expect(countdown).toContainText('Work');
-  await expect(page.getByTestId('payday-primary')).toBeVisible();
+  await expect(page.getByTestId('next-payday')).toHaveCount(0);
   await page.getByTestId('dash-day-' + first).click();
+  await expect(page.getByTestId('payday-mark')).toHaveCount(0);
+  const panel = await paydays(page);
+  await expect(panel.getByRole('combobox')).toHaveCount(2);
+  const select = panel.getByRole('region', { name: 'Work' }).getByRole('combobox');
   await whileOffline(async () => {
-    await page.getByTestId('payday-mark').click();
+    await select.selectOption({ index: 1 });
     await expect(countdown).toContainText('Later');
     await expect(page.getByTestId('payday-undo')).toBeEnabled();
     expect(await through()).toBeNull();
@@ -413,6 +522,7 @@ test('without a primary, Home follows the earliest personal schedule and remembe
   await expect.poll(through).toBe(first);
   await page.reload();
   await expect(countdown).toContainText('Later');
+  await paydays(page);
   await page.getByTestId('payday-undo').click();
   await expect.poll(through).toBeNull();
   await expect(countdown).toContainText('Work');
@@ -439,7 +549,10 @@ test('one early receipt covers two dates of the primary schedule and the source 
   ).json();
   await open(page, person);
   await page.getByTestId('dash-day-' + dates[0]).click();
-  await expect(page.getByTestId('next-payday').locator('select')).toHaveValue(dates[0]!);
+  await expect(page.getByTestId('next-payday')).toHaveCount(0);
+  const panel = await paydays(page);
+  await expect(panel.getByRole('combobox')).toHaveValue(dates[0]!);
+  await panel.locator('[data-slot="sheet-close"]').click();
   await page.getByTestId('quick-add').click();
   await page.getByTestId('segment-inflow').click();
   await page.locator('[data-slot="quick-action-amount"] input').fill('60');
@@ -464,6 +577,88 @@ test('one early receipt covers two dates of the primary schedule and the source 
 test.describe('concurrent pay dates', () => {
   test.use({ serviceWorkers: 'block' });
 
+  async function schedules(page: Page, person: Person, names: string[]) {
+    await person.createAccount('Daily');
+    for (const name of names) {
+      await person.api('POST', '/income-sources', {
+        name,
+        grossAmount: '60',
+        currency: 'USD',
+        payDays: [inDays(1).getDate()],
+        activeFrom: today(),
+      });
+    }
+    await open(page, person);
+    return paydays(page);
+  }
+
+  async function recordAdvance(page: Page, name: string) {
+    const source = page.getByRole('region', { name, exact: true });
+    await source.getByRole('combobox').selectOption({ index: 1 });
+    await source.getByTestId('payday-record').press('Enter');
+    await page.locator('[data-slot="quick-action-amount"] input').fill('60');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+  }
+
+  test('reopening payments clears the previous undo toast', async ({ page, person }) => {
+    const panel = await schedules(page, person, ['Studio']);
+    await recordAdvance(page, 'Studio');
+    await expect(panel).toBeHidden();
+    const toast = page.locator('[data-sonner-toast]');
+    await expect(toast.getByRole('button', { name: 'Отменить' })).toBeVisible();
+    await paydays(page);
+    await expect(toast).toHaveCount(0);
+    await expect(panel.getByTestId('payday-undo')).toBeVisible();
+    expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
+  });
+
+  test('a late receipt puts undo in reopened payments and leaves it open', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const panel = await schedules(page, person, ['Studio']);
+    const endpoint = environment.api + '/inflows';
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+    try {
+      const sent = page.waitForRequest((req) => req.url() === endpoint && req.method() === 'POST');
+      await recordAdvance(page, 'Studio');
+      await sent;
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('inflow-form')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await paydays(page);
+    } finally {
+      answer();
+    }
+    const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+    await expect.poll(count).toBe(1);
+    await panel.getByTestId('recorded-undo').click();
+    await expect.poll(count).toBe(0);
+    await expect(panel).toBeVisible();
+  });
+
+  test('recording one source leaves the other payday question open', async ({ page, person }) => {
+    const panel = await schedules(page, person, ['Studio', 'Shop']);
+    const shop = panel.getByRole('region', { name: 'Shop' });
+    await shop.getByRole('combobox').selectOption({ index: 2 });
+    const choice = shop.getByTestId('payday-choice');
+    await expect(choice).toBeVisible();
+    const selected = await choice.innerText();
+    await recordAdvance(page, 'Studio');
+    await expect(page.getByTestId('inflow-form')).toBeHidden();
+    await expect(panel.getByTestId('recorded-undo')).toBeVisible();
+    await expect(choice).toHaveText(selected);
+    await expect(shop.getByTestId('payday-included')).toBeVisible();
+    await expect(shop.getByTestId('payday-undo')).toHaveCount(0);
+  });
+
   test('a late calendar choice cannot replace the next date saved in another tab', async ({
     page,
     person,
@@ -485,6 +680,7 @@ test.describe('concurrent pay dates', () => {
       receivedOn: today(),
     });
     await open(page, person);
+    await paydays(page);
     const picker = page.getByTestId('next-payday').locator('select');
     await expect(picker).toBeVisible();
     const dates = await picker
@@ -511,6 +707,7 @@ test.describe('concurrent pay dates', () => {
     expect((await refusal).status()).toBe(409);
     await expect(page.getByTestId('payday-undo')).toBeEnabled();
     await page.reload();
+    await paydays(page);
     await expect(page.getByTestId('payday-undo')).toBeVisible();
     expect(await through()).toBe(dates[0]);
   });
@@ -535,7 +732,8 @@ test('a final early receipt and its mark travel together from the offline sheet'
   const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
   await open(page, person);
   await expect(page.getByTestId('dash-payday')).toContainText('Work');
-  await page.getByTestId('payday-mark').click();
+  const panel = await paydays(page);
+  await panel.getByRole('combobox').selectOption({ index: 1 });
   // Two immediate pointer taps are one gesture on the newly opened question.
   await page.getByTestId('payday-record').press('Enter');
   await page.locator('[data-slot="quick-action-amount"] input').fill('59');
@@ -549,11 +747,41 @@ test('a final early receipt and its mark travel together from the offline sheet'
     expect(await through()).toBeNull();
     expect(await count()).toBe(0);
   });
+  await expect(panel).toBeHidden();
+  await paydays(page);
   await expect.poll(through).toBe(last);
   expect(await count()).toBe(1);
   await page.getByTestId('payday-undo').click();
   await expect.poll(through).toBeNull();
   expect(await count()).toBe(1);
+});
+
+test('undo is reachable while the next payday question is open', async ({ page, person }) => {
+  await person.createAccount('Daily');
+  const past = inDays(-4);
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    currency: 'USD',
+    grossAmount: '60',
+    payDays: [past.getDate()],
+    activeFrom: today(past),
+  });
+  const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+  await open(page, person);
+  const panel = await paydays(page);
+  await panel.getByRole('combobox').selectOption({ index: 1 });
+  await panel.getByTestId('payday-record').press('Enter');
+  await page.locator('[data-slot="quick-action-amount"] input').fill('60');
+  await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(page.getByTestId('inflow-form')).toBeHidden();
+  await expect(panel.getByTestId('payday-included')).toBeVisible();
+  expect(await count()).toBe(1);
+  const undo = page.getByRole('button', { name: 'Отменить', exact: true });
+  await undo.focus();
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect.poll(count).toBe(0);
+  await expect(panel.getByTestId('payday-absent')).toBeVisible();
 });
 
 test('a late receipt leaves the advance open and undo takes back only the advance and its mark', async ({
@@ -578,7 +806,8 @@ test('a late receipt leaves the advance open and undo takes back only the advanc
   const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
   await page.setViewportSize({ width: 320, height: 820 });
   await open(page, person);
-  await page.getByTestId('payday-mark').click();
+  const panel = await paydays(page);
+  await panel.getByRole('combobox').selectOption({ index: 1 });
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   for (const name of ['payday-record', 'payday-absent']) {
     const button = page.getByTestId(name);
@@ -607,6 +836,7 @@ test('a late receipt leaves the advance open and undo takes back only the advanc
   await page.getByTestId('inflow-account').locator('select').selectOption({ value: '' });
   await save();
   await expect.poll(through).toBe(today(future));
+  await expect(panel).toBeHidden();
   await page.getByRole('button', { name: 'Отменить', exact: true }).click();
   await expect.poll(through).toBeNull();
   expect(await count()).toBe(1);
@@ -633,11 +863,13 @@ for (const screen of ['Home', 'source']) {
     ).json();
     await open(page, person);
     if (screen === 'source') await page.goto('/plan/income/' + work.id);
-    const mark = page.getByTestId('payday-mark');
+    else await paydays(page);
+    const mark = page.getByTestId(screen === 'source' ? 'payday-mark' : 'payday-settings');
     await expect(mark).toBeEnabled();
     const receipts = async () => (await (await person.api('GET', '/inflows')).json()).length;
     await whileOffline(async () => {
-      await mark.click();
+      if (screen === 'source') await mark.click();
+      else await page.getByTestId('next-payday').locator('select').selectOption({ index: 1 });
       await expect(page.getByTestId('payday-absent')).toBeVisible();
       await page.getByTestId('payday-record').press('Enter');
       await expect(page.getByTestId('inflow-date').locator('input')).toHaveValue(today(past));
@@ -680,16 +912,18 @@ for (const screen of ['Home', 'source']) {
     if (screen === 'source') await page.goto('/plan/income/' + work.id);
     const through = async () =>
       (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
-    const mark = page.getByTestId('payday-mark');
+    if (screen === 'Home') await paydays(page);
     const select = page.getByTestId('next-payday').locator('select');
     await expect(select).toBeVisible();
     const dates = await select
       .locator('option')
       .evaluateAll((rows) => rows.map((row) => row.getAttribute('value')!));
-    await mark.press('Enter');
+    if (screen === 'source') await page.getByTestId('payday-mark').press('Enter');
+    else await select.selectOption({ index: 1 });
     await expect.poll(through).toBe(dates[0]);
     await expect(select).toHaveValue(dates[1]!);
-    await mark.press('Enter');
+    if (screen === 'source') await page.getByTestId('payday-mark').press('Enter');
+    else await select.selectOption({ index: 1 });
     await expect(page.getByTestId('payday-included')).toBeVisible();
     expect(await through()).toBe(dates[0]);
   });

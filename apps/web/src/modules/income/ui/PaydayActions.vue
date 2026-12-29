@@ -5,6 +5,7 @@ import { beforeMark, type IncomeSource, type Inflow } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { Button, SelectRow, amountsHidden, revealFirst } from '@magermoney/ui';
 import { useSnapshots } from '@/modules/snapshots';
+import type { Recorded } from '@/shared/forms';
 import { useToday } from '@/shared/dates/today';
 import { formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
@@ -15,14 +16,27 @@ const props = defineProps<{
   source: IncomeSource;
   row: IncomeSourceDto;
   inflows: Inflow[] | undefined;
+  chooseNext?: boolean;
+  snapshots?: ReturnType<typeof useSnapshots>;
+  report?: (receipt: Recorded) => boolean;
 }>();
 const { t, locale } = useI18n();
 const today = useToday();
-const snapshots = useSnapshots();
+const snapshots = props.snapshots ?? useSnapshots();
 const { mark, marking } = usePaydayMark();
 const options = computed(() =>
   paydayOptions(props.source, today.value, locale.value as DateLocale),
 );
+const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
+const datesToChoose = computed(() => {
+  if (!props.chooseNext) return options.value;
+  const dates = options.value.map((o) => ({ ...o, label: short(o.value) }));
+  // A finite schedule may have only one payment left.
+  if (dates.length === 1)
+    dates.push({ value: 'end', label: t('income.noneAhead'), through: dates[0]!.value });
+  return dates;
+});
+const pickerVersion = ref(0);
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
@@ -37,7 +51,9 @@ const pending = computed(() => {
 });
 // An open sheet still belongs to the date the person tapped.
 const sheet = ref<typeof pending.value>(null);
-const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
+const selected = computed(
+  () => datesToChoose.value.find((o) => o.through === pending.value?.through)?.label,
+);
 const dates = computed(() => {
   const step = pending.value;
   if (!step) return [];
@@ -79,7 +95,12 @@ function settles(receipt: Inflow) {
   return { date: step.through, next: options.value.find((o) => o.through === step.through)?.value };
 }
 function request(through: string | undefined, absent: string[] = []) {
-  if (!through || !ready.value || !props.inflows || !revealFirst()) return;
+  if (!through || !ready.value || !props.inflows) return;
+  if (!revealFirst()) {
+    // The native select already moved. Permission alone cannot change a date.
+    if (props.chooseNext) pickerVersion.value++;
+    return;
+  }
   choice.value = { through, absent };
   if (!pending.value) {
     choice.value = null;
@@ -103,11 +124,19 @@ function recorded() {
 watch(pending, (step) => {
   if (!step) choice.value = null;
 });
+defineExpose({ asking: computed(() => !!pending.value) });
 </script>
 
 <template>
   <div v-if="options.length" class="text-sm" @click.capture="guard">
     <div v-if="pending" class="space-y-1" role="group" :aria-label="t('income.when')">
+      <div
+        v-if="chooseNext"
+        class="mb-2 text-muted-foreground wrap-anywhere"
+        data-testid="payday-choice"
+      >
+        {{ t('dashboard.payday.next') }} <span class="font-medium text-ink">{{ selected }}</span>
+      </div>
       <p class="text-pretty">
         {{
           t(
@@ -155,15 +184,19 @@ watch(pending, (step) => {
     </div>
     <template v-else>
       <SelectRow
-        v-if="options.length > 1"
+        v-if="datesToChoose.length > 1"
+        :key="pickerVersion"
         :model-value="options[0]!.value"
-        :options="options"
-        :label="t('income.when')"
+        :options="datesToChoose"
+        :label="t(chooseNext ? 'dashboard.payday.next' : 'income.when')"
         :disabled="!ready"
         data-testid="next-payday"
-        @update:model-value="(date) => request(options.find((o) => o.value === date)?.through)"
+        @update:model-value="
+          (date) => request(datesToChoose.find((o) => o.value === date)?.through)
+        "
       />
       <Button
+        v-if="!chooseNext"
         variant="ghost"
         class="h-auto min-h-11 max-w-full whitespace-normal text-accent-foreground"
         :disabled="!ready"
@@ -177,6 +210,7 @@ watch(pending, (step) => {
       v-if="sheet"
       :open="true"
       :source-id="row.id"
+      :report="report"
       :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
       :settling="sheet.question.kind === 'missing' ? settles : undefined"
       :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"
@@ -184,4 +218,7 @@ watch(pending, (step) => {
       @saved="recorded"
     />
   </div>
+  <p v-else-if="chooseNext" class="text-sm text-muted-foreground">
+    {{ t('income.noneAhead') }}
+  </p>
 </template>

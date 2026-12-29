@@ -471,7 +471,7 @@ test.describe('One finger over the accounts', () => {
           step: text.top - count.top,
         };
       });
-      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.height).toBeGreaterThanOrEqual(43.9);
       expect(bounds.gap).toBeGreaterThanOrEqual(0);
       if (size === 200) {
         expect(bounds.line).toBe(40);

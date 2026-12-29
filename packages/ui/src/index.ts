@@ -257,5 +257,5 @@ export {
 export type { MotionPreset } from './motion/presets';
 
 export { TOAST_AUDIENCE_KEY, useToast } from './lib/use-toast';
-export { untilNextSheet } from './lib/passing-toasts';
+export { takePassingToasts, untilNextSheet } from './lib/passing-toasts';
 export { dropToasts } from './lib/drop-toasts';

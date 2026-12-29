@@ -1,6 +1,6 @@
 import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
@@ -381,24 +381,177 @@ describe('DashboardPage', () => {
     return w;
   };
 
+  const settings = '[data-testid="payday-settings"]';
+  const dot = '[data-testid="payday-dot"]';
+  const openPaydays = async (w: ReturnType<typeof mountPage>) => {
+    await w.get(settings).trigger('click');
+    await flushPromises();
+    return new DOMWrapper(document.querySelector<HTMLElement>('[data-testid="paydays-sheet"]')!);
+  };
+  const selectNext = async (panel: DOMWrapper<HTMLElement>, day: string) => {
+    await panel.get('[data-testid="next-payday"] select').setValue(day);
+    await flushPromises();
+  };
+
+  it('only offers the pencil on Home and lists every personal schedule in its sheet', async () => {
+    const w = await open({
+      ...month,
+      sources: [
+        sourceDto,
+        { ...euroSourceDto, payDays: [20] },
+        { ...sourceDto, id: ACCOUNT, name: 'Other', separate: true, isPrimary: false },
+        { ...euroSourceDto, id: profile.id, name: 'No days' },
+      ],
+    });
+    await w.get('[data-testid="dash-day-2026-09-20"]').trigger('click');
+    expect(w.get(settings).attributes('aria-label')).toBe('Настроить выплаты');
+    expect(w.get(settings).text()).toBe('');
+    expect(w.find('[data-testid="next-payday"]').exists()).toBe(false);
+    expect(w.find('[data-testid="payday-mark"]').exists()).toBe(false);
+    expect(w.find('[data-testid="payday-primary"]').exists()).toBe(false);
+    expect(document.querySelector('[data-testid="paydays-sheet"]')).toBeNull();
+    const panel = await openPaydays(w);
+    expect(panel.get('[data-slot="sheet-title"]').text()).toBe('Выплаты');
+    expect(panel.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      '/plan/income/' + SRC,
+      '/plan/income/' + euroSourceDto.id,
+    ]);
+    expect(panel.findAll('select').map((el) => el.element.value)).toEqual([
+      '2026-09-25',
+      '2026-09-20',
+    ]);
+    expect(panel.text()).toContain('Следующая выплата');
+    expect(panel.text()).not.toContain('уже получена');
+    expect(panel.find('[data-testid="payday-record"]').exists()).toBe(false);
+  });
+  it('offers the path to income even without schedules', async () => {
+    const w = await open(month);
+    const panel = await openPaydays(w);
+    expect(panel.get('a').attributes('href')).toBe('/plan?tab=income');
+    expect(panel.find('select').exists()).toBe(false);
+    expect(w.find(dot).exists()).toBe(false);
+  });
+  it('keeps the saved date when a hidden selection stops for permission', async () => {
+    const ask = vi.fn();
+    const hidden = amountsSwitch(true, ask);
+    try {
+      const w = await open({ ...month, sources: [sourceDto] });
+      const panel = await openPaydays(w);
+      await selectNext(panel, '2026-10-10');
+      expect(ask).toHaveBeenCalledOnce();
+      expect(panel.get('select').element.value).toBe('2026-09-25');
+      expect(panel.find('[data-testid="payday-record"]').exists()).toBe(false);
+    } finally {
+      hidden.value = false;
+    }
+  });
+  it('describes a missing payment only on the pencil when the vessel is silent', async () => {
+    const w = await open({
+      ...month,
+      snapshots: [],
+      sources: [{ ...sourceDto, payDays: [15, 25] }],
+    });
+    const note = w.get(dot);
+    expect(w.get(settings).attributes('aria-describedby')).toBe(note.attributes('id'));
+    expect(note.text()).toBe('Есть выплата без записи о поступлении');
+    expect(w.text()).not.toContain('Деньги пришли?');
+    const panel = await openPaydays(w);
+    expect(panel.find('[data-testid="payday-record"]').exists()).toBe(false);
+  });
+  it('does not disclose a missing payment while amounts are hidden', async () => {
+    const hidden = amountsSwitch(true, vi.fn());
+    try {
+      const w = await open({ ...month, snapshots: [], sources: [{ ...sourceDto, payDays: [15] }] });
+      expect(w.find(dot).exists()).toBe(false);
+      expect(w.get(settings).attributes('aria-describedby')).toBeUndefined();
+      hidden.value = false;
+      await flushPromises();
+      expect(w.find(dot).exists()).toBe(true);
+    } finally {
+      hidden.value = false;
+    }
+  });
+  it('signals a second missing source even when the vessel names the first', async () => {
+    // The balance already includes one pay day, but predates the other.
+    const w = await open({
+      ...month,
+      accounts: [{ ...account, balanceRecordedAt: '2026-09-14T08:00:00.000Z' }],
+      sources: [
+        { ...sourceDto, payDays: [12], defaultAccountId: ACCOUNT },
+        { ...euroSourceDto, payDays: [16], defaultAccountId: ACCOUNT },
+      ],
+    });
+    expect(at(w, 'vessel-as-of')).toContain('Job');
+    expect(at(w, 'vessel-as-of')).not.toContain('Freelance');
+    expect(w.get(dot).text()).toContain('Есть выплата');
+  });
+  it('does not signal a future confirmation or a payment on the closing day', async () => {
+    const w = await open({ ...month, sources: [sourceDto] });
+    expect(w.find(dot).exists()).toBe(false);
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-10');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
+  });
+  it('waits for the close before signalling a gap', async () => {
+    const w = mountPage(
+      { ...month, sources: [{ ...sourceDto, payDays: [15] }] },
+      '/snapshots',
+      appClient(),
+    );
+    await settle();
+    expect(w.get(settings).attributes('aria-describedby')).toBeUndefined();
+    expect(w.find(dot).exists()).toBe(false);
+    const panel = await openPaydays(w);
+    expect(panel.get('select').attributes('disabled')).toBeDefined();
+    await settle();
+    expect(w.get(settings).attributes('aria-expanded')).toBe('true');
+  });
+  it('closes the sheet on the way to a source', async () => {
+    const w = await open({ ...month, sources: [sourceDto] });
+    const panel = await openPaydays(w);
+    await panel.get('a').trigger('click');
+    await flushPromises();
+    expect(w.get(settings).attributes('aria-expanded')).toBe('false');
+  });
+  it('offers the end of the schedule after the only remaining payment', async () => {
+    const w = await open({ ...month, sources: [{ ...sourceDto, activeTo: '2026-09-25' }] });
+    const panel = await openPaydays(w);
+    expect(panel.findAll('option').map((o) => norm(o.text()))).toEqual([
+      '25 сентября',
+      'Ближайших выплат нет',
+    ]);
+    await selectNext(panel, 'end');
+    expect(panel.get('[data-testid="payday-choice"]').text()).toContain('Ближайших выплат нет');
+  });
+  it('explains why the marked final payment leaves no choice', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, activeTo: '2026-09-25', paidThrough: '2026-09-25' }],
+    });
+    const panel = await openPaydays(w);
+    expect(panel.text()).toContain('Ближайших выплат нет');
+    expect(panel.find('select').exists()).toBe(false);
+  });
   it('keeps undo on Home when the marked day has no calendar event', async () => {
     const w = await open({ ...month, sources: [{ ...sourceDto, paidThrough: '2026-09-25' }] });
-    expect(at(w, 'payday-undo')).toBe('Отменить отметку');
+    expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
+    const panel = await openPaydays(w);
+    expect(panel.get('[data-testid="payday-undo"]').text()).toBe('Отменить отметку');
   });
-  it('offers the next date by the countdown and keeps a missing receipt unresolved until a decision', async () => {
+  it('opens the picker from the sheet and keeps a missing receipt unresolved until a decision', async () => {
     const w = await open({
       ...month,
       sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
       expenses: [{ ...rent, billingDay: 18 }],
     });
     expect(at(w, 'dash-day')).toContain('Rent');
-    expect(at(w, 'payday-mark')).toContain('25 сентября');
-    await w.get('[data-testid="payday-mark"]').trigger('click');
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-15');
     await flushPromises();
-    expect(at(w, 'payday-absent')).toBe('Этой выплаты не было');
+    expect(panel.get('[data-testid="payday-absent"]').text()).toBe('Этой выплаты не было');
     expect(w.find('[data-testid="vessel-gone"]').exists()).toBe(false);
     expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
-    await w.get('[data-testid="payday-record"]').trigger('click');
+    await panel.get('[data-testid="payday-record"]').trigger('click');
     await flushPromises();
     expect(document.querySelector('[data-testid="inflow-date"] input')).toHaveProperty(
       'value',
@@ -412,12 +565,12 @@ describe('DashboardPage', () => {
       sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
       inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
     });
-    await w.get('[data-testid="next-payday"] select').setValue('2026-10-25');
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-25');
     await flushPromises();
-    expect(norm(w.get('[role="group"][aria-label="Когда следующая выплата?"] p').text())).toContain(
-      '25 сентября и 15 октября',
-    );
-    expect(at(w, 'payday-included')).toBe('Они уже входят в записанное');
+    expect(norm(panel.get('[data-testid="payday-choice"]').text())).toContain('25 октября');
+    expect(norm(panel.get('[role="group"] p').text())).toContain('25 сентября и 15 октября');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Они уже входят в записанное');
   });
   it('ends the advance question when the sheet saves before the list refreshes', async () => {
     const w = await open({
@@ -425,15 +578,15 @@ describe('DashboardPage', () => {
       sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
       inflows: [{ ...inflowDto, receivedOn: '2026-09-16' }],
     });
-    await w.get('[data-testid="payday-mark"]').trigger('click');
-    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
-    await w.get('[data-testid="payday-record"]').trigger('click');
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-15');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
+    await panel.get('[data-testid="payday-record"]').trigger('click');
     await flushPromises();
     const sheet = w.getComponent({ name: 'PaydayActions' }).getComponent({ name: 'InflowSheet' });
     sheet.vm.$emit('saved');
     await flushPromises();
-    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
-    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    expect(panel.find('[data-testid="payday-included"]').exists()).toBe(false);
   });
   it('forgets a resolved choice even if the covering receipt is corrected later', async () => {
     const client = appClient();
@@ -448,19 +601,20 @@ describe('DashboardPage', () => {
       client,
     );
     await flushPromises();
-    await w.get('[data-testid="payday-mark"]').trigger('click');
-    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-15');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
     const refresh = async (amount: string) => {
       receipt.amount = amount;
       await client.refetchQueries({ queryKey: ['inflows'] });
       await flushPromises();
     };
     await refresh('3000');
-    expect(at(w, 'payday-mark')).toContain('25 сентября');
+    expect(panel.get('select').element.value).toBe('2026-09-25');
     await refresh('1500');
-    expect(w.find('[data-testid="payday-included"]').exists()).toBe(false);
-    await w.get('[data-testid="payday-mark"]').trigger('click');
-    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    expect(panel.find('[data-testid="payday-included"]').exists()).toBe(false);
+    await selectNext(panel, '2026-10-15');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
   });
   it('respects the close and asks about every missing date before the advance, guarding a second tap', async () => {
     const w = await open({
@@ -468,18 +622,19 @@ describe('DashboardPage', () => {
       sources: [{ ...sourceDto, version: 'v1', payDays: [9, 11, 15, 25] }],
     });
     const tap = async (id: string, detail = 0) => {
-      await w.get('[data-testid="' + id + '"]').trigger('click', { detail });
+      await panel.get('[data-testid="' + id + '"]').trigger('click', { detail });
       await flushPromises();
     };
-    await tap('payday-mark', 1);
-    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-09');
+    expect(norm(panel.text())).toContain('Нет поступления за 11 сентября');
     await tap('payday-absent', 1);
-    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    expect(norm(panel.text())).toContain('Нет поступления за 15 сентября');
+    await tap('payday-absent', 1);
+    expect(norm(panel.text())).toContain('Нет поступления за 15 сентября');
     await tap('payday-absent');
-    expect(norm(w.text())).toContain('Нет поступления за 15 сентября');
-    await tap('payday-absent');
-    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
-    expect(norm(w.text())).toContain('25 сентября');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
+    expect(norm(panel.text())).toContain('25 сентября');
     expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
     await tap('payday-record');
     expect(document.querySelector('[data-testid="inflow-next-payday"] select')).toHaveProperty(
@@ -614,6 +769,7 @@ describe('DashboardPage', () => {
     it('asks for the pay that was due and not written down', async () => {
       const w = await open({ ...month, sources: [{ ...sourceDto, payDays: [15] }] });
       expect(reason(w)).toBe('missing-inflow');
+      expect(w.find(dot).exists()).toBe(false);
       expect(at(w, 'vessel-as-of')).toContain('Job');
       expect(at(w, 'vessel-action')).toContain('Записать поступление');
       const { InflowSheet } = await import('../src/modules/income/index.js');

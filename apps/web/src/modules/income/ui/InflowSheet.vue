@@ -60,6 +60,7 @@ import {
   useFormCheck,
   useRecorded,
   useWriteHold,
+  type Recorded,
   type Say,
 } from '@/shared/forms';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -84,6 +85,8 @@ const props = withDefaults(
     open: boolean;
     sourceId?: string;
     markThrough?: string;
+    /** A parent sheet may take the message so Undo is within reach of its keyboard. */
+    report?: ((receipt: Recorded) => boolean) | undefined;
     settling?: (receipt: Inflow) => { date: string; next: string | undefined } | undefined;
     /**
      * A balance written already may hold this money: no account is put in, or it would be there
@@ -110,6 +113,7 @@ const props = withDefaults(
   {
     sourceId: undefined,
     markThrough: undefined,
+    report: undefined,
     settling: undefined,
     held: undefined,
     day: undefined,
@@ -743,8 +747,8 @@ async function submit() {
         ...(usdRate.value === '' ? {} : { realisedRateToUsd: usdRate.value }),
         note: noteValue,
       });
-      tell = () =>
-        written(
+      tell = () => {
+        const receipt: Recorded =
           made === 'parked'
             ? { parked: true, what }
             : {
@@ -752,8 +756,9 @@ async function submit() {
                 what: withClosed(what, made.closedMonth),
                 undo: undoOf(made),
                 left: newSource ? () => t('written.sourceKept', { name: from }) : undefined,
-              },
-        );
+              };
+        if (!props.report?.(receipt)) written(receipt);
+      };
     }
     hold.done();
     emit('saved', refused);
