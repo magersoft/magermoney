@@ -3,6 +3,7 @@ import type { CloseMonthInput } from '@magermoney/contracts';
 import { monthKey, type YearMonth } from '@magermoney/domain';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi } from '@/shared/api/use-api';
+import { todayIso } from '@/shared/dates/today';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
 import { afterAnswer } from './write-back';
 
@@ -23,11 +24,17 @@ export function useCloseMonth() {
       api.close(input, idempotencyKey),
     onSettled: afterAnswer(qc),
   });
-  const intent = useIntent<CloseMonthInput>('close-month');
+  /* The same close pressed again after midnight is the same one, and goes out as it did before. */
+  const intent = useIntent<CloseMonthInput>('close-month', ({ month, comment }) => ({
+    month,
+    comment,
+  }));
   return {
+    /** A month is closed on a day of the person's own: near midnight the server's is another one. */
     close: ({ month, comment }: { month: YearMonth; comment: string | null }) =>
-      intent.send({ month: monthKey(month), comment }, (idempotencyKey, input) =>
-        m.mutateAsync({ input, idempotencyKey }),
+      intent.send(
+        { month: monthKey(month), comment, closedOn: todayIso() },
+        (idempotencyKey, input) => m.mutateAsync({ input, idempotencyKey }),
       ),
     isPending: m.isPending,
     error: m.error,

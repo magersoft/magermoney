@@ -217,11 +217,14 @@ export const router = createRouter({
   history: createWebHistory(),
   routes,
   /*
-   * A screen opens at its top and one gone back to opens where it was left. A
+   * A screen opens at its top, or at the part of it a link is about, which
+   * brings itself into view, and one gone back to opens where it was left. A
    * change of the query alone is the same screen: a tab, a filter or a step
    * decides for itself.
    */
-  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
+  scrollBehavior: (to, from, saved) =>
+    saved ??
+    (to.path === from.path || (to.hash && document.querySelector(to.hash)) ? false : { top: 0 }),
 });
 
 /** The path a full page load was already spent on, kept across that load. */

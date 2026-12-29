@@ -67,10 +67,11 @@ describe('inflows', () => {
 
   it('refuses the future, a non-positive amount or rate, unknown currencies and foreign sources', async () => {
     const { app, salary } = await setup();
+    // The 12th has begun already east of Greenwich, the 13th nowhere.
     const future = await post(app, {
       incomeSourceId: salary.id,
       amount: '1',
-      receivedOn: '2026-09-12',
+      receivedOn: '2026-09-13',
     });
     expect(future.status).toBe(400);
     expect((await future.json()).code).toBe('received_in_future');

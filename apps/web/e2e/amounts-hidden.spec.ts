@@ -81,7 +81,7 @@ const letGo = (page: Page) =>
   page.evaluate(() => (window as unknown as { letGo: () => number }).letGo());
 
 /** Two months before now: a total from the sheet, then a close, so there is a change and its reasons. */
-async function closeMonths(userId: string, accountId: string) {
+async function closeMonths(userId: string, accountId: string, last = '734.29') {
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const now = new Date();
   const first = (back: number) =>
@@ -109,7 +109,7 @@ async function closeMonths(userId: string, accountId: string) {
       snapshot_id: id,
       user_id: userId,
       account_id: accountId,
-      amount: back === 1 ? '734.29' : '512.4',
+      amount: back === 1 ? last : '512.4',
       currency: 'USD',
     })),
   );
@@ -263,7 +263,7 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
   const transfer = await moveMoney(person.api, account.id);
   await walk(page, person, [
     { path: '/accounts', holds: page.getByRole('link', { name: account.name }) },
-    { path: '/', holds: page.getByTestId('capital-total'), relief: true },
+    { path: '/', holds: page.getByTestId('capital-total') },
     { path: `/accounts/${account.id}`, holds: page.getByTestId('account-card'), relief: true },
     { path: `/results/${month}`, holds: page.getByTestId('month-change'), relief: true },
     { path: '/transfers', holds: page.getByTestId(`transfer-${transfer.id}`) },
@@ -304,7 +304,7 @@ test('a cold start of goals, assets and closed months never shows a hidden amoun
     { path: '/goals?tab=assets', holds: page.getByTestId(`asset-row-${asset}`) },
     { path: `/assets/${asset}`, holds: page.getByTestId('asset-price') },
     { path: `/assets/${asset}/edit`, holds: page.getByTestId('asset-form') },
-    { path: '/goals?tab=results', holds: page.getByTestId('results-segment') },
+    { path: '/goals?tab=results', holds: page.getByTestId('results-segment'), relief: true },
     { path: `/close?retake=${id}`, holds: page.getByTestId(`close-account-${account.id}`) },
     { path: `/close?retake=${id}&step=result`, holds: page.getByTestId('close-now') },
   ]);
@@ -387,8 +387,8 @@ test('another language and going back keep the mask, and a retake waits until th
   expect(await comment()).toBe('Second look');
 });
 
-/** The relief's scene, with every frame asked of WebGL counted from before the first script of the page. */
-async function scene(page: Page) {
+/** A lit scene, with every frame asked of WebGL counted from before the first script of the page. */
+async function scene(page: Page, lit = '[data-slot="relief-stage"][data-state="scene"]') {
   await page.addInitScript(() => {
     const seen = window as unknown as { draws: number };
     seen.draws = 0;
@@ -403,10 +403,10 @@ async function scene(page: Page) {
     }
   });
   const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
-  const stage = page.locator('[data-slot="relief-stage"]');
+  const stage = page.locator(lit);
   /** The canvas once a second has gone by with nothing drawn on it. */
   const picture = async () => {
-    await expect(stage).toHaveAttribute('data-state', 'scene', { timeout: 15_000 });
+    await expect(stage).toBeVisible({ timeout: 15_000 });
     let last = -1;
     await expect
       .poll(
@@ -424,14 +424,22 @@ async function scene(page: Page) {
   return { stage, picture };
 }
 
-test('the scene of hidden amounts is one still picture, whatever they are and however it was reached', async ({
+test('the vessel of hidden amounts is one still picture, whatever they are and however it was reached', async ({
   page,
   person,
 }) => {
   const account = await person.createAccount('Scene account');
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   await closeMonths(person.id, account.id);
-  const { stage, picture } = await scene(page);
+  // No pay day: one gone by without its inflow would leave the plan without a fact.
+  await person.api('POST', '/budgets', {
+    name: 'Hidden budget',
+    currency: 'USD',
+    activeFrom: '2026-01-01',
+    monthlyLimit: '734.29',
+  });
+  const { picture } = await scene(page, '.vessel-glass[data-lit]');
+  const state = page.getByTestId('dash-vessel');
   const same = async (what: string, wanted: string) =>
     expect((await picture()) === wanted, what).toBe(true);
 
@@ -441,7 +449,7 @@ test('the scene of hidden amounts is one still picture, whatever they are and ho
   const rich = await picture();
   const eye = page.getByTestId('home-hide-amounts');
   await eye.click();
-  await expect(stage).toHaveAttribute('data-masked', 'true');
+  await expect(state).toHaveAttribute('data-state', 'hidden');
   const hidden = await picture();
   expect(hidden === rich).toBe(false);
   await expect.poll(() => hiddenOnDevice(page)).toBe(true);
@@ -453,8 +461,8 @@ test('the scene of hidden amounts is one still picture, whatever they are and ho
   await same('with next to nothing left', hidden);
 
   await eye.click();
-  await expect(stage).not.toHaveAttribute('data-masked');
-  expect((await picture()) === rich).toBe(false);
+  await expect(state).not.toHaveAttribute('data-state', 'hidden');
+  expect((await picture()) === hidden).toBe(false);
 });
 
 test('the scene of a closed month keeps nothing of the amounts it is given while they are hidden', async ({
@@ -504,41 +512,61 @@ test('the scene of a closed month keeps nothing of the amounts it is given while
   expect((await picture()) === shown).toBe(false);
 });
 
-test('pressing the eye moves nothing on Home', async ({ page, person }) => {
-  const account = await person.createAccount('Still account');
-  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-  await closeMonths(person.id, account.id);
-  await page.goto('/sign-in');
-  await person.openSession(page);
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto('/');
-    const eye = page.getByTestId('home-hide-amounts');
-    await expect(eye).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('[data-slot="reason-bars"]')).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForLoadState('networkidle');
-    const box = (await eye.boundingBox())!;
-    expect([box.width, box.height]).toEqual([44, 44]);
-    const places = () =>
-      page
-        .locator('main [data-testid]:not([data-amount] *)')
-        .evaluateAll((all) =>
-          all.map((el) => [
-            (el as HTMLElement).dataset.testid,
-            Math.round(el.getBoundingClientRect().top + scrollY),
-          ]),
-        );
-    const shown = await places();
-    expect(shown.length).toBeGreaterThan(10);
-    await eye.click();
-    await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
-    expect(await places(), String(width)).toEqual(shown);
-    expect(await eye.boundingBox()).toEqual(box);
-    await eye.click();
-    await expect(eye).toHaveAttribute('aria-pressed', 'false');
-  }
-});
+for (const kind of ['a plan without a fact', 'a plan and its fact', 'money taken from savings'])
+  test(`pressing the eye moves nothing on Home, ${kind}`, async ({ page, person }) => {
+    const account = await person.createAccount('Still account');
+    await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+    const taken = kind === 'money taken from savings';
+    const noFact = kind !== 'a plan and its fact';
+    await closeMonths(person.id, account.id, taken ? '900' : undefined);
+    if (noFact) await makePlan(person);
+    // No pay day: one gone by without its inflow would leave the plan without a fact.
+    else
+      await person.api('POST', '/budgets', {
+        name: 'Still budget',
+        currency: 'USD',
+        activeFrom: '2026-01-01',
+        monthlyLimit: '734.29',
+      });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      const eye = page.getByTestId('home-hide-amounts');
+      await expect(eye).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('dash-saved-amount')).toBeVisible();
+      await expect(page.getByTestId('dash-vessel')).toHaveAttribute(
+        'data-state',
+        noFact ? 'plan' : /^(?!plan$)/,
+      );
+      await expect(page.getByTestId('dash-taken')).toHaveCount(taken ? 1 : 0);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
+      const box = (await eye.boundingBox())!;
+      expect([box.width, box.height]).toEqual([44, 44]);
+      const places = () =>
+        page
+          /* The names beside the glass stand where their levels are, and hidden there is one level for all. */
+          .locator(
+            'main [data-testid]:not([data-amount] *):not([data-testid="vessel"] *, [data-testid="dash-taken"])',
+          )
+          .evaluateAll((all) =>
+            all.map((el) => [
+              (el as HTMLElement).dataset.testid,
+              Math.round(el.getBoundingClientRect().top + scrollY),
+            ]),
+          );
+      const shown = await places();
+      expect(shown.length).toBeGreaterThan(10);
+      await eye.click();
+      await expect(page.getByTestId('capital-total')).toContainText('Сумма скрыта');
+      expect(await places(), String(width)).toEqual(shown);
+      expect(await eye.boundingBox()).toEqual(box);
+      await eye.click();
+      await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
 
 test('hiding in one window hides the other, whose reveal and draft are its own', async ({
   page,

@@ -2,7 +2,7 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import { totalCapital, type Account, type Money } from '@magermoney/domain';
 import { amountsHidden } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useRates } from '@/modules/rates';
+import { useDisplayCurrency, useRates } from '@/modules/rates';
 import {
   filterAccounts,
   filterChoices,
@@ -12,6 +12,7 @@ import {
 } from '../domain/account-filter';
 import type { CapitalSummary } from './use-capital-summary';
 import { useAccounts } from './use-accounts';
+import { todayIso } from '@/shared/dates/today';
 
 /**
  * The Accounts screen under a filter: which accounts it shows, what they add up

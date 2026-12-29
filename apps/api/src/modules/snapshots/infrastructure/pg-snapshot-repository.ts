@@ -12,11 +12,14 @@ import type {
  * A Snapshot with its rows in one statement. `month` and `taken_on` are
  * `date`s and amounts are `numeric`: both are read as text, so no time zone
  * shifts a day and no digit is lost. The rows come back as JSON arrays, each
- * in a fixed order, so the memory repository can mirror it.
+ * in a fixed order, so the memory repository can mirror it. A close and a
+ * retake both write the balances anew, so these know the moment of either.
  */
 const SELECT = `
   select s.id, s.xmin::text as version, s.user_id, to_char(s.month, 'YYYY-MM') as month, s.kind,
          to_char(s.taken_on, 'YYYY-MM-DD') as taken_on,
+         (select max(b.created_at) from snapshot_balances b
+          where b.snapshot_id = s.id and b.user_id = s.user_id) as taken_at,
          s.planned_outgo_usd::text as planned_outgo_usd, s.comment,
          coalesce((select json_agg(json_build_object(
                      'accountId', b.account_id, 'amount', b.amount::text, 'currency', b.currency)
@@ -33,6 +36,9 @@ const SELECT = `
                    where t.snapshot_id = s.id and t.user_id = s.user_id), '[]') as totals
   from snapshots s`;
 
+type Raw = Omit<SnapshotRow, 'takenAt'> & { takenAt: Date | null };
+const fromRaw = (r: Raw): SnapshotRow => ({ ...r, takenAt: r.takenAt?.toISOString() ?? null });
+
 /** `YYYY-MM` → the first day of that month, the way `snapshots.month` keeps it. */
 const firstDay = (month: string) => firstDayOf(parseMonthKey(month)!);
 
@@ -40,16 +46,17 @@ export class PgSnapshotRepository implements SnapshotRepository {
   constructor(private readonly sql: Sql) {}
 
   async list(userId: string) {
-    return this.sql<
-      SnapshotRow[]
+    const rows = await this.sql<
+      Raw[]
     >`${this.sql.unsafe(SELECT)} where s.user_id = ${userId} order by s.month`;
+    return rows.map(fromRaw);
   }
 
   async findById(userId: string, id: string) {
     const [row] = await this.sql<
-      SnapshotRow[]
+      Raw[]
     >`${this.sql.unsafe(SELECT)} where s.user_id = ${userId} and s.id = ${id}`;
-    return row ?? null;
+    return row ? fromRaw(row) : null;
   }
 
   async insertClosed(userId: string, data: NewClosedSnapshot) {

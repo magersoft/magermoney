@@ -101,6 +101,38 @@ const run = (
 ) => monthResult({ previous, current, inflows: list, history, display, registry: reg });
 const s = (m: Money | null) => m?.toString() ?? null;
 
+describe('an Inflow of the day of a close', () => {
+  const closedAt = { nov: `${PREV_DAY}T09:00:00.000Z`, dec: `${CUR_DAY}T09:00:00.000Z` };
+  const at = (day: string, hour: string) => `${day}T${hour}:00:00.000Z`;
+  const pay = (day: string, hour: string, accountId: string | null = null): Inflow => ({
+    ...inflow('pay', '1000', 'USD', day),
+    accountId,
+    createdAt: at(day, hour),
+  });
+  const of = (list: Inflow[]) =>
+    s(
+      run(november({ takenAt: closedAt.nov }), december({ takenAt: closedAt.dec }), USD, list)
+        .inflows,
+    );
+
+  it('belongs to the month it was written down in: before the close or after it', () => {
+    expect(of([pay(PREV_DAY, '08')])).toBe('0');
+    expect(of([pay(PREV_DAY, '18')])).toBe('1000');
+    expect(of([pay(CUR_DAY, '08')])).toBe('1000');
+    expect(of([pay(CUR_DAY, '18')])).toBe('0');
+  });
+
+  it('credited after the close moved the balance then, whatever day it is dated', () => {
+    const late = { ...pay('2026-12-09', '08', 'usd'), createdAt: at(PREV_DAY, '18') };
+    expect(of([late])).toBe('1000');
+  });
+
+  it('counts for the month being closed while no order is known', () => {
+    const list = [{ ...pay(CUR_DAY, '08'), createdAt: undefined }, pay(PREV_DAY, '18')];
+    expect(s(run(november(), december(), USD, list).inflows)).toBe('1000');
+  });
+});
+
 describe('monthResult, closed → closed', () => {
   it('with rates unchanged, Revaluation is zero and Saved is the whole capital change', () => {
     const r = run(

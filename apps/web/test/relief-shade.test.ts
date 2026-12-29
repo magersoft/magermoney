@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CURRENCY_FILLS } from '@magermoney/ui';
 import { REST } from '@/shared/relief';
 import { capitalTint } from '@/modules/snapshots/ui/use-capital-relief';
-import { linearRgb, oklab } from '@/shared/relief/engine/colour';
+import { linearRgb, oklab } from '@/shared/scene/colour';
 import { shadeDepth } from '@/shared/relief/engine/shade';
 
 type Rgb = [number, number, number];

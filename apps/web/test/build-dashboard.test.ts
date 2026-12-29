@@ -3,35 +3,49 @@ import {
   CurrencyRegistry,
   Decimal,
   Money,
-  RateHistory,
   RateTable,
   type Budget,
+  type ClosedSnapshot,
+  type DatedAccount,
   type Expense,
   type IncomeSource,
-  type Inflow,
 } from '@magermoney/domain';
-import { buildDashboard } from '../src/modules/dashboard/application/build-dashboard.js';
+import {
+  buildDashboard,
+  type DashboardInput,
+} from '../src/modules/dashboard/application/build-dashboard.js';
 
+/** Invented records. November is closed on 10 December, today is Monday 28 December. */
 const reg = CurrencyRegistry.sample();
-const USD = reg.get('USD')._unsafeUnwrap();
-const EUR = reg.get('EUR')._unsafeUnwrap();
+const m = (amount: string, code = 'USD') => Money.of(amount, reg.get(code)._unsafeUnwrap());
+const TODAY = '2026-12-28';
 const table = new RateTable(
-  '2026-09-17',
-  [{ base: 'EUR', quote: 'USD', value: new Decimal('1.2'), date: '2026-09-17', source: 'api' }],
+  TODAY,
+  [{ base: 'EUR', quote: 'USD', value: new Decimal('1.2'), date: TODAY, source: 'api' }],
   reg,
 );
-/* The same rate, in force since before any receipt here: converting by day changes nothing. */
-const history = new RateHistory(
-  [{ base: 'EUR', quote: 'USD', value: new Decimal('1.2'), date: '2026-08-01', source: 'api' }],
-  reg,
-);
+const account = (id: string, balance: Money, over: Partial<DatedAccount> = {}): DatedAccount => ({
+  id,
+  name: id,
+  bank: 'Bank',
+  country: 'DE',
+  kind: 'card',
+  cardType: 'debit',
+  isSpending: true,
+  isPinned: false,
+  sortOrder: 0,
+  archived: false,
+  balance,
+  updatedOn: TODAY,
+  ...over,
+});
 const source = (over: Partial<IncomeSource> = {}): IncomeSource => ({
   id: 's1',
   name: 'Job',
-  grossAmount: Money.of('3000', USD),
+  grossAmount: m('3000'),
   taxRate: new Decimal(0),
   commissionRate: new Decimal(0),
-  payDays: [10, 25],
+  payDays: [5, 20],
   isPrimary: true,
   defaultAccountId: null,
   activeFrom: '2026-01-01',
@@ -42,9 +56,9 @@ const expense = (over: Partial<Expense> = {}): Expense => ({
   id: 'e1',
   categoryId: 'c',
   name: 'Rent',
-  amount: Money.of('1000', EUR),
+  amount: m('1000'),
   period: 'monthly',
-  billingDay: 5,
+  billingDay: 2,
   billingMonth: null,
   isEssential: true,
   activeFrom: '2026-01-01',
@@ -55,205 +69,155 @@ const budget: Budget = {
   id: 'b1',
   name: 'Groceries',
   icon: null,
-  monthlyLimit: Money.of('300', USD),
+  monthlyLimit: m('310'),
   activeFrom: '2026-01-01',
   activeTo: null,
 };
-const inflow: Inflow = {
-  id: 'i1',
-  incomeSourceId: 's1',
-  amount: Money.of('1500', USD),
-  receivedOn: '2026-09-10',
-  realisedRateToUsd: null,
-  accountId: null,
-  creditedAmount: null,
-  note: null,
+const november: ClosedSnapshot = {
+  id: 'nov',
+  month: { year: 2026, month: 11 },
+  kind: 'closed',
+  takenOn: '2026-12-10',
+  balances: [{ accountId: 'card', amount: m('5000') }],
+  rates: [],
+  plannedOutgoUsd: null,
+  comment: null,
 };
-/** The month before: what the tiles measure this month against. */
-const lastMonthInflow: Inflow = {
-  ...inflow,
-  id: 'i0',
-  amount: Money.of('1000', USD),
-  receivedOn: '2026-08-12',
-};
-const capital = {
-  total: Money.of('5000', USD),
-  availableUntilPayday: Money.of('800', USD),
+const capitalOf = (accounts: DatedAccount[]) => ({
+  total: m('4900'),
+  availableUntilPayday: m('4900'),
   unconvertible: [],
   unwritten: 0,
-  groups: [],
+  groups: [{ bank: 'Bank', country: 'DE', accounts, total: m('0'), unconvertible: [] }],
   archived: [],
-};
-const input = (over: object = {}) => ({
-  capital,
-  assets: [],
-  sources: [source()],
-  expenses: [
-    expense(),
-    expense({
-      id: 'e2',
-      name: 'Gym',
-      amount: Money.of('30', USD),
-      billingDay: null,
-      isEssential: false,
-    }),
-  ],
-  budgets: [budget],
-  inflows: [inflow],
-  table,
-  history,
-  registry: reg,
-  display: 'USD',
-  today: '2026-09-17',
-  savings: [],
-  ...over,
 });
-const saved = (month: number, amount: string | null, incomplete = false, withRates = false) => ({
-  withRates,
+const input = (over: Partial<DashboardInput> = {}): DashboardInput => {
+  const accounts = [...(over.accounts ?? [account('card', m('4900'))])];
+  return {
+    capital: capitalOf(accounts),
+    accounts,
+    assets: [],
+    sources: [source({ activeFrom: '2027-01-01' })],
+    expenses: [expense()],
+    budgets: [budget],
+    inflows: [],
+    transfers: [],
+    snapshots: [november],
+    table,
+    registry: reg,
+    display: 'USD',
+    today: TODAY,
+    oldAfter: 30,
+    ...over,
+  };
+};
+const saved = (month: number, amount: string | null) => ({
   month: { year: 2026, month },
-  saved: amount === null ? null : Money.of(amount, USD),
-  incomplete,
+  saved: amount === null ? null : m(amount),
+  withRates: false,
+  incomplete: false,
 });
 
 describe('buildDashboard', () => {
-  it('counts the days to the primary source payday and what that leaves per day', () => {
+  it('sets the plan against what has gone since the close', () => {
     const d = buildDashboard(input())!;
-    expect(d.payday.date).toBe('2026-09-25');
-    expect(d.payday.days).toBe(8);
-    expect(d.payday.perDay?.toString()).toBe('100');
+    if (d.progress.kind !== 'fact') throw new Error(`no fact: ${JSON.stringify(d.progress)}`);
+    expect(d.progress.outflows.toString()).toBe('100');
+    expect(d.progress.left.toString()).toBe('210');
+    expect(d.period).toEqual({ from: '2026-12-11', to: '2027-01-10', days: 31 });
+    expect(d.asOf).toBe(d.progress.asOf);
   });
 
-  it('has no payday without a primary source with pay days', () => {
-    const d = buildDashboard(input({ sources: [source({ payDays: [] })] }))!;
-    expect(d.payday).toEqual({ date: null, days: null, perDay: null });
+  it.each([
+    ['the months', { snapshots: null }],
+    ['the transfers', { transfers: null }],
+  ])('has the plan alone, and offers no close, while %s have not come', (_, missing) => {
+    const { progress } = buildDashboard(input(missing))!;
+    if (progress.kind !== 'plan') throw new Error('expected the plan alone');
+    expect(progress.why).toEqual({ code: 'not-loaded' });
+    expect(progress.closable).toBeNull();
+    expect(progress.plan.toString()).toBe('1310');
   });
 
-  it('plans the month in the display currency', () => {
-    const d = buildDashboard(input())!;
-    expect(d.plan.netIncome.round().toString()).toBe('3000');
-    expect(d.plan.plannedOutgo.round().toString()).toBe('1530');
-    expect(d.plan.essential.round().toString()).toBe('1200');
-    expect(d.plan.remainder.round().toString()).toBe('1470');
+  it('knows of a yearly payment inside the month since the close', () => {
+    const yearly = (billingMonth: number) =>
+      expense({ id: 'y', period: 'yearly', billingDay: 5, billingMonth });
+    expect(buildDashboard(input({ expenses: [yearly(1)] }))!.yearlyDue).toBe(true);
+    expect(buildDashboard(input({ expenses: [yearly(2)] }))!.yearlyDue).toBe(false);
   });
 
-  it('sets received against expected for the current month', () => {
-    const row = buildDashboard(input())!.inflows.rows[0]!;
-    expect(row.received.round().toString()).toBe('1500');
-    expect(row.expected.round().toString()).toBe('3000');
+  it('has no day for the balances while one of them was never written down', () => {
+    const accounts = [account('card', m('1')), account('cash', m('0'), { updatedOn: null })];
+    expect(buildDashboard(input({ accounts }))!.asOf).toBeNull();
+    const savings = account('savings', m('9'), { isSpending: false, updatedOn: '2026-11-01' });
+    expect(buildDashboard(input({ accounts: [account('card', m('1')), savings] }))!.asOf).toBe(
+      TODAY,
+    );
   });
 
-  it('sets this month against the one before it, on both tiles', () => {
-    const d = buildDashboard(input({ inflows: [inflow, lastMonthInflow] }))!;
-    expect(d.stats.income.amount.round().toString()).toBe('1500');
-    expect(d.stats.income.previous!.round().toString()).toBe('1000');
-    // Nothing started or ended between the two months, so the plan did not move.
-    expect(d.stats.outgo.amount.round().toString()).toBe('1530');
-    expect(d.stats.outgo.previous!.round().toString()).toBe('1530');
+  it('counts the days to pay day, and how much of the wait is over', () => {
+    const { payday } = buildDashboard(input({ sources: [source()] }))!;
+    expect(payday).toMatchObject({ date: '2027-01-05', days: 8, name: 'Job' });
+    expect(payday!.amount.toString()).toBe('1500');
+    /* The payout before it was on 20 December: 8 of the 16 days are over. */
+    expect(payday!.waited).toBe(0.5);
   });
 
-  it('reads an obligation that started this month as the plan growing', () => {
-    const d = buildDashboard(
-      input({
-        expenses: [expense(), expense({ id: 'e3', name: 'Coworking', activeFrom: '2026-09-01' })],
-      }),
-    )!;
-    expect(d.stats.outgo.previous!.round().toString()).toBe('1500');
-    expect(d.stats.outgo.amount.round().toString()).toBe('2700');
+  it('has no pay day without a primary source with pay days', () => {
+    expect(buildDashboard(input({ sources: [source({ payDays: [] })] }))!.payday).toBeNull();
+    expect(buildDashboard(input({ sources: [source({ isPrimary: false })] }))!.payday).toBeNull();
   });
 
-  it('has nothing to set beside when the month before held nothing', () => {
-    const d = buildDashboard(input({ inflows: [inflow] }))!;
-    expect(d.stats.income.previous).toBeNull();
+  it('lays out five whole weeks from the Monday of this one', () => {
+    const d = buildDashboard(input({ today: '2026-12-30', sources: [source()] }))!;
+    expect(d.calendar).toHaveLength(35);
+    expect(d.calendar[0]).toEqual({ date: '2026-12-28', past: true, events: [] });
+    expect(d.calendar[2]).toMatchObject({ date: '2026-12-30', past: false });
+    expect(d.calendar.at(-1)!.date).toBe('2027-01-31');
+    const with_ = d.calendar.filter((day) => day.events.length).map((day) => day.date);
+    expect(with_).toEqual(['2027-01-02', '2027-01-05', '2027-01-20']);
   });
 
-  it('groups upcoming events by date and counts expenses that have no date', () => {
-    const d = buildDashboard(input())!;
-    expect(d.upcoming[0]?.date).toBe('2026-09-25');
-    expect(d.upcoming[0]?.events[0]?.kind).toBe('payout');
-    expect(
-      d.upcoming.some((g) => g.date === '2026-10-05' && g.events.some((e) => e.name === 'Rent')),
-    ).toBe(true);
-    expect([...d.upcoming.map((g) => g.date)]).toEqual([...d.upcoming.map((g) => g.date)].sort());
-    expect(d.undatedExpenses).toBe(1);
+  it('counts the expenses no day of the calendar can have', () => {
+    const undated = expense({ id: 'e2', billingDay: null });
+    const over = expense({ id: 'e3', billingDay: null, activeTo: '2026-11-30' });
+    expect(buildDashboard(input({ expenses: [expense(), undated, over] }))!.undatedExpenses).toBe(
+      1,
+    );
   });
 
-  it("names a source the day's rates cannot price, so its empty row is explained", () => {
-    const RUB = reg.get('RUB')._unsafeUnwrap();
-    const d = buildDashboard(
-      input({
-        sources: [
-          source(),
-          source({
-            id: 's2',
-            name: 'Lessons',
-            grossAmount: Money.of('50000', RUB),
-            isPrimary: false,
-          }),
-        ],
-      }),
-    )!;
-    expect(d.inflows.unconvertible.map((r) => r.name)).toEqual(['Lessons']);
-    expect(d.inflows.rows.find((r) => r.sourceId === 's2')?.expected.toString()).toBe('0');
+  it('keeps the last six months that have a Saved', () => {
+    const savings = [null, '1', '2', '3', '4', '5', '6', '-7'].map((a, i) => saved(i + 4, a));
+    const months = buildDashboard(input({ savings }))!.saved;
+    expect(months.map((x) => x.saved.toString())).toEqual(['2', '3', '4', '5', '6', '-7']);
   });
 
-  it('says what is missing, so each block can show its empty state', () => {
-    const d = buildDashboard(input({ sources: [], expenses: [], budgets: [], inflows: [] }))!;
-    expect(d.has).toEqual({ sources: false, outgo: false });
-    expect(d.upcoming).toEqual([]);
+  it('adds up every currency, the largest first and what has no rate last', () => {
+    const accounts = [
+      account('kopilka', m('100', 'RUB')),
+      account('dollars', m('100')),
+      account('cash', m('200', 'EUR')),
+      account('deposit', m('50', 'EUR')),
+    ];
+    const { currencies } = buildDashboard(input({ accounts }))!;
+    expect(currencies.map((c) => [c.code, c.value?.toString() ?? null, c.share])).toEqual([
+      ['EUR', '300', 0.75],
+      ['USD', '100', 0.25],
+      ['RUB', null, null],
+    ]);
+    expect(currencies[0]!.accounts.map((a) => a.id)).toEqual(['cash', 'deposit']);
+  });
+
+  it('has no share for a currency in debt', () => {
+    const accounts = [account('dollars', m('100')), account('credit', m('-10', 'EUR'))];
+    const { currencies, owed } = buildDashboard(input({ accounts }))!;
+    expect(currencies.map((c) => c.share)).toEqual([1, null]);
+    expect(owed.map((x) => x.toString())).toEqual(['-10']);
   });
 
   it('is undefined until capital, rates and the display currency exist', () => {
     expect(buildDashboard(input({ capital: undefined }))).toBeUndefined();
     expect(buildDashboard(input({ table: undefined }))).toBeUndefined();
     expect(buildDashboard(input({ display: 'XXX' }))).toBeUndefined();
-  });
-
-  describe('the savings tile', () => {
-    it('does not set what was put aside beside a change with the rate moves in it', () => {
-      const mixed = buildDashboard(
-        input({ savings: [saved(7, '1000', false, true), saved(8, '500')] }),
-      )!.stats.saved!;
-      expect(mixed.withRates).toBe(false);
-      expect(mixed.previous).toBeNull();
-      const alike = buildDashboard(
-        input({ savings: [saved(7, '1000', false, true), saved(8, '500', false, true)] }),
-      )!.stats.saved!;
-      expect(alike.withRates).toBe(true);
-      expect(alike.previous?.amount.toString()).toContain('1000');
-    });
-
-    it('is not there before a month has a Saved', () => {
-      expect(buildDashboard(input())!.stats.saved).toBeNull();
-      expect(buildDashboard(input({ savings: [saved(8, null)] }))!.stats.saved).toBeNull();
-    });
-
-    it('sets the latest month with a Saved against the month before it', () => {
-      const tile = buildDashboard(input({ savings: [saved(7, '1000'), saved(8, '500')] }))!.stats
-        .saved!;
-      expect(tile.month).toEqual({ year: 2026, month: 8 });
-      expect(tile.amount.toString()).toBe('500');
-      expect(tile.previous?.amount.toString()).toBe('1000');
-      expect(tile.previous?.month).toEqual({ year: 2026, month: 7 });
-    });
-
-    it('says when the month leaves accounts out, and compares no part of a month with a whole one', () => {
-      const partNow = buildDashboard(input({ savings: [saved(7, '1000'), saved(8, '500', true)] }))!
-        .stats.saved!;
-      expect(partNow.incomplete).toBe(true);
-      expect(partNow.previous).toBeNull();
-      const partBefore = buildDashboard(
-        input({ savings: [saved(7, '1000', true), saved(8, '500')] }),
-      )!.stats.saved!;
-      expect(partBefore.incomplete).toBe(false);
-      expect(partBefore.previous).toBeNull();
-    });
-
-    it('passes over a last month it cannot show, and has no change for a month with nothing before it', () => {
-      const tile = buildDashboard(
-        input({ savings: [saved(6, null), saved(7, '800'), saved(8, null)] }),
-      )!.stats.saved!;
-      expect(tile.month).toEqual({ year: 2026, month: 7 });
-      expect(tile.previous).toBeNull();
-    });
   });
 });

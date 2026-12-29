@@ -6,10 +6,14 @@ import type {
   TransferRow,
 } from '../application/transfer-repository.js';
 
-type Raw = Omit<TransferRow, 'occurredAt'> & { occurredAt: Date };
-const fromRaw = (r: Raw): TransferRow => ({ ...r, occurredAt: r.occurredAt.toISOString() });
+type Raw = Omit<TransferRow, 'occurredAt' | 'createdAt'> & { occurredAt: Date; createdAt: Date };
+const fromRaw = (r: Raw): TransferRow => ({
+  ...r,
+  occurredAt: r.occurredAt.toISOString(),
+  createdAt: r.createdAt.toISOString(),
+});
 const COLS =
-  'id, xmin::text as version, user_id, from_account_id, to_account_id, amount_sent::text as amount_sent, amount_received::text as amount_received, occurred_at, note';
+  'id, xmin::text as version, user_id, from_account_id, to_account_id, amount_sent::text as amount_sent, amount_received::text as amount_received, occurred_at, note, created_at';
 
 export class PgTransferRepository implements TransferRepository {
   constructor(private readonly sql: Sql) {}

@@ -110,10 +110,10 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await expect(newest).toContainText('1 000,00');
   await expect(page.getByTestId('results-close')).toHaveCount(0);
 
-  // Home's second tile is the month's change: the sheet kept no rates to tell savings from.
+  // Home has the month's change among the last ones: the sheet kept no rates to tell savings from.
   await page.goto('/');
   await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  const tile = page.getByTestId('dash-stat-saved');
-  await expect(tile).toContainText(`Изменение за ${NOMINATIVE[last.index]}`);
-  await expect(tile).toContainText('1 000,00');
+  const saved = page.getByTestId('dash-saved');
+  await expect(saved).toContainText(`Изменение за ${NOMINATIVE[last.index]}`);
+  await expect(page.getByTestId('dash-saved-amount')).toContainText(/1\s000(?!,)/);
 });

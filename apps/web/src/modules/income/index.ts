@@ -15,6 +15,7 @@ export {
   useDeleteIncomeSource,
 } from './application/use-income-source-mutations';
 export { useInflows, INFLOWS_KEY, inflowsKey, type InflowParams } from './application/use-inflows';
+export { useUnsavedInflow } from './application/use-unsaved-inflow';
 export { useUpdateInflow, useDeleteInflow } from './application/use-inflow-mutations';
 export { CREATE_INFLOW_KEY, registerIncomeMutations, type CreateInflowVars } from './offline';
 export { useCreateInflow } from './application/use-inflow-mutations';

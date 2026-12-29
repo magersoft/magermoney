@@ -39,6 +39,7 @@ import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
 import { dropLegacyApiCache } from '@/shared/cache/client-caches';
+import { keepToday } from '@/shared/dates/today';
 import { stylesApplied } from '@/shared/layout/start-wait';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import '@/app/styles/index.css';
@@ -86,6 +87,7 @@ const session = useSession(() =>
   ),
 );
 const privacy = bindPrivacy(session);
+app.onUnmount(keepToday());
 app.provide(PRIVACY_KEY, privacy);
 seen.closed = () => privacy.closed.value;
 const pinReset = createPinReset(privacy);

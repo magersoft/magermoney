@@ -16,9 +16,11 @@ import { useBudgets } from '@/modules/budgets';
 import { toRate, useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useInflows } from '@/modules/income';
-import { todayIso, useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
+import { useDisplayCurrency, useRateHistory, useRates } from '@/modules/rates';
 import { unpricedNames, type Unpriced } from './unpriced';
+import { readFrom } from './read-from';
 import { useSnapshots } from './use-snapshots';
+import { useToday } from '@/shared/dates/today';
 
 /**
  * What closing `month` today would show, before anything is stored: the
@@ -44,7 +46,7 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
   isError: ComputedRef<boolean>;
   refetch: () => void;
 } {
-  const today = todayIso();
+  const today = useToday();
   const snapshots = useSnapshots();
   const accounts = useAccounts();
   const rates = useRates();
@@ -62,12 +64,18 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
     return snapshots.snapshots.value.findLast((s) => compareMonths(s.month, m) < 0) ?? null;
   });
   const window = computed(() =>
-    target.value ? closeWindow(previous.value, target.value, today) : null,
+    target.value ? closeWindow(previous.value, target.value, today.value) : null,
   );
-  const inflows = useInflows(() => ({ from: window.value?.from, to: today }), {
-    enabled: () => window.value !== null,
-  });
-  const rateHistory = useRateHistory(() => window.value?.from ?? null, today);
+  const inflows = useInflows(
+    () => ({ from: window.value ? readFrom(window.value.from) : undefined, to: today.value }),
+    {
+      enabled: () => window.value !== null,
+    },
+  );
+  const rateHistory = useRateHistory(
+    () => (window.value ? readFrom(window.value.from) : null),
+    today,
+  );
 
   const plan = computed(() => {
     const m = target.value;
@@ -97,7 +105,7 @@ export function useClosePreview(month: MaybeRefOrGetter<YearMonth | null>): {
     if (!m || !display.value || !rates.table.value || !history || !arrived.value) return null;
     const snapshot = previewSnapshot({
       month: m,
-      today,
+      today: today.value,
       accounts: accounts.accounts.value.map((a) => toAccount(a, registry.value)),
       rates: rates.rows.value.map(toRate),
       plannedOutgoUsd: plan.value?.isOk() ? plan.value.value : null,

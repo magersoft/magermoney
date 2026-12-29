@@ -94,7 +94,8 @@ test('a late response cannot follow the previous owner into an offline restart',
     await next.goto('/accounts');
     await expect(next.getByRole('link', { name: current.name })).toBeVisible();
     await expect(next.getByText(old)).toHaveCount(0);
-    await next.goto('/transfers');
+    // Home reads the transfers now, and nothing before this read the goals.
+    await next.goto('/goals');
     await expect(next.getByText('Нет связи с сервером')).toBeVisible();
   } finally {
     release();

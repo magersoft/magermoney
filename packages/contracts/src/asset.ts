@@ -25,6 +25,8 @@ export const AssetDtoSchema = z
     /** The latest valuation; null until the asset has been valued once. */
     value: DecimalString.nullable(),
     valuedOn: IsoDateSchema.nullable(),
+    /** When it was written down. Absent from a list saved on a device before the API sent it. */
+    createdAt: z.iso.datetime().optional(),
   })
   .openapi('Asset');
 export type AssetDto = z.infer<typeof AssetDtoSchema>;

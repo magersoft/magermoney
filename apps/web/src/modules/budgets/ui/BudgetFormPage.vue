@@ -19,7 +19,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
-import { todayIso, useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
+import { useDisplayCurrency, useNewRecordCurrency } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import {
   DeleteQuestion,
@@ -40,6 +40,7 @@ import {
 import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 import { BUDGET_PALETTE, isCategory } from '../domain/palette';
 import CategorySuggestions from './CategorySuggestions.vue';
+import { todayIso } from '@/shared/dates/today';
 
 const { t, locale } = useI18n();
 const currencies = useCurrencies();

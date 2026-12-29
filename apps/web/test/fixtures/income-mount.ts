@@ -112,7 +112,7 @@ export async function mountAt<C extends Component>(
       { path: '/settings/currencies', component: blank },
       { path: '/auth/callback', component: blank },
       { path: '/sign-in', name: 'sign-in', component: blank },
-      { path: '/accounts/:id', component: blank },
+      { path: '/accounts/:id', name: 'account', component: blank },
       { path: '/accounts/:id/edit', component: blank },
       { path: '/plan', name: 'plan', component: blank },
       { path: '/plan/income/new', component: blank },

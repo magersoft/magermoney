@@ -222,7 +222,13 @@ describe('the writes the server refused, put right one after another', () => {
       mutationKey: ['inflows', 'create'],
       path: '/inflows',
       vars: (value: string) => ({
-        input: { incomeSourceId: sourceDto.id, amount: value, currency: 'USD', note: null },
+        input: {
+          incomeSourceId: sourceDto.id,
+          amount: value,
+          currency: 'USD',
+          receivedOn: '2026-12-20',
+          note: null,
+        },
       }),
       sent: 'amount',
     },

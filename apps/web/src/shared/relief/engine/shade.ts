@@ -1,4 +1,4 @@
-import { oklab } from './colour';
+import { oklab } from '@/shared/scene/colour';
 
 type Rgb = readonly [number, number, number];
 

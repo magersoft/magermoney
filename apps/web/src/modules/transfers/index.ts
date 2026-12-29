@@ -2,6 +2,7 @@ import { routeComponent } from '@/shared/layout/route-fallback';
 
 /** Public API of the transfers module. */
 export { useTransfers } from './application/use-transfers';
+export { TRANSFERS_PAGE } from './infrastructure/transfers-api';
 export { TRANSFERS_KEY, registerTransferMutations, CREATE_TRANSFER_KEY } from './offline';
 export {
   useCreateTransfer,

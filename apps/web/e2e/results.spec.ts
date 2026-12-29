@@ -3,14 +3,14 @@ import { expect, test } from './fixtures/local';
 import { capital, monthBack, openWithMonths } from './support/sheet-months';
 
 /**
- * Итоги as the audit walked them (C-5…C-8): the change on Home opens them by
+ * Итоги as the audit walked them (C-5…C-8): the line on Home opens them by
  * their name, a month is opened from the chart in two presses, by hand and by
  * keyboard. Without a connection: `results-offline.spec.ts`.
  */
 const title = (page: Page) => page.getByTestId('page-title');
 const reading = (page: Page) => page.getByTestId('results-reading-month');
 
-test('a month is found from the change on Home, and Home is there on the way back', async ({
+test('a month is found from Home, and Home is there on the way back', async ({
   page,
   person,
   browserName,
@@ -18,9 +18,16 @@ test('a month is found from the change on Home, and Home is there on the way bac
   await openWithMonths(page, person, 2);
   const target = monthBack(4);
 
-  await page.getByTestId('dash-since-link').click();
+  await page.getByTestId('dash-results').click();
   await expect(title(page)).toHaveText('Итоги');
   await expect(title(page)).toBeInViewport();
+  /* The link names the money by years, so that is what it opens, below the year and its months. */
+  const years = page.getByTestId('capital-history');
+  const heading = years.locator('h2');
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(heading).toBeFocused();
+  await expect(page).toHaveURL(/\/goals\?tab=results$/);
+  await page.evaluate(() => scrollTo(0, 0));
   await expect(page.getByTestId('results-close')).toHaveText(`Закрыть ${monthBack(1).name}`);
   /* It is due once a month, so it is in the first screen of the smallest phone, clear of the pill. */
   const size = page.viewportSize()!;
@@ -49,8 +56,8 @@ test('a month is found from the change on Home, and Home is there on the way bac
   const links = browserName !== 'webkit';
   if (links) await expect(page.getByTestId('results-open-month')).toBeFocused();
   await page.goBack();
-  await expect(page.getByTestId('dash-since-link')).toBeVisible();
-  if (links) await expect(page.getByTestId('dash-since-link')).toBeFocused();
+  await expect(page.getByTestId('dash-results')).toBeVisible();
+  if (links) await expect(page.getByTestId('dash-results')).toBeFocused();
 });
 
 test('a link opens the month it names, with nothing left to close', async ({ page, person }) => {

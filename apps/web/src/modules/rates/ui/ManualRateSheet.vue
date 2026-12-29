@@ -12,10 +12,11 @@ import { RecordChangedError } from '@/shared/api/edits';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
 import { formatDay } from '@/shared/dates/format';
-import { isStaleRate, todayIso } from '../domain';
+import { isStaleRate } from '../domain';
 import { useManualRate } from '../application/use-manual-rate';
 import { useNewRecordCurrency } from '../application/use-new-record-currency';
 import { useRates } from '../application/use-rates';
+import { todayIso } from '@/shared/dates/today';
 
 const props = defineProps<{ open: boolean; base?: string }>();
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();

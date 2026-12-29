@@ -38,11 +38,11 @@ _Avoid_: Card, current account
 _Avoid_: Card (a card is a kind of Account), balance (that is the Account's amount)
 
 **Pinned account**:
-An Account the user chose to see on the Home screen. Once anything is pinned, the strip there is exactly the pinned Accounts and the rest are on the Accounts screen. Nothing is pinned by default: until the first star, the strip stands the first three Accounts in and says under itself that they are a stand-in. It never falls back to showing every Account. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
+An Account the user chose to see on the Home screen, in the short list under the currencies. Once anything is pinned, the list is exactly the pinned Accounts. Nothing is pinned by default: until the first star the list is there only for a person with three Accounts or fewer, and the others open from their currency or on the Accounts screen. Pinning is a star on the Account's own screen, next to its menu — never a field in the Account form.
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
-A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and no figure depends on it. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
+A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and only one figure depends on it: with an old Spending account there is a Plan without fact. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
 _Avoid_: Transaction, adjustment, update
 
 **Transfer**:
@@ -85,6 +85,28 @@ _Avoid_: Allowance, envelope, category (on its own)
 Sum of monthly-normalised Expenses plus sum of Budget limits.
 _Avoid_: Expenses total, costs
 
+**Plan period**:
+The days the month's plan is set against: from the day after a Month close to the same day of the next month, when the next close is due. Always one month. Once it is over and the month is not closed, there is only a Plan without fact.
+_Avoid_: Month (on its own), calendar month
+
+**Plan of the period**:
+What a Plan period costs: every charge dated in it, the yearly ones in full, plus Budgets, Expenses with no day, and the Yearly reserve. The same as the Planned monthly outgo unless a yearly payment falls in it or an Expense began or ended.
+
+**Yearly reserve**:
+The twelfths of the yearly Expenses that are not charged in this Plan period. Neither gone nor free.
+
+**Outflows to date**:
+What has gone from the Accounts since the last Month close: what they held then, plus Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates.
+_Avoid_: Spent (nobody records spending)
+
+**Free**:
+What may still be spent before the Plan period ends: the smaller of what the plan leaves and what the Spending accounts hold over the charges before the next pay day. On screen «Свободно». Never money that has not come yet, and a charge counts as not gone until the balances show it: a doubt makes it smaller, not larger.
+_Avoid_: Remainder (that is net income minus the plan), available until payday (that is the balance itself, with nothing taken off)
+
+**Plan without fact**:
+What is shown when nobody can say what has gone: the plan and its charges, named as a plan, with the reason and what puts it right (ADR 0033). On screen «План, без факта».
+_Avoid_: Estimate, forecast
+
 ### Where it is going
 
 **Goal**:
@@ -103,7 +125,7 @@ Something owned that has an estimated value but is not Money on an Account, e.g.
 _Avoid_: Purchase, property
 
 **Month close**:
-Fixing a Snapshot for the month just ended, done by hand once that month's money has arrived (usually after the 10th of the next month). A close made in December is November's. A closed month runs from the day after the previous close to the day of this one, so its Inflows and its capital change cover the same days.
+Fixing a Snapshot for the month just ended, done by hand once that month's money has arrived (usually after the 10th of the next month). A close made in December is November's. A closed month runs from the day after the previous close to the day of this one, so its Inflows and its capital change cover the same days. What is recorded on the day of a close after it belongs to the month that goes on: there the order decides, not the date.
 _Avoid_: Month end (the close is not on the last day), draft
 
 **Snapshot**:
@@ -144,7 +166,7 @@ _Avoid_: Biometrics (the app never sees them)
 ### Views (not stored)
 
 **Dashboard**:
-The home screen: a read model assembled from Accounts, Income sources, Inflows, Expenses, Budgets and Rates (Goals from phase 4). Shows total capital, what is available until payday and per day, the month plan (net income − Planned monthly outgo = remainder), this month's Inflows against the expected net per source, and the payouts and charges of the next 30 days. Has no data of its own.
+The home screen: a read model assembled from Accounts, Assets, Income sources, Inflows, Expenses, Budgets, Snapshots and Rates. Shows total capital with what was Saved and what the rates did since the last close; what is Free of the Plan period as a vessel, and why there is no fact when there is none; the days until payday with five weeks of payouts and charges; Saved by month; and the Accounts by currency. The history of the money on the Accounts is not here but in Savings analytics. Has no data of its own.
 
 **Savings analytics**:
-A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast.
+A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast. The money on the Accounts month by month stands under them.

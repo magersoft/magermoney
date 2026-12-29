@@ -3,6 +3,7 @@ import { parseMonthKey, retakeableSnapshot, type IsoDate } from '@magermoney/dom
 import type { RetakeInput, SnapshotDto } from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError } from '../../../shared/errors/http.js';
+import { personDay } from '../../../shared/person-day.js';
 import { toSnapshotDto } from './dto.js';
 import { snapshotNotRetakeable } from './errors.js';
 import { freezeMonth, type SnapshotDeps, type SnapshotFailure } from './freeze.js';
@@ -36,7 +37,7 @@ export const retakeSnapshot =
     id: string,
     input: RetakeInput,
   ): Promise<Result<SnapshotDto, SnapshotFailure>> => {
-    const today = deps.clock.today();
+    const today = personDay(deps.clock, input.closedOn);
     // Every check runs before the first write: an `err` returned from a unit of work does not roll it back.
     return deps.uow(async (repos) => {
       const target = await retakeable(repos, userId, id, today);

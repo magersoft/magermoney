@@ -10,6 +10,7 @@
  * The engine is imported here and nowhere else, dynamically, which is what
  * keeps Three.js out of the entry chunk.
  */
+import { canDrawScene } from '@/shared/scene';
 import type { ReliefEngine } from './engine';
 
 export interface EngineHolder {
@@ -20,13 +21,6 @@ export interface EngineHolder {
 let engine: ReliefEngine | null = null;
 let making: Promise<ReliefEngine | null> | null = null;
 let holder: EngineHolder | null = null;
-
-/** Whether it is worth fetching the scene at all, asked before a byte of it is. */
-export function canDrawScene(): boolean {
-  if (typeof WebGL2RenderingContext === 'undefined') return false;
-  const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
-  return connection?.saveData !== true;
-}
 
 async function make(): Promise<ReliefEngine | null> {
   const { ReliefEngine: Engine } = await import('./engine');

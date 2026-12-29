@@ -113,10 +113,11 @@ describe('useMonthResults', () => {
     const { api } = results({ snapshots: [septemberLegacy, octoberClosed] });
     await flushPromises();
     // The sheet's last row was written on 12 October, so October's window opens on the 13th;
+    // the week before is asked for too: a pay that came a little early is told by it;
     // it was closed on 11 November, and nothing after that day is in any month here.
-    expect(api.calls.map((c) => c.path)).toContain('/rates/history?from=2026-10-13&to=2026-11-11');
+    expect(api.calls.map((c) => c.path)).toContain('/rates/history?from=2026-10-06&to=2026-11-11');
     expect(api.calls.map((c) => c.path)).toContain(
-      '/inflows?limit=200&from=2026-10-13&to=2026-11-11',
+      '/inflows?limit=200&from=2026-10-06&to=2026-11-11',
     );
   });
 
@@ -424,7 +425,11 @@ describe('useCloseMonth', () => {
     const { state, posts } = closing(() => json(novemberClosed, 201));
     await flushPromises();
     await state().close({ month: november, comment: 'Премия' });
-    expect(posts()[0]?.body).toEqual({ month: '2026-11', comment: 'Премия' });
+    expect(posts()[0]?.body).toEqual({
+      month: '2026-11',
+      comment: 'Премия',
+      closedOn: '2026-12-15',
+    });
     expect(posts()[0]?.headers.get(IDEMPOTENCY_KEY_HEADER)).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -488,7 +493,7 @@ describe('useRetake', () => {
     await flushPromises();
     const post = api.calls.find((c) => c.method === 'POST')!;
     expect(post.path).toBe(`/snapshots/${OCTOBER_ID}/retake`);
-    expect(post.body).toEqual({ comment: 'Забыл про вклад' });
+    expect(post.body).toEqual({ comment: 'Забыл про вклад', closedOn: '2026-12-15' });
     expect(post.headers.has(IDEMPOTENCY_KEY_HEADER)).toBe(false);
     expect(gets()).toBe(before + 1);
   });

@@ -50,6 +50,8 @@ const props = withDefaults(
     displayCode?: string;
     /** The month was closed a moment ago: its two bars come out of zero. */
     arrive?: boolean;
+    /** Read beside Home, whose «gone» is worked out another way: says how. */
+    besideHome?: boolean;
     /** Prefix of the figures' test ids. */
     testPrefix?: string;
   }>(),
@@ -59,6 +61,7 @@ const props = withDefaults(
     leftAccounts: () => [],
     displayCode: '',
     arrive: false,
+    besideHome: false,
     testPrefix: 'close',
     heading: 'h3',
   },
@@ -282,6 +285,13 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                   }}
                 </dd>
               </div>
+              <p
+                v-if="besideHome"
+                class="pt-0.5 text-xs text-muted-foreground"
+                :data-testid="id('outflows-how')"
+              >
+                {{ t('close.result.outflowsHow') }}
+              </p>
             </div>
           </dl>
           <p

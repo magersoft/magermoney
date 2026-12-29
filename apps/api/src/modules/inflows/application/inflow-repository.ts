@@ -13,8 +13,9 @@ export interface InflowRow {
   accountId: string | null;
   creditedAmount: string | null;
   note: string | null;
+  createdAt: string; // ISO
 }
-export type NewInflow = Omit<InflowRow, 'id' | 'version' | 'userId'>;
+export type NewInflow = Omit<InflowRow, 'id' | 'version' | 'userId' | 'createdAt'>;
 
 export interface InflowFilter {
   from?: string | undefined;

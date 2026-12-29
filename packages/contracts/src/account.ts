@@ -37,6 +37,15 @@ export const AccountDtoSchema = z
      * Absent from a list saved on a device before the API sent it.
      */
     balanceDeclaredAt: z.iso.datetime().nullable().optional(),
+    /**
+     * The first balance the owner wrote down and when they did, whatever moment
+     * it is dated: what the Account came with. Null if they never have. Absent
+     * from a list saved on a device before the API sent it.
+     */
+    firstBalance: z
+      .object({ amount: DecimalString, createdAt: z.iso.datetime() })
+      .nullable()
+      .optional(),
     /** The Goal this Account funds, or null. An Account funds at most one. */
     goalId: z.uuid().nullable(),
   })

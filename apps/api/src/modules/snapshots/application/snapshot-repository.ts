@@ -10,6 +10,8 @@ export interface SnapshotRow {
   month: string;
   kind: 'closed' | 'legacy';
   takenOn: string | null;
+  /** The moment the balances were written, a retake's own; null for legacy. ISO. */
+  takenAt: string | null;
   plannedOutgoUsd: string | null;
   comment: string | null;
   /** Ordered by account id. */

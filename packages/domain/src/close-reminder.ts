@@ -1,5 +1,5 @@
-import { addDays, firstOfMonth, parseIso, toIso, type YearMonth } from './calendar.js';
-import { payoutsBetween, type IncomeSource } from './income-source.js';
+import { addDays, daysBetween, firstOfMonth, parseIso, toIso, type YearMonth } from './calendar.js';
+import { payoutsBetween, type IncomeSource, type Payout } from './income-source.js';
 import type { Inflow } from './inflow.js';
 import type { IsoDate } from './rate.js';
 
@@ -12,6 +12,75 @@ export type CloseReminder =
   | { month: YearMonth; state: 'ready' }
   /** `pending`: the names of the sources still owing a payout, in the order the sources came. */
   | { month: YearMonth; state: 'waiting'; pending: string[] };
+
+/** Each payout, in date order, takes the earliest Inflow still free that could be its pay. */
+function matchPay(payouts: readonly Payout[], inflows: readonly Inflow[]) {
+  const free = [...inflows].sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
+  const unpaid = payouts.filter((payout) => {
+    const earliest = addDays(payout.date, -PAYOUT_EARLY_DAYS);
+    const i = free.findIndex((f) => f.receivedOn >= earliest);
+    if (i === -1) return true;
+    free.splice(i, 1);
+    return false;
+  });
+  return { unpaid, free };
+}
+
+/**
+ * The payouts `source` owes inside `[from, to]` that nothing was recorded for:
+ * each is matched, in date order, to the earliest Inflow of the source still
+ * unmatched and received from `PAYOUT_EARLY_DAYS` before its pay day up to today.
+ */
+export function payoutsWithoutInflow(input: {
+  source: IncomeSource;
+  inflows: readonly Inflow[];
+  from: IsoDate;
+  to: IsoDate;
+  today: IsoDate;
+}): Payout[] {
+  const { source, inflows, from, to, today } = input;
+  const own = inflows.filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today);
+  return matchPay(payoutsBetween(source, from, to), own).unpaid;
+}
+
+/** How far before a period the Inflows matter: the pay day before it, and pay ahead of that. */
+export const PAY_LOOKBACK_DAYS = 31 + PAYOUT_EARLY_DAYS;
+/** How much of a payout has to have come for a much earlier Inflow to be that pay. */
+const SAME_PAY = 0.9;
+
+/**
+ * The payouts inside `[from, to]` whose pay is not on record, each with the
+ * Inflows of the source that may be it all the same: `maybe` are the ones
+ * nearer to this pay day than to the one before it.
+ *
+ * Pay moves by weeks around holidays. One that came earlier than
+ * `PAYOUT_EARLY_DAYS`, that no other pay day accounts for, and that is about
+ * as much as is due, is that pay. A smaller one, or one in another currency,
+ * may be a bonus: only the person can tell.
+ */
+export function owedPayouts(input: {
+  source: IncomeSource;
+  inflows: readonly Inflow[];
+  from: IsoDate;
+  to: IsoDate;
+  today: IsoDate;
+}): { payout: Payout; maybe: string[] }[] {
+  const { source, from, to, today } = input;
+  const own = input.inflows.filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today);
+  const { unpaid, free } = matchPay(payoutsBetween(source, from, to), own);
+  const spare = matchPay(payoutsBetween(source, addDays(from, -31), to), own).free;
+  return unpaid.flatMap((payout) => {
+    const { date, amount } = payout;
+    const last = payoutsBetween(source, addDays(date, -62), addDays(date, -1)).at(-1);
+    const middle = addDays(date, last ? -daysBetween(last.date, date) / 2 : -15);
+    const near = free.filter((f) => f.receivedOn > middle);
+    const isPay = (f: Inflow) =>
+      f.amount.currency.code === amount.currency.code &&
+      f.amount.amount.gte(amount.amount.times(SAME_PAY));
+    if (near.some((f) => spare.includes(f) && isPay(f))) return [];
+    return [{ payout, maybe: near.map((f) => f.id) }];
+  });
+}
 
 /**
  * Whether the closable month's money has arrived (spec §3, "Close reminder").
@@ -36,16 +105,7 @@ export function closeReminder(input: {
   const to = toIso(year, month, CLOSE_PAYOUT_DAY);
   const pending: string[] = [];
   for (const source of sources) {
-    const unmatched = inflows
-      .filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today)
-      .sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
-    const owes = payoutsBetween(source, from, to).some((payout) => {
-      const earliest = addDays(payout.date, -PAYOUT_EARLY_DAYS);
-      const i = unmatched.findIndex((f) => f.receivedOn >= earliest);
-      if (i === -1) return true;
-      unmatched.splice(i, 1);
-      return false;
-    });
+    const owes = payoutsWithoutInflow({ source, inflows, from, to, today }).length > 0;
     if (owes) pending.push(source.name);
   }
   return pending.length

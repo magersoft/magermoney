@@ -17,6 +17,7 @@ import {
 } from './calendar.js';
 import { DOLLAR, type Currency, type CurrencyRegistry } from './currency.js';
 import { exactSum } from './exact.js';
+import type { Inflow } from './inflow.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
 import { RateTable } from './rate-table.js';
@@ -33,6 +34,8 @@ export interface ClosedSnapshot {
   month: YearMonth;
   kind: 'closed';
   takenOn: IsoDate;
+  /** The moment the balances were frozen, ISO; absent from an answer that does not say it. */
+  takenAt?: string | null | undefined;
   balances: SnapshotBalance[];
   /** Every rate visible on `takenOn`, all dated that day. */
   rates: Rate[];
@@ -112,6 +115,49 @@ export function closeWindow(
   const from = previous?.takenOn ? addDays(previous.takenOn, 1) : firstDayOf(month);
   return { from, to: takenOn };
 }
+
+/** A record as the close knows it. */
+export interface RecordedMove {
+  /** The day it is dated. */
+  on: IsoDate;
+  /** The moment it was written down, ISO; absent from an answer that does not say it. */
+  createdAt?: string | null | undefined;
+  /** Writing it down moved a balance by itself: a Transfer, or an Inflow credited to an Account. */
+  movesBalance: boolean;
+}
+
+/**
+ * Whether a record was in the balances a close froze or came after them.
+ *
+ * What moves a balance by itself did so the moment it was written down, so the
+ * two moments decide whatever day it is dated. Any other record is only as good
+ * as its date, and the moments decide for the one dated the day of the close.
+ * Without them that one is `unknown`.
+ */
+export function sideOfClose(
+  close: Pick<ClosedSnapshot, 'takenOn' | 'takenAt'>,
+  record: RecordedMove,
+): 'before' | 'after' | 'unknown' {
+  const order =
+    close.takenAt && record.createdAt
+      ? record.createdAt > close.takenAt
+        ? 'after'
+        : 'before'
+      : null;
+  if (order && (record.movesBalance || record.on === close.takenOn)) return order;
+  if (record.on === close.takenOn) return 'unknown';
+  return record.on > close.takenOn ? 'after' : 'before';
+}
+
+export const sideOfInflow = (
+  close: Pick<ClosedSnapshot, 'takenOn' | 'takenAt'>,
+  f: Pick<Inflow, 'receivedOn' | 'accountId' | 'createdAt'>,
+) =>
+  sideOfClose(close, {
+    on: f.receivedOn,
+    createdAt: f.createdAt,
+    movesBalance: f.accountId !== null,
+  });
 
 /** The frozen rates as a table dated the day the Snapshot was taken. */
 export function snapshotTable(s: ClosedSnapshot, registry: CurrencyRegistry): RateTable {

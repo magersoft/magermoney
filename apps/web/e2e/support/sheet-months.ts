@@ -59,5 +59,5 @@ export async function openWithMonths(page: Page, person: Person, last: 1 | 2) {
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/');
-  await expect(page.getByTestId('dash-since')).toContainText(/Стало/);
+  await expect(page.getByTestId('dash-since')).toContainText('Изменение');
 }

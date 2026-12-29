@@ -56,7 +56,26 @@
   --color-negative-fg: var(--mm-negative-fg);
   --color-inflow: var(--mm-inflow);
   --color-outflow: var(--mm-outflow);
+  --color-inflow-cell: var(--mm-inflow-cell);
+  --color-inflow-cell-fg: var(--mm-inflow-cell-fg);
+  --color-outflow-cell: var(--mm-outflow-cell);
+  --color-outflow-cell-fg: var(--mm-outflow-cell-fg);
   --color-warning: var(--mm-warning);
+  /* The plan exceeded, and the vessel on Home: the glass, what is in it, the state in words. */
+  --color-over: var(--mm-over);
+  --color-glass-line: var(--mm-glass-line);
+  --color-water-ok: var(--mm-water-ok);
+  --color-water-near: var(--mm-water-near);
+  --color-water-over: var(--mm-water-over);
+  --color-water-plan: var(--mm-water-plan);
+  --color-water-none: var(--mm-water-none);
+  --color-charges: var(--mm-charges);
+  --color-state-ok: var(--mm-state-ok);
+  --color-state-near: var(--mm-state-near);
+  --color-state-plan: var(--mm-state-plan);
+  --color-state-over: var(--mm-state-over);
+  --color-state-fg: var(--mm-state-fg);
+  --color-state-over-fg: var(--mm-state-over-fg);
 
   /* `shadow-card` lifts a card in light; in dark the token is `none`. */
   --shadow-card: var(--mm-shadow-card);

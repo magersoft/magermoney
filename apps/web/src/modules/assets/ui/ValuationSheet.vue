@@ -17,12 +17,12 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { Decimal } from '@magermoney/domain';
-import { todayIso } from '@/modules/rates';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { useOnline } from '@/shared/api/online';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
+import { todayIso } from '@/shared/dates/today';
 
 const props = defineProps<{ open: boolean; assetId: string; currency: string; scale: number }>();
 const emit = defineEmits<{ 'update:open': [boolean] }>();

@@ -6,9 +6,9 @@ import {
   type Money,
   type RateTable,
 } from '@magermoney/domain';
-import { todayIso } from '../domain';
 import { useDisplayCurrency } from './use-display-currency';
 import { useRates } from './use-rates';
+import { todayIso } from '@/shared/dates/today';
 
 export type ConversionError = RateMissingError | UnknownCurrencyError;
 export type ConvertToDisplay = (money: Money) => Result<Money, ConversionError>;

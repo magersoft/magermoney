@@ -12,7 +12,8 @@
  * The year is drawn as plain columns and not as the relief. The relief shows
  * how much there is, and between two months of a year that is a few per cent
  * apart; the question here is how much was added, a figure with a sign that
- * starts from zero every month (docs/design/direction.md, «Итоги»).
+ * starts from zero every month (docs/design/direction.md, «Итоги»). How much
+ * there is, over all the years, is the block at the end, and that is a relief.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -23,7 +24,12 @@ import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@mage
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
-import { useClosableMonth, useSavingsHistory, useSnapshots } from '@/modules/snapshots';
+import {
+  useCapitalHistory,
+  useClosableMonth,
+  useSavingsHistory,
+  useSnapshots,
+} from '@/modules/snapshots';
 import { formatMonthName, formatMonthNameStart, type DateLocale } from '@/shared/dates/format';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
@@ -32,6 +38,7 @@ import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { scaleLabel } from '@/shared/relief';
 import { resultsView } from '../application/results-view';
 import { savedScale } from '../application/saved-scale';
+import CapitalHistoryBlock from './CapitalHistoryBlock.vue';
 import MonthList from './MonthList.vue';
 import MonthReading from './MonthReading.vue';
 import MonthTable from './MonthTable.vue';
@@ -48,6 +55,7 @@ const { t, locale } = useI18n();
 const snapshots = useSnapshots();
 const { months, isReady, savedAt, namesOf } = useSavingsHistory(snapshots);
 const { closable } = useClosableMonth(snapshots);
+const { history: capital } = useCapitalHistory(snapshots);
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const wide = useMediaQuery('(min-width: 64rem)');
@@ -279,6 +287,14 @@ function openYear(year: number) {
         />
         <MonthList v-else :rows="view.rows" :scale="scale" :title="listTitle" />
       </section>
+
+      <!-- Last, so whatever it still waits for moves nothing when it comes. -->
+      <CapitalHistoryBlock
+        v-if="capital"
+        :history="capital"
+        :sought="route.hash === '#years'"
+        @arrived="router.replace({ name: 'savings', query: route.query })"
+      />
     </template>
 
     <div v-else class="flex flex-col gap-4">

@@ -78,7 +78,9 @@ describe.each(EDITS)('$name', (edit: Edit) => {
     const again = await send(edit.newer, { version });
     expect(again.status).toBe(200);
     expect(again.body).toEqual(
-      edit.writesAgain ? { ...(first.body as object), version: expect.any(String) } : first.body,
+      edit.writesAgain
+        ? { ...(first.body as object), version: expect.any(String), takenAt: expect.any(String) }
+        : first.body,
     );
     expect(await target.reads()).toMatchObject(edit.shows);
   });

@@ -45,7 +45,6 @@ import {
   rateNotes,
   type RateGroup,
   ratesKey,
-  todayIso,
   useDisplayCurrency,
   useRates,
 } from '@/modules/rates';
@@ -57,6 +56,7 @@ import { useExpenseCategories } from '../application/use-expense-categories';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import CategoryShares from './CategoryShares.vue';
 import ExpenseRow from './ExpenseRow.vue';
+import { useToday } from '@/shared/dates/today';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
@@ -77,15 +77,19 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const uiLocale = computed(() => locale.value as DateLocale);
 
 /* The month being read, as its first day. The segment opens on the current one. */
-const today = todayIso();
-const thisMonth = firstOfMonth(today);
-const month = ref(thisMonth);
-const isNow = computed(() => month.value === thisMonth);
+const today = useToday();
+const thisMonth = computed(() => firstOfMonth(today.value));
+const month = ref(thisMonth.value);
+const isNow = computed(() => month.value === thisMonth.value);
+/* Left open over the end of a month, the list of now goes on being the list of now. */
+watch(thisMonth, (now, was) => {
+  if (month.value === was) month.value = now;
+});
 /** «декабрь», and the year once it is not this one. */
 const monthName = computed(() => {
   const name = formatMonthName(month.value, uiLocale.value);
   const year = month.value.slice(0, 4);
-  return year === today.slice(0, 4) ? name : `${name} ${year}`;
+  return year === today.value.slice(0, 4) ? name : `${name} ${year}`;
 });
 
 const model = computed(() =>
@@ -95,7 +99,7 @@ const model = computed(() =>
     rates.table.value,
     registry.value,
     current.value,
-    today,
+    today.value,
     month.value,
   ),
 );
@@ -158,7 +162,7 @@ const schedule = computed(() =>
   scheduleExpenses(
     (model.value?.groups ?? []).flatMap((g) => g.rows).filter((r) => kept(r.expense)),
     (model.value?.upcoming ?? []).filter((r) => kept(r.expense)),
-    { today, month: month.value },
+    { today: today.value, month: month.value },
   ),
 );
 const nothing = computed(() => {
@@ -185,7 +189,7 @@ function stepMonth(by: -1 | 1) {
 const prev = useTemplateRef<HTMLButtonElement>('prev');
 /** The button goes with the other month, so the focus moves to the ones that turn the months. */
 function backToNow() {
-  month.value = thisMonth;
+  month.value = thisMonth.value;
   prev.value?.focus();
 }
 
@@ -197,7 +201,7 @@ const about = (e: Expense) => [
 const day = (date: string) => formatDay(date, uiLocale.value);
 /** On the day of its charge. What has not started by today is not in the total over the list. */
 const charged = (e: Expense) =>
-  isNow.value && e.activeFrom > today
+  isNow.value && e.activeFrom > today.value
     ? [t('expenses.notCounted', { date: day(e.activeFrom) })]
     : about(e);
 /**
@@ -206,9 +210,15 @@ const charged = (e: Expense) =>
  */
 const starts = ({ expense: { activeFrom }, next }: DatedExpense) =>
   next === activeFrom
-    ? [t(next > today ? 'expenses.startsCharged' : 'expenses.startedCharged', { date: day(next) })]
+    ? [
+        t(next > today.value ? 'expenses.startsCharged' : 'expenses.startedCharged', {
+          date: day(next),
+        }),
+      ]
     : [
-        t(activeFrom > today ? 'plan.startsOn' : 'expenses.startedOn', { date: day(activeFrom) }),
+        t(activeFrom > today.value ? 'plan.startsOn' : 'expenses.startedOn', {
+          date: day(activeFrom),
+        }),
         next ? t('expenses.firstCharge', { date: day(next) }) : undefined,
       ];
 

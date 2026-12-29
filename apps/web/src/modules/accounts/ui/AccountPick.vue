@@ -27,10 +27,10 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
-import { localDay } from '../application/local-day';
 import { balanceOrder } from '../application/balance-order';
 import { useAccountMoney } from '../application/use-account-money';
 import { useUpdatedWords } from '../application/use-updated-words';
+import { todayIso } from '@/shared/dates/today';
 
 const props = defineProps<{
   accounts: readonly AccountDto[];
@@ -51,7 +51,7 @@ watch(
   () => props.accounts,
   (accounts) => {
     const known = new Set(order.value);
-    const fresh = balanceOrder(accounts, localDay(new Date().toISOString())).map((a) => a.id);
+    const fresh = balanceOrder(accounts, todayIso()).map((a) => a.id);
     order.value = [...order.value, ...fresh.filter((id) => !known.has(id))];
   },
   { immediate: true },

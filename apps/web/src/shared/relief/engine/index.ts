@@ -33,7 +33,7 @@ import {
   type ReliefSlot,
   type ReliefTint,
 } from '../layout';
-import { linearRgb } from './colour';
+import { linearRgb } from '@/shared/scene/colour';
 import { castShade, lampAt } from './light';
 import { shadeDepth } from './shade';
 import {
@@ -44,7 +44,7 @@ import {
   LAYER_FRAGMENT,
   LAYER_VERTEX,
 } from './shaders';
-import { SEAT, SETTLE, Spring, type SpringConfig } from './spring';
+import { SEAT, SETTLE, Spring, type SpringConfig } from '@/shared/scene/spring';
 
 export interface ReliefFrame {
   /** How many months stand across the stage. */

@@ -1,5 +1,5 @@
 /**
- * The spring every layer settles on. A critically damped one never overshoots;
+ * The spring what a scene shows settles on. A critically damped one never overshoots;
  * `SEAT` lets a heavy block pass its place by a hair once, the way stone is
  * set, and is used where a month arrives: the first look and the close.
  *

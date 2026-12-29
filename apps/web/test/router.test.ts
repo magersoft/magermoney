@@ -4,7 +4,27 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { pageReloader } from '../src/shared/layout/reload.js';
-import { installChunkReload, routes } from '../src/app/router.js';
+import { installChunkReload, router, routes } from '../src/app/router.js';
+
+describe('where a screen opens', () => {
+  const at = (path: string) => router.resolve(path) as never;
+  const go = (to: string, from: string, saved: { left: number; top: number } | null = null) =>
+    router.options.scrollBehavior!(at(to), at(from), saved);
+
+  it('is its top, or where it was left', () => {
+    expect(go('/goals?tab=results', '/')).toEqual({ top: 0 });
+    expect(go('/', '/goals', { left: 0, top: 640 })).toEqual({ left: 0, top: 640 });
+    expect(go('/goals?tab=assets', '/goals')).toBe(false);
+  });
+
+  it('is the part the link is about, which has brought itself into view', () => {
+    expect(go('/goals?tab=results#years', '/')).toEqual({ top: 0 });
+    const part = document.body.appendChild(document.createElement('section'));
+    part.id = 'years';
+    expect(go('/goals?tab=results#years', '/')).toBe(false);
+    part.remove();
+  });
+});
 
 const byName = (name: string) => routes.find((r) => r.name === name);
 

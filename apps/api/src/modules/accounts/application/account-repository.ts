@@ -31,6 +31,8 @@ export interface AccountRow {
   balanceRecordedAt: string | null;
   /** Latest entry the owner wrote themselves (`origin = 'manual'`). */
   balanceDeclaredAt: string | null;
+  /** The first entry the owner wrote themselves, by when they wrote it. */
+  firstBalance: { amount: string; createdAt: string } | null;
 }
 
 /*
@@ -49,6 +51,7 @@ export type NewAccount = Omit<
   | 'balance'
   | 'balanceRecordedAt'
   | 'balanceDeclaredAt'
+  | 'firstBalance'
 >;
 export type AccountPatch = Partial<NewAccount> & { goalId?: string | null };
 export interface OpeningBalance {

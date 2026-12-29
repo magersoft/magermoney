@@ -16,12 +16,13 @@ import { BUDGETS_KEY } from '@/modules/budgets';
 import { CURRENCIES_KEY } from '@/modules/currencies';
 import { EXPENSES_KEY } from '@/modules/expenses';
 import { INCOME_SOURCES_KEY } from '@/modules/income';
-import { RateNote, ratesKey, todayIso, type RateGroup } from '@/modules/rates';
+import { RateNote, ratesKey, type RateGroup } from '@/modules/rates';
 import { useSnapshots } from '@/modules/snapshots';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderRule from '@/shared/money/RemainderRule.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import type { PlanSummary } from '../application/use-plan-summary';
+import { useToday } from '@/shared/dates/today';
 
 const { of, summary, ledgerRates } = defineProps<{
   summary: PlanSummary | undefined;
@@ -32,7 +33,7 @@ const { of, summary, ledgerRates } = defineProps<{
 
 const { t } = useI18n();
 const { snapshots } = useSnapshots();
-const today = todayIso();
+const today = useToday();
 const plan = computed(() => summary?.plan);
 const remainingRates = computed(() =>
   summary?.notes.filter((group) => !ledgerRates.some((ledger) => ledger.date === group.date)),
@@ -52,7 +53,7 @@ const names = computed(() =>
 const LONG = 35;
 const since = computed(() => {
   const last = snapshots.value.at(-1)?.takenOn;
-  const days = last ? daysBetween(last, today) : 0;
+  const days = last ? daysBetween(last, today.value) : 0;
   /* With no income there is no remainder to say it of. Hidden, that would be told by the missing line. */
   const none = !amountsHidden() && plan.value?.netIncome.isZero();
   return days > LONG && !none ? days : null;

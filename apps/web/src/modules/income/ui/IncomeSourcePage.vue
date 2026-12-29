@@ -12,7 +12,7 @@ import { netMonthly } from '@magermoney/domain';
 import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
-import { MoneyText, todayIso, useDisplayCurrency } from '@/modules/rates';
+import { MoneyText, useDisplayCurrency } from '@/modules/rates';
 import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import DayRail from '@/shared/dates/DayRail.vue';
@@ -29,6 +29,7 @@ import {
 import { inflowsKey, useInflows } from '../application/use-inflows';
 import InflowRow from './InflowRow.vue';
 import InflowSheet from './InflowSheet.vue';
+import { todayIso } from '@/shared/dates/today';
 
 const route = useRoute();
 const router = useRouter();

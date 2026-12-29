@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { SnapshotDto } from '@magermoney/contracts';
 import { editOver, sendEdit, type EditStamp } from '@/shared/api/edits';
 import { useApi } from '@/shared/api/use-api';
+import { todayIso } from '@/shared/dates/today';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
 import { afterAnswer } from './write-back';
 
@@ -16,7 +17,9 @@ export function useRetake() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: ({ id, comment, edit }: { id: string; comment: string; edit?: EditStamp }) =>
-      sendEdit(edit, { comment }, (_mine, version) => api.retake(id, { comment }, version)),
+      sendEdit(edit, { comment }, (_mine, version) =>
+        api.retake(id, { comment, closedOn: todayIso() }, version),
+      ),
     onSettled: afterAnswer(qc),
   });
   return {

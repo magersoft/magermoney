@@ -23,6 +23,7 @@ import type { AccountDto } from '@magermoney/contracts';
 import type { IsoDate } from '@magermoney/domain';
 import { AmountLockup, RowGroup, type AmountLocale } from '@magermoney/ui';
 import { balanceAge, declaredAt, OLD_AFTER, RecordBalanceSheet } from '@/modules/accounts';
+import { localDay } from '@/shared/dates/today';
 
 const props = defineProps<{
   accounts: readonly AccountDto[];
@@ -37,12 +38,11 @@ const currencies = useCurrencies();
 const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale;
 const amountLocale = computed(() => locale.value as AmountLocale);
 
-/*
- * The day a balance was written down, to be set against the day of the last
- * close. That one is a UTC day, and the API sends instants in UTC
- * (`z.iso.datetime()` takes no offset), so the first ten characters are it.
- */
-const dayOf = (a: AccountDto): IsoDate | null => declaredAt(a)?.slice(0, 10) ?? null;
+/** The day a balance was written down where the person is: the last close is dated by their day too. */
+const dayOf = (a: AccountDto): IsoDate | null => {
+  const at = declaredAt(a);
+  return at === null ? null : localDay(at);
+};
 
 /** Written down this recently, it counts as checked for this close. */
 const CHECKED = 7;
