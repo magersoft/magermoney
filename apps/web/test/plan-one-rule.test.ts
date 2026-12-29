@@ -82,6 +82,10 @@ it('the expenses and the budgets come to what stands under the remainder, the in
       today,
     });
     const spent = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
+    const combined = groupExpenses(expenses, [], table, reg, 'EUR', today, today, {
+      budgets: budgets.map((b) => toBudget(b, reg)),
+    })!;
+    expect(combined.planned.round().toString()).toBe(plan.plannedOutgo.round().toString());
     const limits = summariseBudgets(budgets, table, reg, 'EUR', today)!;
     const income = groupIncome(sources, table, reg, 'EUR', today)!;
     const said = `run ${run}, ${today}`;
