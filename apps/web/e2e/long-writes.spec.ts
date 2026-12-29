@@ -31,6 +31,11 @@ test.use({ serviceWorkers: 'block' });
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const confirm = '[data-slot="quick-action-confirm"]';
+/**
+ * An account the page may run ahead of: `passTime` moves its clock and not the server's, so
+ * a balance would be older than an account opened a moment ago, and asked about (ADR 0008).
+ */
+const yesterday = () => new Date(Date.now() - 86_400_000).toISOString();
 const pass = (page: Page, ms: number) => page.evaluate((ms) => window.passTime(ms), ms);
 /**
  * Time passes until the app says this, and no further. The clock runs while the server is
@@ -153,7 +158,7 @@ async function begin(
   }: { arrives?: boolean; realTime?: boolean; ready?: () => Promise<unknown> } = {},
 ) {
   if (!realTime) await pageClock(page);
-  const { id } = await person.createAccount('Alpha');
+  const { id } = await person.createAccount('Alpha', yesterday());
   const list = way.to.replace(':id', id);
   const before = await count(person, list);
   await page.goto('/sign-in');
@@ -531,7 +536,7 @@ test('nor does one of the queue, which was repeated in between', async ({
   person,
   environment,
 }) => {
-  const { id } = await person.createAccount('Alpha');
+  const { id } = await person.createAccount('Alpha', yesterday());
   const entry = await made(person, `/accounts/${id}/balances`, { amount: '100' });
   await enter(page, person, `/accounts/${id}`);
   const server = await gate(page, environment.api, (nth) => (nth === 1 ? 'before' : 'ok'));
@@ -559,7 +564,7 @@ test('a write behind a silent one is let go of at once, and both are written in 
   person,
   environment,
 }) => {
-  const { id } = await person.createAccount('Alpha');
+  const { id } = await person.createAccount('Alpha', yesterday());
   const before = await balances(person, id);
   await enter(page, person, `/accounts/${id}`);
   let silent = true;
@@ -637,7 +642,7 @@ test('what may be saved already is not called refused in the list, and is writte
   person,
   environment,
 }) => {
-  const { id } = await person.createAccount('Alpha');
+  const { id } = await person.createAccount('Alpha', yesterday());
   const before = await balances(person, id);
   await enter(page, person, `/accounts/${id}`);
   let silent = true;

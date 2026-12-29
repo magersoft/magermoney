@@ -12,7 +12,7 @@ export type Person = Awaited<ReturnType<typeof createTrackedLocalUser>>['user'] 
   session: () => Promise<Session>;
   openSession: (page: Page) => Promise<void>;
   api: (method: string, path: string, body?: unknown) => Promise<Response>;
-  createAccount: (name: string) => Promise<{ id: string; name: string }>;
+  createAccount: (name: string, openedAt?: string) => Promise<{ id: string; name: string }>;
 };
 
 /** A person made for one test and removed after it. */
@@ -55,14 +55,14 @@ const invented = async (
           origin.localStorage[0]!,
         );
       },
-      createAccount: async (name) => {
+      createAccount: async (name, openedAt) => {
         const res = await api('POST', '/accounts', {
           name,
           bank: 'PWA test provider',
           country: 'PT',
           currency: 'USD',
           kind: 'bank_account',
-          openingBalance: { amount: '734.29' },
+          openingBalance: { amount: '734.29', ...(openedAt && { recordedAt: openedAt }) },
         });
         return res.json();
       },

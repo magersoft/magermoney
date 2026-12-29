@@ -528,7 +528,9 @@ for (const { what, lost, sent } of [
     environment,
   }) => {
     test.setTimeout(90_000);
-    const account = await person.createAccount('Silent queue');
+    // Opened long before: the clock of the page runs ahead of the server's in here.
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    const account = await person.createAccount('Silent queue', yesterday);
     const balances = `/accounts/${account.id}/balances`;
     const rows = async () => (await (await person.api('GET', balances)).json()).length as number;
     const initial = await rows();
@@ -583,7 +585,10 @@ for (const { what, lost, sent } of [
             if (request.method() !== 'POST' || !request.url().endsWith(balances)) return;
             posts++;
             keys.add(request.headers()['idempotency-key']?.trim() ?? '');
-            bodies.add(request.postData() ?? '');
+            // How long ago it was made is another number at every try, and no part of the record.
+            const typed = { ...(request.postDataJSON() as Record<string, unknown> | null) };
+            delete typed.written;
+            bodies.add(JSON.stringify(typed));
             replay.description = summary();
           });
           lose = true;
@@ -612,7 +617,7 @@ for (const { what, lost, sent } of [
           expect(keys.size, summary()).toBe(1);
           expect(keys.has(''), summary()).toBe(false);
           expect(bodies.size, summary()).toBe(1);
-          expect(bodies.has(''), summary()).toBe(false);
+          expect(bodies.has('{}'), summary()).toBe(false);
         },
       },
     );
