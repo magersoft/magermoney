@@ -75,6 +75,19 @@ const ofErrorReports = ['chromium', 'webkit'].flatMap((project) =>
   ].map((title) => [project, 'error-reports.spec.ts', title] as const),
 );
 
+// Scope the normal build explicitly. Inferring this from collected tests would
+// let an accidentally omitted browser or file silently remove its own checks.
+export const e2eProject = process.env.E2E_PROJECT;
+if (
+  e2eProject !== undefined &&
+  ((e2eProject !== 'chromium' && e2eProject !== 'webkit') ||
+    process.env.E2E_PWA_UPDATE === '1' ||
+    process.env.E2E_ERROR_REPORTS === '1')
+)
+  throw new Error('E2E_PROJECT must select one browser of the ordinary build');
+
 /** The journeys a release does not go out without: a run that skipped one has failed. */
 export const requiredScenarios =
-  process.env.E2E_ERROR_REPORTS === '1' ? ofErrorReports : ofTheBuild;
+  process.env.E2E_ERROR_REPORTS === '1'
+    ? ofErrorReports
+    : ofTheBuild.filter(([name]) => !e2eProject || name === e2eProject);
