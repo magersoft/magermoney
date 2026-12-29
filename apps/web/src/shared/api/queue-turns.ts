@@ -162,7 +162,8 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       setAsideExpiredWrites(qc);
     }
     const ahead = others.filter(isTheirs);
-    seenInOtherTabs(qc, ahead);
+    /* The person may have changed while the queue was looked at. */
+    if (signedIn() === me) seenInOtherTabs(qc, ahead);
     for (const w of ahead) if (w.holder !== undefined) tab.whenClosed(w.holder, kick);
     const oldestAhead = Math.min(...ahead.map((w) => w.state.submittedAt));
     let sent = false;

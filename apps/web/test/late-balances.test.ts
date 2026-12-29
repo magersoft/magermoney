@@ -11,6 +11,7 @@ import {
 } from '@tanstack/vue-query';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
+import { createApiClient } from '../src/shared/api/client.js';
 import { lateAnswers } from '../src/shared/api/late-answers.js';
 import {
   answerMoved,
@@ -214,6 +215,33 @@ describe('how long ago it was made', () => {
     press(qc, RECORD_BALANCE_KEY, balance);
     await over(qc);
     expect(sent.map((s) => s.body.written)).toEqual([{ ago: 0 }, { ago: MINUTE }]);
+  });
+
+  it.each([
+    ['a balance', RECORD_BALANCE_KEY, balance],
+    ['a transfer', CREATE_TRANSFER_KEY, transfer],
+    ['an inflow', CREATE_INFLOW_KEY, inflow],
+  ])('is counted for %s as it goes out, and not before the wait for a session', async (...row) => {
+    const [, key, vars] = row;
+    const token = `x.${btoa(JSON.stringify({ sub: OWNER }))}.x`;
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      expect(Object.keys(init)).not.toContain('bodyNow');
+      return recorded(path);
+    });
+    const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+    clients.push(qc);
+    const client = createApiClient('', async () => {
+      /* The phone has slept while the session was renewed. */
+      later(3 * 60 * MINUTE);
+      return token;
+    });
+    registerOfflineWrites(qc, client, () => OWNER);
+    press(qc, key, vars);
+    await over(qc);
+    vi.unstubAllGlobals();
+    expect(bodies).toEqual([{ ...vars.input, written: { ago: 3 * 60 * MINUTE } }]);
   });
 
   it('is a whole number on any clock, for the server takes no other', async () => {

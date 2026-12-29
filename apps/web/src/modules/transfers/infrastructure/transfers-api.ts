@@ -7,6 +7,7 @@ import {
 import { listOf, parse, type ApiClient } from '@/shared/api/client';
 import { deleteRecord, versionHeader } from '@/shared/api/edits';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
+import { agedBody } from '@/shared/api/written';
 
 const list = listOf(TransferDtoSchema);
 
@@ -26,7 +27,7 @@ export const transfersApi = (client: ApiClient) => ({
       await client.fetch('/transfers', {
         method: 'POST',
         headers: idempotencyHeaders(idempotencyKey),
-        body: JSON.stringify(input),
+        ...agedBody(input),
       }),
       TransferDtoSchema,
     ),

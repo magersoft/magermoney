@@ -1,5 +1,6 @@
 import type { MutationMeta, QueryClient } from '@tanstack/vue-query';
 import { WRITTEN_AFTER_LIMIT, type MovedBalance, type Written } from '@magermoney/contracts';
+import { onAccountChange } from '../cache/client-caches';
 import { isPendingId, PENDING_IDS_KEY } from './pending-ids';
 import { hasAnswer, retryOf } from './unsaved-writes';
 
@@ -63,7 +64,9 @@ const once = <T>(names: readonly T[]): T[] =>
   );
 
 /** What the other tabs of the device were seen to hold: it is the same person's (ADR 0018). */
-const elsewhere = new WeakMap<QueryClient, OwnWrite[]>();
+let elsewhere = new WeakMap<QueryClient, OwnWrite[]>();
+/* And no one else's: the tab outlives a sign-out. */
+onAccountChange(() => void (elsewhere = new WeakMap()));
 
 /** Kept once seen: by the time a write of this tab goes out, the other tab has sent its own. */
 export function seenInOtherTabs(qc: QueryClient, writes: readonly OwnWrite[]): void {
@@ -104,7 +107,7 @@ function sentEdits(qc: QueryClient, edits: readonly OwnEdit[]): OwnEdit[] {
 
 /**
  * How long ago a write was made, for the server to tell its order by. Counted anew at
- * every try. The press is what TanStack stamps a write with, and the stamp outlives a
+ * every try, and whenever the body is made (`agedBody`). The press is what TanStack stamps a write with, and the stamp outlives a
  * restart and a handover to another tab, so one parked by an earlier release has it too;
  * one sent again from the list of unsaved writes is as old as when it was first made.
  */
@@ -136,10 +139,18 @@ export function writtenBy(
   const edits = once(sentEdits(qc, [...before.edits, ...(variables.edits ?? [])]));
   return {
     written: {
-      ago: Math.round(Date.now() - made),
+      get ago() {
+        return Math.round(Date.now() - made);
+      },
       ...(after.length > 0 && { after }),
       ...(edits.length > 0 && { edits }),
       ...(answer && { over: answer.over }),
     },
   };
 }
+
+/** The body of a create that says how old it is: made again as it goes out, for it is older by then. */
+export const agedBody = (input: { written?: Written | undefined }) => {
+  const bodyNow = () => JSON.stringify(input);
+  return { body: bodyNow(), bodyNow };
+};

@@ -34,6 +34,12 @@ export interface ApiRequestInit extends RequestInit {
    * was made (see `createApiClient`).
    */
   owner?: string | null;
+  /**
+   * The body as of the moment it is asked for. A write that says how old it is waits for
+   * a token before it goes, and a phone may sleep through that wait. Asked for last, and
+   * sent in place of `body`.
+   */
+  bodyNow?: () => string;
 }
 
 export interface ApiClient {
@@ -171,7 +177,7 @@ export function createApiClient(
 
   async function send(
     path: string,
-    { owner, ...init }: ApiRequestInit,
+    { owner, bodyNow, ...init }: ApiRequestInit,
     read: boolean,
   ): Promise<Response> {
     const following = owner === undefined ? signedIn() : null;
@@ -189,8 +195,9 @@ export function createApiClient(
     const headers = new Headers(init.headers);
     if (token) headers.set('authorization', `Bearer ${token}`);
     if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-    const request = { ...init, headers, cache: 'no-store' } as const;
+    const request: RequestInit = { ...init, headers, cache: 'no-store' };
     if (read) return fetch(`${base}${path}`, request);
+    if (bodyNow) request.body = bodyNow();
 
     const method = (init.method ?? 'GET').toUpperCase();
     const id = writeId(method, path, headers);
