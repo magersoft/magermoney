@@ -62,6 +62,64 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('does not default to crediting a newer balance and explains the choice', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls), {
+      props: { open: true, sourceId: SOURCE_ID },
+    });
+    try {
+      await flushPromises();
+      await row('inflow-date', 'input').setValue('2026-08-20');
+      expect(row('inflow-account').element).toHaveProperty('value', '');
+      expect(body().get('[data-testid="inflow-account"]').text()).toContain(
+        'Остаток на счёте обновлён позже',
+      );
+      await amount().setValue('10');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')[0]).not.toHaveProperty('accountId');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+  it('undo sends the original cutoff and source version only for the receipt that set it', async () => {
+    const calls: string[] = [];
+    const fetch = apiOf((path, init) => {
+      if (path === '/income-sources') return json([{ ...sourceDto, version: 'v1' }]);
+      if (path === '/accounts') return json([]);
+      if (path === '/inflows' && init?.method === 'POST')
+        return json(
+          {
+            ...inflowDto,
+            version: 'v2',
+            undoPayday: { previous: '2026-03-25', sourceVersion: 'v3' },
+          },
+          201,
+        );
+      if (init?.method === 'DELETE') {
+        calls.push(path);
+        return new Response(null, { status: 204 });
+      }
+    });
+    const { wrapper } = await mountAt(InflowSheet, '/', fetch, {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28', markThrough: '2026-04-10' },
+    });
+    try {
+      await flushPromises();
+      await amount().setValue('10');
+      toast.mockClear();
+      await confirm().trigger('click');
+      await flushPromises();
+      toast.mock.calls.at(-1)![1].action.onClick(new MouseEvent('click'));
+      await flushPromises();
+      expect(calls).toHaveLength(1);
+      const params = new URL(calls[0]!, 'http://localhost').searchParams;
+      expect(params.get('previous')).toBe('2026-03-25');
+      expect(params.get('sourceVersion')).toBe('v3');
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it('restores a refused date but never carries it over to another source', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const first = { ...sourceDto, version: 'v2' };

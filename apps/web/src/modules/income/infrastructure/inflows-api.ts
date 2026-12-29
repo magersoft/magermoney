@@ -61,6 +61,8 @@ export const inflowsApi = (client: ApiClient) => ({
       }),
       InflowDtoSchema,
     ),
-  remove: (id: string, version?: string): Promise<void> =>
-    deleteRecord(client, `/inflows/${id}`, InflowDtoSchema, version),
+  remove: (id: string, version?: string, undo?: CreatedInflowDto['undoPayday']): Promise<void> => {
+    const query = undo ? '?' + new URLSearchParams(undo) : '';
+    return deleteRecord(client, `/inflows/${id}${query}`, InflowDtoSchema, version);
+  },
 });

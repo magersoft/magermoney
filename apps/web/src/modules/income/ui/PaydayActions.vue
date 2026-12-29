@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { beforeMark, type IncomeSource, type Inflow } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
@@ -26,31 +26,68 @@ const options = computed(() =>
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
-const pending = ref<{ through: string; missing: string[] } | null>(null);
-const sheet = ref<string>();
+type Question = NonNullable<ReturnType<typeof beforeMark>>;
+const pending = ref<{ through: string; question: Question; absent: string[] } | null>(null);
+const sheet = ref(false);
 const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
-const guard = doubleTapGuard(() => (pending.value ? 'question' : options.value[0]?.value));
+const guard = doubleTapGuard(() =>
+  pending.value ? 'ask:' + pending.value.question.date : options.value[0]?.value,
+);
 watch([() => props.row.id, () => props.row.version, today], () => {
   pending.value = null;
+  sheet.value = false;
 });
 
-function request(through: string | undefined) {
-  if (!through || !ready.value || !props.inflows || !revealFirst()) return;
+function check(through: string, absent: string[], inflows: Inflow[]) {
   const last = snapshots.snapshots.value.at(-1);
-  const check = beforeMark(
-    props.source,
-    props.inflows,
-    today.value,
-    last?.kind === 'closed' ? last.takenOn : undefined,
-  );
-  if (check?.missing) pending.value = { through, missing: check.missing };
-  else if (check) sheet.value = through;
-  else void mark(props.row, through);
+  return beforeMark({
+    source: props.source,
+    inflows,
+    today: today.value,
+    closedOn: last?.kind === 'closed' ? last.takenOn : undefined,
+    through,
+    absent,
+  });
 }
-function decline() {
-  if (!pending.value) return;
-  void mark(props.row, pending.value.through);
+// When the missing receipt also covers the advance, the same write must
+// carry its cutoff, so Undo takes both back together.
+function settles(receipt: Inflow) {
+  const step = pending.value;
+  if (
+    !step ||
+    !props.inflows ||
+    receipt.incomeSourceId !== props.source.id ||
+    receipt.receivedOn >= step.through ||
+    check(step.through, step.absent, [...props.inflows, receipt])
+  )
+    return;
+  return { date: step.through, next: options.value.find((o) => o.through === step.through)?.value };
+}
+function request(through: string | undefined, absent: string[] = []) {
+  if (!through || !ready.value || !props.inflows || !revealFirst()) return;
+  const question = check(through, absent, props.inflows);
+  pending.value = question ? { through, question, absent } : null;
+  if (!question) void mark(props.row, through);
+}
+function answer() {
+  const step = pending.value;
+  if (!step || !revealFirst()) return;
+  if (step.question.kind === 'missing') {
+    request(step.through, [...step.absent, step.question.date]);
+  } else {
+    pending.value = null;
+    void mark(props.row, step.through);
+  }
+}
+async function recorded() {
+  const step = pending.value;
+  sheet.value = false;
   pending.value = null;
+  if (step?.question.kind === 'missing') {
+    // Wait for the optimistic receipt (also when parked) to reach the parent.
+    await nextTick();
+    if (props.source.paidThrough !== step.through) request(step.through, step.absent);
+  }
 }
 </script>
 
@@ -58,20 +95,32 @@ function decline() {
   <div v-if="options.length" class="text-sm" @click.capture="guard">
     <div v-if="pending" class="space-y-1" role="group" :aria-label="t('income.when')">
       <p class="text-pretty">
-        {{ t('income.missingPay', { dates: pending.missing.map(short).join(', ') }) }}
+        {{
+          t(pending.question.kind === 'missing' ? 'income.missingPay' : 'income.confirmPay', {
+            dates: short(pending.question.date),
+          })
+        }}
       </p>
-      <Button class="min-h-11 w-full" data-testid="payday-record" @click="sheet = pending.through">
+      <Button
+        class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
+        data-testid="payday-record"
+        @click="sheet = true"
+      >
         {{ t('inflows.record') }}
       </Button>
       <Button
-        class="min-h-11 w-full"
+        class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
         variant="outline"
-        data-testid="payday-absent"
-        @click="decline"
+        :data-testid="pending.question.kind === 'missing' ? 'payday-absent' : 'payday-included'"
+        @click="answer"
       >
-        {{ t(pending.missing.length === 1 ? 'income.absent' : 'income.absentMany') }}
+        {{ t(pending.question.kind === 'missing' ? 'income.absent' : 'income.included') }}
       </Button>
-      <Button class="min-h-11 w-full" variant="ghost" @click="pending = null">
+      <Button
+        class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
+        variant="ghost"
+        @click="pending = null"
+      >
         {{ t('income.source.cancel') }}
       </Button>
     </div>
@@ -96,12 +145,14 @@ function decline() {
       </Button>
     </template>
     <InflowSheet
-      v-if="sheet"
+      v-if="sheet && pending"
       :open="true"
       :source-id="row.id"
-      :mark-through="sheet"
-      @update:open="sheet = undefined"
-      @saved="pending = null"
+      :day="pending.question.kind === 'missing' ? pending.question.date : undefined"
+      :settling="pending.question.kind === 'missing' ? settles : undefined"
+      :mark-through="pending.question.kind === 'confirm' ? pending.through : undefined"
+      @update:open="sheet = false"
+      @saved="recorded"
     />
   </div>
 </template>

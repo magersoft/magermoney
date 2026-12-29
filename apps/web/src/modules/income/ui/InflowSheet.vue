@@ -26,7 +26,7 @@ import type {
   InflowDto,
   UpdateInflowInput,
 } from '@magermoney/contracts';
-import { Decimal, Money, deriveInflowCredit, type Currency } from '@magermoney/domain';
+import { Decimal, Money, deriveInflowCredit, type Currency, type Inflow } from '@magermoney/domain';
 import {
   Button,
   fade,
@@ -84,6 +84,7 @@ const props = withDefaults(
     open: boolean;
     sourceId?: string;
     markThrough?: string;
+    settling?: (receipt: Inflow) => { date: string; next: string | undefined } | undefined;
     /**
      * A balance written already may hold this money: no account is put in, or it would be there
      * twice. These are the words that say so under the field.
@@ -109,6 +110,7 @@ const props = withDefaults(
   {
     sourceId: undefined,
     markThrough: undefined,
+    settling: undefined,
     held: undefined,
     day: undefined,
     inflow: undefined,
@@ -271,6 +273,7 @@ const options = computed(() => {
   if (
     !props.open ||
     props.inflow ||
+    props.settling ||
     !chosenSource.value?.version ||
     !receivedOn.value ||
     dateUnfinished.value
@@ -371,9 +374,31 @@ function fromDraft(d: CreateInflowInput) {
  * the list does not know stays chosen: the list may be an old one, and the money
  * would go past the account with nobody having said so.
  */
+function newerBalance(id: string) {
+  const at = accounts.value.find((a) => a.id === id)?.balanceRecordedAt;
+  return (
+    !!at &&
+    !!receivedOn.value &&
+    receivedOn.value < today.value &&
+    at.slice(0, 10) > receivedOn.value
+  );
+}
+const defaultSkipped = computed(
+  () =>
+    !props.draft &&
+    !props.inflow &&
+    !accountTouched.value &&
+    newerBalance(chosenSource.value?.defaultAccountId ?? NO_ACCOUNT),
+);
+watch(defaultSkipped, (skipped) => {
+  if (!props.inflow && !props.draft && !accountTouched.value)
+    accountId.value = skipped ? NO_ACCOUNT : usualAccount(chosenSource.value);
+});
 function usualAccount(from: IncomeSourceDto | undefined): string {
   const id = (from?.separate || props.held ? undefined : from?.defaultAccountId) ?? NO_ACCOUNT;
-  return accounts.value.some((a) => a.id === id && a.archivedAt !== null) ? NO_ACCOUNT : id;
+  return newerBalance(id) || accounts.value.some((a) => a.id === id && a.archivedAt !== null)
+    ? NO_ACCOUNT
+    : id;
 }
 // In the "+" prefer personal income, but a separate source can be the only one.
 const firstSource = () =>
@@ -684,15 +709,27 @@ async function submit() {
       const newSource = isNew.value;
       const what = wordsFor(from);
       const incomeSourceId = await resolveSourceId();
+      const cutoff = through.value
+        ? { date: through.value, next: selected.value === 'received' ? undefined : selected.value }
+        : props.settling?.({
+            id: 'draft',
+            incomeSourceId,
+            amount: Money.of(amount.value, currencyOf(currencyCode.value)),
+            receivedOn: receivedOn.value,
+            accountId: null,
+            creditedAmount: null,
+            realisedRateToUsd: null,
+            note: null,
+          });
       const made = await create({
         incomeSourceId,
-        ...(through.value && chosenSource.value?.version
+        ...(cutoff && chosenSource.value?.version
           ? {
               payday: {
-                date: through.value,
+                date: cutoff.date,
                 payDays: chosenSource.value.payDays,
                 paidThrough: chosenSource.value.paidThrough ?? null,
-                ...(selected.value === 'received' ? {} : { next: selected.value }),
+                ...(cutoff.next ? { next: cutoff.next } : {}),
               },
             }
           : {}),
@@ -894,7 +931,7 @@ function openSaved() {
         :model-value="accountId"
         :label="t('inflows.account')"
         :options="accountOptions"
-        :hint="props.held"
+        :hint="props.held ?? (defaultSkipped ? t('income.newerBalance') : undefined)"
         :error="lost"
         data-testid="inflow-account"
         @update:model-value="pickAccount"

@@ -467,6 +467,7 @@ test('a final early receipt and its mark travel together from the offline sheet'
   await open(page, person);
   await expect(page.getByTestId('dash-payday')).toContainText('Work');
   await page.getByTestId('payday-mark').click();
+  await page.getByTestId('payday-record').click();
   await page.locator('[data-slot="quick-action-amount"] input').fill('59');
   const choice = page.getByTestId('inflow-next-payday').locator('select');
   await expect(choice).toHaveValue('received');
@@ -483,4 +484,62 @@ test('a final early receipt and its mark travel together from the offline sheet'
   await page.getByTestId('payday-undo').click();
   await expect.poll(through).toBeNull();
   expect(await count()).toBe(1);
+});
+
+test('a late receipt leaves the advance open and undo takes back only the advance and its mark', async ({
+  page,
+  person,
+}) => {
+  const account = await person.createAccount('Daily');
+  const past = inDays(-4);
+  const future = inDays(3);
+  const work = await (
+    await person.api('POST', '/income-sources', {
+      name: 'Work',
+      grossAmount: '60',
+      currency: 'USD',
+      defaultAccountId: account.id,
+      payDays: [past.getDate(), future.getDate()],
+      activeFrom: today(past),
+    })
+  ).json();
+  const through = async () =>
+    (await (await person.api('GET', '/income-sources')).json())[0].paidThrough;
+  const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+  await page.setViewportSize({ width: 320, height: 820 });
+  await open(page, person);
+  await page.getByTestId('payday-mark').click();
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  for (const name of ['payday-record', 'payday-absent']) {
+    const button = page.getByTestId(name);
+    await expect(button).toBeVisible();
+    expect(
+      await button.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ).toBe(true);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''));
+  const record = page.getByTestId('payday-record');
+  await record.press('Enter');
+  await expect(page.getByTestId('inflow-date').locator('input')).toHaveValue(today(past));
+  await expect(page.getByTestId('inflow-account').locator('select')).toHaveValue('');
+  const save = async () => {
+    await page.locator('[data-slot="quick-action-amount"] input').fill('30');
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('inflow-form')).toBeHidden();
+  };
+  await save();
+  await expect(page.getByTestId('payday-included')).toBeVisible();
+  expect(await through()).toBeNull();
+  expect(await count()).toBe(1);
+  await record.press('Enter');
+  await page.getByTestId('inflow-account').locator('select').selectOption({ value: '' });
+  await save();
+  await expect.poll(through).toBe(today(future));
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click();
+  await expect.poll(through).toBeNull();
+  expect(await count()).toBe(1);
+  await page.goto('/plan/income/' + work.id);
+  await expect(page.getByTestId('next-payday').locator('select')).toHaveValue(today(future));
 });

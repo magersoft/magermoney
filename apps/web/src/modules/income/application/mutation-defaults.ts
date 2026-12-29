@@ -70,6 +70,8 @@ export interface UpdateInflowVars {
 /** How an edit names its record, for the ones before and after it (`sendEdit`). */
 export const inflowRecord = (id: string) => `inflows/${id}`;
 export interface DeleteInflowVars {
+  undoPayday?: CreatedInflowDto['undoPayday'];
+  sourceId?: string;
   /** Who made the write; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   id: string;
@@ -330,21 +332,36 @@ export function registerIncomeMutations(
   queryClient.setMutationDefaults(DELETE_INFLOW_KEY, {
     ...PARKED_OFFLINE,
     scope: JOURNAL_SCOPE,
-    mutationFn: ({ ownerId, id, edit }: DeleteInflowVars): Promise<void> => {
+    mutationFn: ({ ownerId, id, edit, undoPayday }: DeleteInflowVars): Promise<void> => {
       assertOwner(ownerId, signedInId());
       const sent = sentIdOf(queryClient, id);
       return goneIsDone(() =>
-        sendDeletion(edit, (version) => apiAs(ownerId).remove(sent, version)),
+        sendDeletion(edit, (version) => apiAs(ownerId).remove(sent, version, undoPayday)),
       );
     },
-    onMutate: async ({ id, accountIds }: DeleteInflowVars): Promise<CreateInflowContext> => {
+    onMutate: async ({
+      id,
+      accountIds,
+      undoPayday,
+      sourceId,
+    }: DeleteInflowVars): Promise<CreateInflowContext> => {
       const ctx = await snapshot(accountIds.length > 0);
       patchReceipt(ctx, id, () => null);
+      if (undoPayday && sourceId)
+        ctx.beforeSource = await mark(
+          sourceId,
+          undoPayday.previous === 'none' ? null : undoPayday.previous,
+        );
       return ctx;
     },
-    onError: (e: unknown, _vars: DeleteInflowVars, ctx: CreateInflowContext | undefined) =>
-      restore(e, ctx),
-    onSettled: (_d: unknown, _e: unknown, { accountIds }: DeleteInflowVars): Promise<unknown> =>
-      invalidateAfterInflow(queryClient, accountIds),
+    onError: (e: unknown, _vars: DeleteInflowVars, ctx: CreateInflowContext | undefined) => {
+      undoMark(e, ctx?.beforeSource);
+      restore(e, ctx);
+    },
+    onSettled: (
+      _d: unknown,
+      _e: unknown,
+      { accountIds, undoPayday }: DeleteInflowVars,
+    ): Promise<unknown> => invalidateAfterInflow(queryClient, accountIds, Boolean(undoPayday)),
   });
 }

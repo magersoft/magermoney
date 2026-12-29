@@ -399,9 +399,35 @@ describe('DashboardPage', () => {
     expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
     await w.get('[data-testid="payday-record"]').trigger('click');
     await flushPromises();
+    expect(document.querySelector('[data-testid="inflow-date"] input')).toHaveProperty(
+      'value',
+      '2026-09-15',
+    );
+    expect(document.querySelector('[data-testid="inflow-next-payday"]')).toBeNull();
+  });
+  it('respects the close and asks about every missing date before the advance, guarding a second tap', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, version: 'v1', payDays: [9, 11, 15, 25] }],
+    });
+    const tap = async (id: string, detail = 0) => {
+      await w.get('[data-testid="' + id + '"]').trigger('click', { detail });
+      await flushPromises();
+    };
+    await tap('payday-mark', 1);
+    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    await tap('payday-absent', 1);
+    expect(norm(w.text())).toContain('Нет поступления за 11 сентября');
+    await tap('payday-absent');
+    expect(norm(w.text())).toContain('Нет поступления за 15 сентября');
+    await tap('payday-absent');
+    expect(at(w, 'payday-included')).toBe('Она уже входит в записанное');
+    expect(norm(w.text())).toContain('25 сентября');
+    expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);
+    await tap('payday-record');
     expect(document.querySelector('[data-testid="inflow-next-payday"] select')).toHaveProperty(
       'value',
-      '2026-10-15',
+      '2026-10-09',
     );
   });
   describe('the vessel', () => {
