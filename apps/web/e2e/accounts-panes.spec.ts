@@ -474,27 +474,35 @@ test.describe('One finger over the accounts', () => {
     const strip = page.getByTestId('dash-strip');
     await expect(strip).toBeVisible();
     const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
-    const swipe = async (y: number, vertical: boolean) => {
+    // Catch even a short pull that springs back before touchend is inspected.
+    const pull = page.locator('[data-slot=pull-to-refresh]').first();
+    const swipe = async (y: number, dx: number, dy: number) => {
       if (!cdp) {
         // WebKit exposes wheel input and taps but no native touch drag.
         await page.mouse.move(120, y);
-        await page.mouse.wheel(vertical ? 0 : 240, vertical ? 110 : 0);
+        await page.mouse.wheel(-dx, -dy);
         return;
       }
-      const x = vertical ? 120 : 300;
+      const x = dx ? 300 : 120;
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       for (let i = 1; i <= 10; i++)
         await cdp.send('Input.dispatchTouchEvent', {
           type: 'touchMove',
-          touchPoints: [{ x: vertical ? x : x - 24 * i, y: vertical ? y - 11 * i : y }],
+          touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }],
         });
+      if (dx) await expect(pull).toHaveAttribute('data-phase', 'idle');
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     const cardY = (await strip.boundingBox())!.y + 30;
-    await swipe(cardY, false);
-    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
-    expect(await page.evaluate(() => scrollY)).toBe(0);
-    await swipe(cardY, true);
+    const drift = cdp ? [2, 12, 45] : [0];
+    for (const down of drift) {
+      await strip.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
+      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+      await swipe(cardY, -180, down);
+      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+    await swipe(cardY, 0, -110);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
 
     await page.goto('/accounts');
@@ -508,13 +516,26 @@ test.describe('One finger over the accounts', () => {
     await expect(bar).toHaveAttribute('aria-valuenow', '4');
     await page.mouse.up();
     if (cdp) {
-      await swipe(y, false);
-      await expect(bar).toHaveAttribute('aria-valuenow', '1');
-      expect(await page.evaluate(() => scrollY)).toBe(0);
+      for (const down of drift) {
+        await bar.press('End');
+        await swipe(y, -180, down);
+        await expect(bar).toHaveAttribute('aria-valuenow', '1');
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
     }
-    await swipe(y, true);
+    await swipe(y, 0, -110);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
-    await cdp?.detach();
+    if (cdp) {
+      await page.goto('/');
+      await expect(strip).toBeVisible();
+      await Promise.all([
+        page.waitForRequest(
+          (req) => req.method() === 'POST' && req.url().endsWith('/rates/refresh'),
+        ),
+        swipe((await strip.boundingBox())!.y + 20, 0, 150),
+      ]);
+      await cdp.detach();
+    }
   });
 });
 
