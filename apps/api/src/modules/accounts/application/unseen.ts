@@ -1,6 +1,8 @@
 import {
   BALANCE_WRITTEN_SINCE,
+  InflowDtoSchema,
   MOVED_BY_SHOWN,
+  TransferDtoSchema,
   type MovedBalance,
   type MovedBy,
 } from '@magermoney/contracts';
@@ -45,6 +47,12 @@ async function* newestFirst(
   }
 }
 
+/** What a Transfer puts on one of its Accounts, with a sign. */
+const movedBy = (
+  t: Pick<TransferRow, 'fromAccountId' | 'amountSent' | 'amountReceived'>,
+  accountId: string,
+): string => (t.fromAccountId === accountId ? `-${t.amountSent}` : t.amountReceived);
+
 async function recordOf(
   repos: Pick<Repos, 'transfers' | 'inflows'>,
   userId: string,
@@ -53,11 +61,7 @@ async function recordOf(
   const { transferId, inflowId, accountId } = entry;
   const transfer = transferId ? await repos.transfers.findById(userId, transferId) : null;
   const inflow = inflowId ? await repos.inflows.findById(userId, inflowId) : null;
-  const moves = !transfer
-    ? (inflow?.creditedAmount ?? null)
-    : transfer.fromAccountId === accountId
-      ? `-${transfer.amountSent}`
-      : transfer.amountReceived;
+  const moves = transfer ? movedBy(transfer, accountId) : (inflow?.creditedAmount ?? null);
   return { entry, transfer, inflow, moves };
 }
 
@@ -70,18 +74,45 @@ const changedSince = ({ entry, transfer, inflow }: Known, moment: string): boole
     ? entry.createdAt <= moment && transfer.updatedAt > moment
     : inflow !== null && inflow.createdAt <= moment && entry.createdAt > moment;
 
-/** What the device's own writes have made: the person knew of them, whenever they arrived. */
+/** What of an answer tells the money it has moved: all of it is in what any release has stored. */
+const MovedTransfer = TransferDtoSchema.pick({
+  fromAccountId: true,
+  toAccountId: true,
+  amountSent: true,
+  amountReceived: true,
+});
+const Credited = InflowDtoSchema.pick({ accountId: true, creditedAmount: true });
+
+/**
+ * What an answer to a create put on the Account; null where it put nothing there, and of a
+ * balance, which is a number and not a movement.
+ */
+function putOn(accountId: string, answer: unknown): string | null {
+  const transfer = MovedTransfer.safeParse(answer).data;
+  if (transfer)
+    return [transfer.fromAccountId, transfer.toAccountId].includes(accountId)
+      ? movedBy(transfer, accountId)
+      : null;
+  const inflow = Credited.safeParse(answer).data;
+  return inflow?.accountId === accountId ? inflow.creditedAmount : null;
+}
+
+/** What the device's own writes have made, as they were answered: the person knew of it, whenever it arrived. */
 async function madeBy(repos: Pick<Repos, 'idempotency'>, userId: string, keys: readonly string[]) {
-  const ids = new Set<unknown>();
+  const made = new Map<unknown, object>();
   for (const key of new Set(keys)) {
     const found = await repos.idempotency.find(userId, key);
     const body = found?.response?.body;
-    if (typeof body === 'object' && body !== null && 'id' in body) ids.add(body.id);
+    if (typeof body === 'object' && body !== null && 'id' in body) made.set(body.id, body);
   }
-  return ids;
+  return made;
 }
 
-/** Leaves out what the device has made itself, and what it has changed to just this. */
+/**
+ * Leaves out what the device has made or changed to just this. One of its records that
+ * holds another amount by now was changed elsewhere: they knew of it, and it is not what
+ * they knew.
+ */
 async function notTheirOwn(
   repos: Pick<Repos, 'idempotency'>,
   userId: string,
@@ -90,16 +121,21 @@ async function notTheirOwn(
 ): Promise<Unseen[]> {
   if (!since.length) return since;
   const made = await madeBy(repos, userId, after);
-  const isTheirs = ({ entry, moves }: Unseen) => {
-    if ([entry.id, entry.transferId, entry.inflowId].some((id) => made.has(id))) return true;
+  return since.flatMap((unseen) => {
+    const { entry, moves } = unseen;
+    if (made.has(entry.id)) return [];
+    const id = entry.transferId ?? entry.inflowId;
+    const answer = made.get(id);
     /* Any of its changes: the later one may have been refused, and what is there is the earlier. */
-    return edits.some(({ id, moves: leaves }) => {
-      if (id !== (entry.transferId ?? entry.inflowId)) return false;
-      const left = leaves?.[entry.accountId];
-      return !leaves || (left !== undefined && moves !== null && new Decimal(left).eq(moves));
-    });
-  };
-  return since.filter((unseen) => !isTheirs(unseen));
+    const changes = edits.filter((edit) => edit.id === id);
+    if (!answer && !changes.length) return [unseen];
+    const left = [
+      answer && putOn(entry.accountId, answer),
+      ...changes.map((edit) => edit.moves?.[entry.accountId]),
+    ];
+    const same = left.some((l) => l != null && moves !== null && new Decimal(l).eq(moves));
+    return same || changes.some((edit) => !edit.moves) ? [] : [{ ...unseen, edited: true }];
+  });
 }
 
 /**

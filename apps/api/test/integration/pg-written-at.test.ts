@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SystemClock } from '@magermoney/domain';
 import { pgRepos } from '../../src/shared/db/pg-unit-of-work.js';
+import { recordBalance } from '../../src/modules/accounts/application/record-balance.js';
 import { createTransfer } from '../../src/modules/transfers/application/create-transfer.js';
 import { failures, made, newAccount, newPerson, send, times, whileOpen } from './at-once.js';
 import { deps, sql } from './helpers.js';
@@ -63,6 +64,52 @@ describe('a balance that waited for a connection, in the database', () => {
     });
     expect(await balanceOf(uid, east.id)).toBe('950');
   });
+
+  it.each(['an Inflow', 'a Transfer'])(
+    'is the same for %s: it sees the balance it had to wait for',
+    async (what) => {
+      const uid = await newPerson('t183');
+      const source = await made<{ id: string }>(uid, 'POST', '/income-sources', {
+        name: 'Wages',
+        grossAmount: '1000',
+        currency: 'USD',
+        activeFrom: '2026-01-01',
+      });
+      const [west, east] = [
+        await newAccount(uid, 'West', '500'),
+        await newAccount(uid, 'East', '900'),
+      ];
+      const [path, body] =
+        what === 'an Inflow'
+          ? ['/inflows', { incomeSourceId: source.id, amount: '50', accountId: east.id }]
+          : ['/transfers', { fromAccountId: west.id, toAccountId: east.id, amountSent: '50' }];
+      const pressed = Date.now();
+      await pause(GAP);
+      const answer = await whileOpen(async (tx, meet) => {
+        const repos = pgRepos(tx);
+        const counted = await recordBalance({
+          ...deps,
+          clock: new SystemClock(),
+          repos,
+          uow: (run) => run(repos),
+        })(uid, east.id, { amount: '700' });
+        expect(counted.isOk()).toBe(true);
+        const written = { ago: Date.now() - pressed };
+        const sent = send(uid, { what, method: 'POST', path, body: { ...body, written } });
+        await meet(sent);
+        await pause(2 * GAP);
+        return { sent };
+      });
+      expect(await answer.sent).toMatchObject({
+        status: 409,
+        json: {
+          code: 'balance_written_since',
+          moved: [{ accountId: east.id, balance: '700', together: '750' }],
+        },
+      });
+      expect(await balanceOf(uid, east.id)).toBe('700');
+    },
+  );
 
   it('never leaves the money of the Transfer out, whichever of the two is first', async () => {
     const uid = await newPerson('t183');

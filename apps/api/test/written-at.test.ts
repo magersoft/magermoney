@@ -566,6 +566,97 @@ describe('a change of the same device that had no answer yet', () => {
   });
 });
 
+type Setup = Awaited<ReturnType<typeof setup>>;
+describe('a write of the same device, changed elsewhere after it', () => {
+  /** The device writes one record and an hour later a balance, and names the first with it. */
+  const own = async (write: (all: Setup) => ReturnType<Setup['transfer']>) => {
+    const all = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const { body, key } = await write(all);
+    at('2026-11-28T13:00:00.000Z');
+    const typed = (id: string, amount: string, more: object = {}) =>
+      all.balance(id, amount, { written: { ago: HOUR / 2, after: [key], ...more } });
+    const change = async (path: string, to: object) =>
+      expect(await all.change(`${path}/${body.id}`, to)).toBe(200);
+    return { ...all, id: body.id as string, typed, change };
+  };
+  const moved = () => own((all) => all.transfer('50', { amountReceived: '49.5', ...ago(0) }));
+  const paid = () => own((all) => all.inflow('20', { accountId: all.east, ...ago(0) }));
+
+  it('is asked about: a Transfer, on either of its Accounts', async () => {
+    const { east, west, change, typed, held } = await moved();
+    await change('/transfers', { amountSent: '500', amountReceived: '495' });
+    for (const [id, now, amount] of [
+      [east, '1395', '495'],
+      [west, '0', '-500'],
+    ] as const) {
+      const late = await typed(id, '440');
+      expect(late.status).toBe(409);
+      expect(late.body.moved).toMatchObject([
+        { accountId: id, balance: now, together: null, since: [{ edited: true, amount }] },
+      ]);
+      expect(await held(id)).toBe(now);
+    }
+  });
+
+  it('is asked about only where the amount is another now', async () => {
+    const { east, west, change, typed } = await moved();
+    await change('/transfers', { amountSent: '50.00', amountReceived: '48' });
+    expect((await typed(west, '440')).status).toBe(201);
+    expect((await typed(east, '940')).status).toBe(409);
+  });
+
+  it('is asked about: an Inflow, of another amount or put on another Account', async () => {
+    const { east, west, change, typed, held } = await paid();
+    await change('/inflows', { amount: '200' });
+    expect((await typed(east, '940')).body.moved).toMatchObject([
+      { balance: '1100', together: null, since: [{ kind: 'inflow', edited: true }] },
+    ]);
+    await change('/inflows', { amount: '20', accountId: west });
+    expect((await typed(west, '440')).body.moved).toMatchObject([
+      { balance: '520', together: null, since: [{ kind: 'inflow', edited: true }] },
+    ]);
+    expect(await held(west)).toBe('520');
+  });
+
+  it('is asked about as well when the device had no answer to it', async () => {
+    const { east, balance, transfer, change, held } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const lost = await transfer('50', ago(MINUTE));
+    expect(await change(`/transfers/${lost.body.id}`, { amountSent: '500' })).toBe(200);
+    /* It is sent again, and gets the answer it had missed. */
+    const again = await transfer('50', ago(2 * MINUTE), lost.key);
+    expect([again.replayed, again.body.amountSent]).toEqual(['true', '50']);
+    /* It was typed before any of it had reached the server. */
+    const late = await balance(east, '940', ago(MINUTE / 2, [lost.key]));
+    expect(late.body.moved).toMatchObject([
+      { balance: '1400', together: null, since: [{ edited: true, amount: '500' }] },
+    ]);
+    expect(await held(east)).toBe('1400');
+  });
+
+  it('is not asked about when the amount is what it was', async () => {
+    const { west, change, typed } = await moved();
+    await change('/transfers', { amountSent: '50', amountReceived: '49.5', note: 'theirs' });
+    expect((await typed(west, '440')).status).toBe(201);
+  });
+
+  it('is not asked about when it has changed the Transfer itself', async () => {
+    const { east, west, id, change, typed } = await moved();
+    await change('/transfers', { amountSent: '60', amountReceived: '59' });
+    const edits = [{ id, moves: { [west]: '-60', [east]: '59' } }];
+    expect((await typed(east, '940', { edits })).status).toBe(201);
+    expect((await typed(west, '430', { edits })).status).toBe(201);
+  });
+
+  it('is not asked about when it has changed the Inflow itself', async () => {
+    const { east, id, change, typed } = await paid();
+    await change('/inflows', { amount: '25' });
+    const edits = [{ id, moves: { [east]: '25' } }];
+    expect((await typed(east, '940', { edits })).status).toBe(201);
+  });
+});
+
 describe('an Account that is left with no balance', () => {
   it('is asked about, not written to, when what was shown is gone', async () => {
     const { app, send, west, balance, held } = await setup();
