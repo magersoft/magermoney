@@ -194,11 +194,20 @@ describe('QuickActions', () => {
       const { wrapper } = await mountAt(
         QuickActions,
         '/',
-        apiOf(() => undefined),
+        apiOf((path) =>
+          path === '/accounts'
+            ? json([
+                acc('33333333-3333-4333-8333-333333333333', 'USD'),
+                acc('44444444-4444-4444-8444-444444444444', 'EUR'),
+              ])
+            : undefined,
+        ),
         { props: { open: true } },
       );
       const field = () => body().get<HTMLInputElement>('[data-slot="quick-action-amount"] input');
       try {
+        await flushPromises();
+        await body().get('[role="option"]').trigger('click');
         await field().setValue('55');
         await body().get('[data-testid="segment-transfer"]').trigger('click');
         await flushPromises();

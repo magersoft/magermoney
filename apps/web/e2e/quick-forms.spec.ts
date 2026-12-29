@@ -55,7 +55,7 @@ async function writtenDaysAgo(person: Person, name: string, days: number) {
 /* The writes are counted on the page, and a worker's requests do not pass through it. */
 test.use({ serviceWorkers: 'block' });
 
-test('a balance is written from a cold start in four taps, the typing being one', async ({
+test('a balance is written from a cold start in four taps, including Save', async ({
   page,
   person,
   environment,
@@ -71,17 +71,18 @@ test('a balance is written from a cold start in four taps, the typing being one'
 
   await plus(page);
   await expect(sheetOf(page).getByRole('heading', { name: 'Обновить остаток' })).toBeFocused();
-  await expect(amountOf(page)).toHaveAttribute('inputmode', 'decimal');
+  await expect(amountOf(page)).toHaveCount(0);
   await page.getByTestId(`balance-pick-${first.id}`).click();
-  await expect(amountOf(page)).toBeFocused();
+  await expect(amountOf(page)).toHaveAttribute('inputmode', 'decimal');
+  await expect(amountOf(page)).not.toBeFocused();
+  await amountOf(page).click();
   await page.keyboard.type('810,5');
   await confirmOf(page).click();
   await expect(sheetOf(page)).toBeHidden();
 
   expect(writes).toEqual([`POST /accounts/${first.id}/balances`]);
-  /* The digits are not a tap here, and the audit counts them as one. */
   const taps = await page.evaluate(() => (window as unknown as { taps: number }).taps);
-  expect(taps + 1).toBe(4);
+  expect(taps).toBe(4);
   const saved = (await (await person.api('GET', '/accounts')).json()) as {
     id: string;
     balance: string;
@@ -106,6 +107,7 @@ test('a round of balances always has the next account at the top, and a transfer
   expect(await names()).toEqual(['Daily', 'Autumn', 'Month']);
 
   await page.getByTestId(`balance-pick-${daily.id}`).click();
+  await amountOf(page).click();
   await page.keyboard.type('700');
   await confirmOf(page).click();
   await expect(sheetOf(page)).toBeHidden();
@@ -174,7 +176,7 @@ test('an empty press marks every field that is needed and sends nothing, in all 
   const writes = writesOf(page, environment);
   await plus(page);
   for (const [name, missing] of [
-    ['balance', 2],
+    ['balance', 1],
     ['transfer', 3],
     ['inflow', 1],
     ['expense', 3],
@@ -182,7 +184,8 @@ test('an empty press marks every field that is needed and sends nothing, in all 
     await kind(page, name);
     await confirmOf(page).click();
     await expect(sheetOf(page).locator('[aria-invalid="true"]')).toHaveCount(missing);
-    await expect(amountOf(page)).toHaveAttribute('aria-invalid', 'true');
+    if (name === 'balance') await expect(amountOf(page)).toHaveCount(0);
+    else await expect(amountOf(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(sheetOf(page).locator('[aria-invalid="true"]').first()).toBeFocused();
   }
   expect(writes).toEqual([]);
@@ -542,9 +545,13 @@ for (const [width, height, keys] of [
       expect(under.found).toEqual([]);
       expect(under.gap).toBe(0);
 
+      if (name === 'balance') {
+        await page.getByRole('listbox').press('Enter');
+        await expect(amountOf(page)).toBeFocused();
+      }
       const first =
         name === 'balance'
-          ? page.getByRole('listbox')
+          ? page.getByTestId('balance-account')
           : name === 'transfer'
             ? page.getByTestId('transfer-from').locator('select')
             : amountOf(page);
@@ -618,9 +625,8 @@ for (const locale of ['ru', 'en'] as const)
     await plus(page);
     for (const name of KINDS) {
       if (name !== 'balance') await kind(page, name);
-      /* Before there is a currency too: the words in its place are the longest there. */
-      expect(await sideways(page), `${name}, empty`).toEqual(FITS);
       if (name === 'balance') await page.getByTestId(`balance-pick-${second.id}`).click();
+      expect(await sideways(page), `${name}, empty`).toEqual(FITS);
       if (name === 'transfer')
         await page.getByTestId('transfer-from').locator('select').selectOption(second.id);
       for (const typed of ['810,5', '1234567,89']) {
@@ -654,7 +660,7 @@ for (const [width, height, keys, least] of [
   [320, 568, 230, 1],
   [390, 844, 336, 2],
 ] as const)
-  test(`with the keyboard up on ${width}px there are accounts to tap without scrolling: ${least}`, async ({
+  test(`on ${width}px choose among at least ${least} accounts before bringing up the keyboard`, async ({
     browser,
     person,
   }) => {
@@ -673,9 +679,8 @@ for (const [width, height, keys, least] of [
     await plus(page);
     /* Playwright scrolls to what it is about to tap, and a sheet still coming up is off the screen for it. */
     await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    await amountOf(page).tap();
-    await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
-    await expect(sheetOf(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await expect(amountOf(page)).toHaveCount(0);
+    await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
     const seen = () =>
       sheetOf(page).evaluate((sheet) => {
         const room = sheet
@@ -694,19 +699,21 @@ for (const [width, height, keys, least] of [
         };
         return {
           rows: [...sheet.querySelectorAll('[role="option"]')].filter(whole).length,
-          /* The room was not made by taking away what has to be reached: the amount, the kinds, the way out. */
-          rest: [
-            '[data-slot="quick-action-amount"] input',
-            '[role="radio"][aria-checked="true"]',
-            '[data-slot="quick-action-close"]',
-          ].filter((part) => {
-            const at = box(sheet.querySelector(part)!);
-            return at.top < room.top || at.bottom > room.bottom || at.height < 36;
-          }),
+          /* The room was not made by taking away what has to be reached: the kinds, the way out. */
+          rest: ['[role="radio"][aria-checked="true"]', '[data-slot="quick-action-close"]'].filter(
+            (part) => {
+              const at = box(sheet.querySelector(part)!);
+              return at.top < room.top || at.bottom > room.bottom || at.height < 36;
+            },
+          ),
         };
       });
     await expect.poll(async () => (await seen()).rows).toBeGreaterThanOrEqual(least);
     await expect.poll(async () => (await seen()).rest).toEqual([]);
+
+    await sheetOf(page).getByRole('option').first().tap();
+    await amountOf(page).tap();
+    await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
 
     /* All four are in sight in their row beside the way out. */
     for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {

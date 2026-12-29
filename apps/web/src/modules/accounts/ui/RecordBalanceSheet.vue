@@ -145,6 +145,7 @@ const listOpen = ref(true);
 /** With one account there is no question to ask. */
 const only = computed(() => (active.value.length === 1 ? active.value[0]?.id : undefined));
 const accountId = computed(() => props.accountId ?? (picked.value || only.value || ''));
+const awaitingAccount = computed(() => choosing.value && !accountId.value);
 const { account, gone } = useLastSeenAccount(accountId);
 /**
  * The chosen account was deleted or archived on another device meanwhile. It
@@ -184,10 +185,13 @@ const heldBy = computed(() => {
 });
 const sheet = useTemplateRef<InstanceType<typeof QuickActionSheet>>('sheet');
 const list = useTemplateRef<InstanceType<typeof AccountPick>>('list');
-function pick(id: string) {
+async function pick(id: string, keyboard = false) {
+  if (awaitingAccount.value) forget();
   picked.value = id;
   listOpen.value = false;
-  sheet.value?.resumeAmount();
+  await nextTick();
+  sheet.value?.showStart();
+  if (keyboard) sheet.value?.resumeAmount();
 }
 async function pickAnother() {
   listOpen.value = true;
@@ -573,6 +577,7 @@ function openSaved() {
     :types="props.types"
     :type="props.type"
     :type-label="t('quick.type')"
+    :awaiting-account="awaitingAccount"
     :amount="amount"
     :amount-label="t('accounts.balance.amount')"
     :amount-error="belowZero ?? errors.amount"
@@ -585,7 +590,7 @@ function openSaved() {
     allow-negative
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
-    :busy="busy"
+    :busy="busy || (choosing && accountsState === 'loading')"
     :held-by="heldBy"
     :enter-saves="props.round"
     data-testid="balance-form"
@@ -609,6 +614,9 @@ function openSaved() {
       </span>
     </template>
     <template v-if="choosing && !nothingToChoose" #accounts>
+      <p role="status" class="sr-only" data-testid="balance-fields-ready">
+        {{ !listOpen && account ? t('accounts.balance.fieldsReady', { name: account.name }) : '' }}
+      </p>
       <Button v-if="nowhere" as-child size="lg" class="h-auto min-h-12 whitespace-normal">
         <RouterLink
           to="/accounts/new"

@@ -69,6 +69,8 @@ const props = withDefaults(
     /** What is being written: «Новая операция». Also the sheet's name. */
     title: string;
     description?: string;
+    /** Ask for an account on its own before showing the fields that depend on it. */
+    awaitingAccount?: boolean;
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
@@ -256,8 +258,9 @@ function takeFocus(event: Event) {
   event.preventDefault();
   if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
-  else if (cameBy.value === 'typing') amountField()?.focus();
-  else if ((!props.types.length || cameBy.value) && mayPutCursor()) focusAmount();
+  else if (!props.awaitingAccount && cameBy.value === 'typing') amountField()?.focus();
+  else if (!props.awaitingAccount && (!props.types.length || cameBy.value) && mayPutCursor())
+    focusAmount();
   else focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
   emit('shown');
 }
@@ -288,11 +291,14 @@ const amountInput = useTemplateRef<InstanceType<typeof MoneyInput>>('amountInput
 function startOver() {
   amountInput.value?.forget();
   written.forget();
-  panel()?.scrollTo(0, 0);
-  panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
+  showStart();
   resumeAmount();
 }
-defineExpose({ resumeAmount, startOver });
+function showStart() {
+  panel()?.scrollTo(0, 0);
+  panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
+}
+defineExpose({ resumeAmount, startOver, showStart });
 </script>
 
 <template>
@@ -461,6 +467,7 @@ defineExpose({ resumeAmount, startOver });
               and its code after it where the sign is not enough.
             -->
             <FormField
+              v-if="!props.awaitingAccount"
               data-slot="quick-action-amount"
               :label="props.amountLabel"
               required
@@ -548,6 +555,7 @@ defineExpose({ resumeAmount, startOver });
             </FormField>
 
             <QuickAmountGrid
+              v-if="!props.awaitingAccount"
               :amounts="props.quickAmounts"
               :code="props.code"
               :scale="props.scale"
@@ -556,9 +564,9 @@ defineExpose({ resumeAmount, startOver });
               @pick="emit('update:amount', $event)"
             />
 
-            <div class="flex flex-col gap-2">
+            <div v-if="!props.awaitingAccount || !props.types.length" class="flex flex-col gap-2">
               <slot v-if="!props.types.length" name="accounts" />
-              <slot name="fields" />
+              <slot v-if="!props.awaitingAccount" name="fields" />
             </div>
 
             <slot />

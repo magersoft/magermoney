@@ -36,7 +36,7 @@ const props = defineProps<{
   modelValue: string;
   error?: string | undefined;
 }>();
-const emit = defineEmits<{ 'update:modelValue': [id: string] }>();
+const emit = defineEmits<{ 'update:modelValue': [id: string, keyboard?: boolean] }>();
 
 const { t, locale } = useI18n();
 const currencies = useCurrencies();
@@ -117,7 +117,7 @@ function onKeydown(event: KeyboardEvent) {
     document.getElementById(optionId(ids[to] ?? ''))?.scrollIntoView({ block: 'nearest' });
   } else if ((event.key === 'Enter' || event.key === ' ') && active.value) {
     event.preventDefault();
-    emit('update:modelValue', active.value);
+    emit('update:modelValue', active.value, true);
   }
 }
 </script>

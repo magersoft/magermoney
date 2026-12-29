@@ -77,6 +77,10 @@ test('the sheet comes up once, on its name, and moves once more when a field is 
   expect(before.fields).toEqual([]);
   expect(before.places).toHaveLength(1);
 
+  await expect(amountOf(page)).toHaveCount(0);
+  await sheetOf(page).getByRole('option').first().tap();
+  await expect(amountOf(page)).toBeVisible();
+  expect((await seenBy(page)).fields).toEqual([]);
   await amountOf(page).tap();
   await expect(amountOf(page)).toBeFocused();
   await expect(sheetOf(page)).toHaveCSS('bottom', `${KEYS}px`);
@@ -194,4 +198,87 @@ test('no form and no list with a search puts the cursor in a field as it opens',
   await expect(search).toBeFocused();
   await page.keyboard.type('Груз');
   await expect(search).toHaveValue('Груз');
+});
+
+for (const width of [320, 390])
+  test(`an unanswered account is explained even after scrolling the list again at ${width}px`, async ({
+    page,
+    person,
+  }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (let i = 1; i <= 25; i++) await person.createAccount(`Account ${i}`);
+    await enter(page, person);
+    await expect(page.getByTestId('capital-total')).toBeVisible();
+    await page.getByTestId('quick-add').tap();
+    await stands(page);
+    const sheet = sheetOf(page);
+    const body = sheet.locator('[data-slot="quick-action-body"]');
+    const list = sheet.getByRole('listbox');
+    const error = sheet.getByText('Выберите счёт', { exact: true });
+    await expect(list.getByRole('option')).toHaveCount(25);
+    await page.evaluate(() => document.fonts.ready);
+    const button = await confirmOf(page).boundingBox();
+    const bounds = await sheet.boundingBox();
+    for (const fraction of [0.5, 1]) {
+      await body.evaluate((el, by) => el.scrollTo(0, el.scrollHeight * by), fraction);
+      expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await expect(error).not.toBeInViewport();
+      await confirmOf(page).tap();
+      await expect(list).toHaveAccessibleDescription('Выберите счёт');
+      await expect(error).toBeInViewport({ ratio: 1 });
+      await expect(list).toBeFocused();
+    }
+    await list.getByRole('option').last().tap();
+    await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('balance-account')).toBeInViewport({ ratio: 1 });
+    expect(await sheet.boundingBox()).toEqual(bounds);
+    expect(await confirmOf(page).boundingBox()).toEqual(button);
+    expect((await seenBy(page)).fields).toEqual([]);
+  });
+
+test('three balances in a row take twelve taps including Save', async ({ page, person }) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  const accounts = [];
+  for (const name of ['Daily', 'Savings', 'Travel', 'Cash'])
+    accounts.push(await person.createAccount(name, yesterday));
+  await enter(page, person);
+  await expect(page.getByTestId('capital-total')).toBeVisible();
+  for (const account of accounts.slice(0, 3)) {
+    await page.getByTestId('quick-add').tap();
+    await stands(page);
+    await page.getByTestId(`balance-pick-${account.id}`).tap();
+    await amountOf(page).tap();
+    await expect(amountOf(page)).toBeFocused();
+    await page.keyboard.type('820');
+    await confirmOf(page).tap();
+    await expect(sheetOf(page)).toBeHidden();
+    await wait(page);
+  }
+  expect((await seenBy(page)).taps).toBe(12);
+  const saved = await (await person.api('GET', '/accounts')).json();
+  expect(saved.filter((a: { balance: string }) => /^820(\.0+)?$/.test(a.balance))).toHaveLength(3);
+});
+
+test('returning to the account list puts the keys away and keeps the transfer', async ({
+  page,
+  person,
+}) => {
+  for (const name of ['Daily', 'Savings']) await person.createAccount(name);
+  await enter(page, person);
+  await expect(page.getByTestId('capital-total')).toBeVisible();
+  await page.getByTestId('quick-add').tap();
+  await page.getByTestId('segment-transfer').tap();
+  await amountOf(page).tap();
+  await page.keyboard.type('12');
+  await expect(sheetOf(page)).toHaveCSS('bottom', `${KEYS}px`);
+  await page.getByTestId('segment-balance').tap();
+  await expect(amountOf(page)).toHaveCount(0);
+  await expect(nameOf(page)).toBeFocused();
+  await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
+  await sheetOf(page).getByRole('option').first().tap();
+  await expect(amountOf(page)).toHaveValue('');
+  await expect(amountOf(page)).not.toBeFocused();
+  await page.getByTestId('segment-transfer').tap();
+  await expect(amountOf(page)).toHaveValue('12');
 });

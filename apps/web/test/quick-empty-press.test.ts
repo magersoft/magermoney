@@ -59,7 +59,7 @@ const marked = () =>
 
 describe('a press on an empty quick form', () => {
   it.each([
-    ['balance', [ru.accounts.balance.accountRequired, ru.accounts.balance.amountRequired]],
+    ['balance', [ru.accounts.balance.accountRequired]],
     ['transfer', [ru.transfers.fromRequired, ru.transfers.toRequired, ru.form.amountRequired]],
     ['inflow', [ru.form.amountRequired]],
     [
@@ -106,12 +106,14 @@ describe('a press on an empty quick form', () => {
     expect(writes).toEqual([]);
   });
 
-  /* Marked, a field stops being wrong as soon as it is put right, not at the next press. */
-  it('takes the mark off the field that was put right, and only off it', async () => {
+  it('asks only for an account until there is one, then checks the revealed amount on save', async () => {
     await press();
-    await amount().get('input').setValue('10');
     expect(told()).toEqual([ru.accounts.balance.accountRequired]);
     await body().get(`[data-testid="balance-pick-${USD}"]`).trigger('click');
+    expect(told()).toEqual([]);
+    await press();
+    expect(told()).toEqual([ru.accounts.balance.amountRequired]);
+    await amount().get('input').setValue('10');
     expect(told()).toEqual([]);
   });
 });

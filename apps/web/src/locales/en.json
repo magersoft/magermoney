@@ -1108,6 +1108,7 @@
       "amountRequired": "Enter the current balance",
       "account": "Account",
       "pick": "Which account",
+      "fieldsReady": "{name} selected. You can now enter a balance, date and note.",
       "updatedGroup": "Updated today",
       "accountRequired": "Choose an account",
       "pickedGone": "This account is gone. Choose another one.",

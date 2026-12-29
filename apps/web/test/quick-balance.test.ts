@@ -26,7 +26,7 @@ const ACCOUNTS = [
 
 type Row = ReturnType<typeof acc>;
 let sent: { path: string; body: Record<string, unknown> }[];
-let accounts: () => Response;
+let accounts: () => Response | Promise<Response>;
 let wrapper: VueWrapper;
 const hidden = ref(false);
 let unbind = () => {};
@@ -120,15 +120,17 @@ describe('a balance from the "+"', () => {
   it('opens on its name and asks for the account before the amount', async () => {
     await open();
     expect(document.activeElement).toBe(body().get('[data-slot="quick-action-title"]').element);
-    expect(
-      list().element.compareDocumentPosition(amount().element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(amount().attributes('inputmode')).toBe('decimal');
-    expect(body().get('[data-slot="amount-code-hint"]').text()).toContain(ru.form.accountCurrency);
+    expect(list().exists()).toBe(true);
+    expect(body().find('[data-slot="quick-action-amount"]').exists()).toBe(false);
+    expect(body().find('[data-testid="balance-recorded-at"]').exists()).toBe(false);
+    expect(body().find('[data-testid="balance-note"]').exists()).toBe(false);
 
     await body().get(`[data-testid="balance-pick-${CASH}"]`).trigger('click');
     await nextTick();
-    expect(document.activeElement).toBe(amount().element);
+    expect(document.activeElement).not.toBe(amount().element);
+    expect(amount().attributes('inputmode')).toBe('decimal');
+    expect(body().get('[data-testid="balance-fields-ready"]').text()).toContain('Cash');
+    expect(body().get('[data-testid="balance-fields-ready"]').attributes('role')).toBe('status');
     expect(list().exists()).toBe(false);
     expect(chosen().text()).toContain('Cash');
     expect(
@@ -155,9 +157,11 @@ describe('a balance from the "+"', () => {
     expect(list().text()).toContain(ru.accounts.balance.neverUpdated);
   });
 
-  it('takes the amount before the account just as well', async () => {
+  it('keeps the typed amount and shows the new currency when the account changes', async () => {
     await open();
+    await pick(CASH);
     await amount().setValue('1200,5');
+    await chosen().trigger('click');
     await body().get(`[data-testid="balance-pick-${DAILY}"]`).trigger('click');
     await nextTick();
     expect(body().get('[data-testid="balance-change"]').text()).toMatch(/^\+€\s151,60$/);
@@ -171,7 +175,6 @@ describe('a balance from the "+"', () => {
 
   it('never picks an account for the person while there is a choice', async () => {
     await open();
-    await amount().setValue('10');
     await confirm().trigger('click');
     await flushPromises();
     expect(sent).toEqual([]);
@@ -199,6 +202,19 @@ describe('a balance from the "+"', () => {
     expect(body().get('[data-testid="balance-add-account"]').attributes('href')).toBe(
       '/accounts/new',
     );
+  });
+
+  it('has no input to aim at while the accounts are on the way', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (release = resolve));
+    accounts = () => pending;
+    await open();
+    expect(body().find('[data-testid="balance-form"] input').exists()).toBe(false);
+    expect(confirm().element.disabled).toBe(true);
+    release(json(ACCOUNTS));
+    await flushPromises();
+    expect(names()).toHaveLength(3);
+    expect(body().find('[data-testid="balance-form"] input').exists()).toBe(false);
   });
 
   it('says the accounts could not be read, and lets them be read again', async () => {
@@ -302,13 +318,16 @@ describe('a balance from the "+"', () => {
   it('opens again with nothing marked and nothing typed', async () => {
     await open();
     await press();
-    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(2);
+    expect(body().findAll('[aria-invalid="true"]')).toHaveLength(1);
+    await pick(CASH);
     await amount().setValue('5');
     await body().get('[data-slot="quick-action-close"]').trigger('click');
     await flushPromises();
     expect(body().find('[data-slot="quick-action-sheet"]').exists()).toBe(false);
     await wrapper.setProps({ open: true });
     await flushPromises();
+    expect(list().exists()).toBe(true);
+    await pick(CASH);
     expect(amount().element.value).toBe('');
     expect(body().findAll('[aria-invalid="true"]')).toHaveLength(0);
     expect(body().findAll('[data-slot="field-row-error"]')).toHaveLength(0);
@@ -317,11 +336,16 @@ describe('a balance from the "+"', () => {
   describe('below zero on an account that cannot be', () => {
     const debit = () => body().get('[data-slot="quick-action-amount"]').text();
 
-    it('says so when the minus was typed before the account', async () => {
-      await open();
+    it('rechecks a negative credit balance after choosing a debit account', async () => {
+      await open([
+        ACCOUNTS[0]!,
+        { ...ACCOUNTS[2]!, kind: 'card', cardType: 'credit' } as unknown as Row,
+      ]);
+      await pick(DAILY);
       await amount().setValue('-5');
       await amount().trigger('blur');
       expect(debit()).not.toContain(ru.accounts.balance.notNegative);
+      await chosen().trigger('click');
       await pick(CASH);
       expect(debit()).toContain(ru.accounts.balance.notNegative);
       expect(body().find('[data-testid="balance-change"]').exists()).toBe(false);
