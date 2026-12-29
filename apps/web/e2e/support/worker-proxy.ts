@@ -12,7 +12,7 @@ type Hold = (file: { path: string; own: boolean }) => Promise<void> | undefined;
  * gone. WebKit in Playwright cannot route a worker's requests or navigate in
  * its offline mode, but it does open a page from the worker without a server.
  */
-export async function workerProxy(web: string, hold: Hold = () => undefined) {
+export async function workerProxy(web: string, hold: Hold = () => undefined, workerPrefix = '') {
   const sent = { worker: 0 };
   let down = false;
   const server = createServer(async (request, response) => {
@@ -28,6 +28,7 @@ export async function workerProxy(web: string, hold: Hold = () => undefined) {
       'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
       'cache-control': 'no-cache',
     });
+    if (path === '/sw.js' && workerPrefix) response.write(workerPrefix + '\n');
     response.end(body, () => {
       if (path === '/sw.js') sent.worker = Date.now();
     });

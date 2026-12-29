@@ -203,3 +203,55 @@ test('a stranded install starts again on the next launch and keeps the unsent en
   await expect(next.locator('html')).toHaveAttribute('data-launch', 'same');
   expect(await rows()).toBe(initial + 1);
 });
+
+test('the first cache lookup of the page, scripts and styles can fail without a server', async ({
+  browser,
+  environment,
+}) => {
+  // Intercept the Cache API inside the actual worker. Leave installation alone.
+  const fault = `
+    let armed = false;
+    const failed = new Set();
+    self.addEventListener('fetch', e => {
+      if(e.request.mode === 'navigate') armed = true;
+    });
+    for (const prototype of [CacheStorage.prototype, Cache.prototype]) {
+      const match = prototype.match;
+      prototype.match = async function (request, options) {
+        const path = new URL(request.url || request, location.href).pathname;
+        if (armed && /[.](html|js|css)$/.test(path) && !failed.has(path)) {
+          failed.add(path);
+          throw new TypeError('Internal error');
+        }
+        return match.call(this, request, options);
+      };
+    }
+    self.addEventListener('message', e => {
+      if (e.data === 'faults')
+        e.ports[0].postMessage([...new Set([...failed].map(path => path.split('.').pop()))].sort());
+    });
+  `;
+  const site = await workerProxy(environment.web, undefined, fault);
+  const context = await browser.newContext({ baseURL: site.origin });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+    site.stop();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = (event) => resolve(event.data);
+            navigator.serviceWorker.controller!.postMessage('faults', [port2]);
+          }),
+      ),
+    ).toEqual(['css', 'html', 'js']);
+  } finally {
+    await context.close();
+    site.close();
+  }
+});
