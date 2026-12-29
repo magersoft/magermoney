@@ -67,13 +67,18 @@ test('two charges are in sight on a phone, and no name is cut in large text', as
   const second = await rows(page).nth(1).boundingBox();
   expect(second!.y + second!.height).toBeLessThanOrEqual(pill!.y);
 
-  /* The shares are behind the filter, not beside it, and choosing one is the filter. */
-  await expect(page.getByTestId('expenses-shares')).toHaveCount(0);
-  await page.getByTestId('expenses-filter').focus();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: /^Жильё/ }).focus();
+  const housing = page
+    .getByRole('button', { name: /^Жильё/ })
+    .filter({ has: page.locator('[data-slot="amount-lockup"]') });
+  await housing.focus();
   await page.keyboard.press('Space');
-  await expect(rows(page)).toHaveCount(2);
+  await expect(housing).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('expenses-centre')).toContainText('Жильё');
+  await expect(rows(page)).toHaveCount(5);
+  await page.getByTestId('expenses-fold-all').click();
+  await expect(rows(page)).toHaveCount(0);
+  await page.getByTestId('expenses-fold-all').click();
+  await expect(rows(page)).toHaveCount(5);
 
   await page.addStyleTag({ content: 'html{font-size:200% !important}' });
   const cut = () =>
@@ -127,7 +132,7 @@ for (const [width, text] of [
     await person.openSession(page);
     for (const [tab, rowsOf] of [
       ['income', 2],
-      ['expenses', 7],
+      ['expenses', 8],
       ['budgets', 1],
     ] as const) {
       await page.goto(`/plan?tab=${tab}`);
@@ -197,7 +202,9 @@ test('an empty segment has one way in, and it is in the middle', async ({ page, 
     await expect(panel.locator('[data-testid$="-empty"]')).toBeVisible();
     await expect(page.locator('header').getByRole('button', { name: /^Добавить/ })).toHaveCount(0);
     await expect(
-      panel.locator('a[href$="/new"], button').filter({ visible: true }),
+      panel
+        .locator('a[href$="/new"], button:not([data-testid=categories])')
+        .filter({ visible: true }),
       path,
     ).toHaveCount(1);
   }
@@ -275,4 +282,136 @@ test.describe('a new form while the API is still being deployed', () => {
     const rows = await (await person.api('GET', '/income-sources')).json();
     expect(rows).toMatchObject([{ name: 'Studio', separate: false }]);
   });
+});
+
+async function openExpenses(page: Page, person: Person) {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan?tab=expenses');
+  await expect(page.getByTestId('expenses-blocks')).toBeVisible();
+}
+
+test('creates only on request, renames, sets an icon, reorders and deletes only an empty category', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await openExpenses(page, person);
+  const categories = async () =>
+    (await (await person.api('GET', '/expense-categories')).json()) as {
+      name: string;
+      id: string;
+      icon: string | null;
+      sortOrder: number;
+    }[];
+  await page.getByTestId('categories').click();
+  await page.getByRole('button', { name: 'Остальное', exact: true }).click();
+  expect(await categories()).toHaveLength(4);
+  await page.getByTestId('category-save').click();
+  const edit = page
+    .getByTestId('category-manager')
+    .getByRole('button', { name: /Остальное/ })
+    .filter({ hasText: 'Остальное' });
+  await edit.click();
+  await page.getByTestId('category-name').locator('input').fill('Подарки');
+  await page.getByTestId('category-icon').locator('select').selectOption('🎧');
+  await page.getByTestId('category-save').click();
+  await expect
+    .poll(async () => (await categories()).find((c) => c.name === 'Подарки')?.icon)
+    .toBe('🎧');
+  await page.getByRole('button', { name: 'Ниже Жильё' }).click();
+  await page.getByTestId('category-order').click();
+  await expect.poll(async () => (await categories())[1]?.name).toBe('Жильё');
+  await page.reload();
+  await page.getByTestId('categories').click();
+  const named = async (name: string) =>
+    page
+      .getByTestId('category-edit-' + (await categories()).find((c) => c.name === name)!.id)
+      .click();
+  await named('Жильё');
+  await expect(page.getByTestId('category-delete')).toHaveCount(0);
+  await page.getByTestId('category-manager').getByRole('button', { name: 'Отмена' }).click();
+  await named('Подарки');
+  await page.getByTestId('category-delete').click();
+  await page.getByTestId('category-delete-confirm').click();
+  await expect.poll(async () => (await categories()).length).toBe(4);
+});
+
+test('moves a selection to a new category and undoes it across two originals, offline is read-only', async ({
+  page,
+  person,
+  context,
+}) => {
+  await fill(person);
+  await openExpenses(page, person);
+  const read = async () =>
+    (await (await person.api('GET', '/expenses')).json()) as {
+      name: string;
+      id: string;
+      categoryId: string;
+    }[];
+  const before = await read();
+  const ids = before.filter((e) => ['Аренда квартиры', 'Музыка'].includes(e.name)).map((e) => e.id);
+  expect(ids).toHaveLength(2);
+  await page.getByTestId('expenses-select').click();
+  for (const id of ids)
+    await page
+      .getByTestId('expense-row-' + id)
+      .getByRole('checkbox')
+      .check();
+  await page.getByTestId('move-target').locator('select').selectOption('new');
+  await page.getByTestId('move-name').locator('input').fill('Вместе');
+  const button = page.getByTestId('move-submit');
+  await expect(button).toBeEnabled();
+  expect(
+    (await page.getByTestId('move-panel').boundingBox())!.y +
+      (await page.getByTestId('move-panel').boundingBox())!.height,
+  ).toBeLessThan((await page.getByTestId('nav-pill').boundingBox())!.y);
+  await context.setOffline(true);
+  await expect(button).toBeDisabled();
+  await expect(page.getByTestId('move-panel')).toContainText('подключитесь');
+  await context.setOffline(false);
+  await button.click();
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  const moved = (await read()).filter((e) => ids.includes(e.id));
+  expect(new Set(moved.map((e) => e.categoryId)).size).toBe(1);
+  await expect(page.getByTestId('expenses-share-' + moved[0]!.categoryId)).toContainText('Вместе');
+  await page.getByTestId('move-undo').click();
+  await expect(page.getByTestId('move-panel')).toHaveCount(0);
+  expect((await read()).map((e) => e.categoryId)).toEqual(before.map((e) => e.categoryId));
+});
+
+test('a stale move in a second tab cannot overwrite another move or move half the selection', async ({
+  page,
+  person,
+  context,
+}) => {
+  await fill(person);
+  await openExpenses(page, person);
+  const other = await context.newPage();
+  await other.goto('/plan?tab=expenses');
+  const read = async () =>
+    (await (await person.api('GET', '/expenses')).json()) as { id: string; categoryId: string }[];
+  const original = await read();
+  for (const tab of [other, page]) {
+    await tab.getByTestId('expenses-select').click();
+    for (const e of original.slice(0, tab === other ? 2 : 1))
+      await tab
+        .getByTestId('expense-row-' + e.id)
+        .getByRole('checkbox')
+        .check();
+    await tab.getByTestId('move-target').locator('select').selectOption('new');
+    await tab
+      .getByTestId('move-name')
+      .locator('input')
+      .fill(tab === other ? 'Вторая' : 'Первая');
+  }
+  await page.getByTestId('move-submit').click();
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  await other.getByTestId('move-submit').click();
+  await expect(other.getByTestId('move-panel')).toContainText('Выберите расходы заново');
+  const result = await read();
+  expect(result[0]!.categoryId).not.toBe(original[0]!.categoryId);
+  expect(result[1]!.categoryId).toBe(original[1]!.categoryId);
+  await other.close();
 });
