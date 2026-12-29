@@ -1,9 +1,11 @@
 ---
 id: TASK-185
 title: 'Главная в день выплаты и вопрос об удалении цели: мелочи после TASK-180'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-29T01:23:44Z'
+updated_date: '2026-12-29T08:49:53Z'
 labels:
   - web
   - api
