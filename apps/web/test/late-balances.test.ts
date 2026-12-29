@@ -287,6 +287,24 @@ describe('what of the queue it was made after', () => {
     });
   });
 
+  it('says nothing of what a change leaves once it goes out over somebody else’s', async () => {
+    const record = `inflows/${EDITED}`;
+    const qc = listed({
+      ...card(UPDATE_INFLOW_KEY, {
+        ...edit({ moves: { [EAST]: '60' } }),
+        accountIds: [EAST],
+        edit: { record, at: NOON - DAY, base: '7', known: [{ amount: '50' }] },
+      }),
+      moved: undefined,
+      changed: { now: { amount: '80', version: '8' }, mine: { amount: '60' } },
+    } as unknown as UnsavedWrite);
+    onlineManager.setOnline(false);
+    void retryUnsaved(qc, 'w');
+    await parked(qc);
+    /* The other device may have moved it to another Account, and the sum is not theirs alone. */
+    expect(madeAfter(qc, scope)).toEqual({ after: [], edits: [{ id: EDITED }] });
+  });
+
   it('is named by what the server has made of a row it had not seen then', async () => {
     const qc = app();
     qc.setQueryData(PENDING_IDS_KEY, { [pendingId(KEY)]: EDITED });

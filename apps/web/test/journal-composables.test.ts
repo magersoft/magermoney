@@ -136,6 +136,34 @@ it('takes back an inflow by its own fields, and not by what the answer said of a
   expect(edit!.known[0]).not.toHaveProperty('closedMonth');
 });
 
+describe('a change says what it leaves on the Accounts', () => {
+  /* By this the server tells it from a change made elsewhere (ADR 0008). */
+  const movesOf = (qc: QueryClient) =>
+    (qc.getMutationCache().getAll()[0]!.state.variables as { moves?: object }).moves;
+  const lost = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each([
+    { of: 'a new amount', input: { amount: '450' }, moves: { [A]: '450' } },
+    { of: 'the note alone', input: { note: 'mine' }, moves: { [A]: '500' } },
+    { of: 'no account', input: { accountId: null, creditedAmount: null }, moves: {} },
+  ])('an inflow: $of', async ({ input, moves }) => {
+    const { write, queryClient } = mountWrite(useUpdateInflow, lost);
+    onlineManager.setOnline(false);
+    const seen = { ...inflowDto, accountId: A, creditedAmount: '500' };
+    await write().update(INFLOW_ID, input, [A], seen);
+    expect(movesOf(queryClient)).toEqual(moves);
+  });
+
+  it('a transfer: on both, with a sign', async () => {
+    const { write, queryClient } = mountWrite(useUpdateTransfer, lost);
+    onlineManager.setOnline(false);
+    await write().update(TRANSFER_ID, { amountSent: '9', amountReceived: '8' }, transferDto);
+    expect(movesOf(queryClient)).toEqual({ [A]: '-9', [transferDto.toAccountId]: '8' });
+  });
+});
+
 describe('an edit or a delete from a sheet', () => {
   it.each(writes)(
     '$name with no connection resolves as parked, so the sheet can close',
