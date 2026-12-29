@@ -143,12 +143,52 @@ test('on the pay day Home asks for the pay, and written down it is not on the ac
   const line = page.getByTestId('vessel-pay-today');
   await expect(line).toContainText('Сегодня день выплаты');
   await expect(card(page)).not.toContainText('В плане');
+  /* Nor that less has gone than planned: the pay may be what it is less by. */
+  await expect(card(page)).not.toContainText(/меньше, чем по плану|ровно по плану/);
 
   await page.getByTestId('vessel-pay-action').click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
   /* Why it is empty, and when to choose one all the same. */
   await expect(sheet.getByTestId('inflow-account')).toContainText('Если деньги уже в остатке');
+  await sheet.locator('[data-slot="quick-action-amount"] input').fill('200');
+  await sheet.getByRole('button', { name: 'Записать', exact: true }).click();
+
+  await expect(headline(page)).toContainText('300');
+  await expect(line).toHaveCount(0);
+  const accounts = (await (await person.api('GET', '/accounts')).json()) as {
+    id: string;
+    balance: string;
+  }[];
+  expect(accounts.find(({ id }) => id === account)?.balance).toBe('900');
+});
+
+test('pay that came the day before is noticed in the balance, and written down once', async ({
+  page,
+  person,
+}) => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const { account } = await closedToday(person, {
+    grossAmount: '200',
+    payDays: [tomorrow.getDate()],
+  });
+  /* $300 has gone, and then $200 has come: nobody has recorded the pay. */
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '700' });
+  await open(page, person);
+  await expect(headline(page)).toContainText('300');
+  const line = page.getByTestId('vessel-pay-today');
+  await expect(line).toHaveCount(0);
+
+  await person.api('POST', `/accounts/${account}/balances`, { amount: '900' });
+  await page.reload();
+  await expect(headline(page)).toContainText('500');
+  await expect(line).toContainText('Возможно, выплата уже на счёте');
+  await expect(card(page)).not.toContainText('В плане');
+
+  await page.getByTestId('vessel-pay-action').click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByTestId('inflow-account').locator('select')).toHaveValue('');
   await sheet.locator('[data-slot="quick-action-amount"] input').fill('200');
   await sheet.getByRole('button', { name: 'Записать', exact: true }).click();
 
