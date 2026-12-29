@@ -872,7 +872,7 @@
       "edit": "Edit category “{name}”",
       "inUse": "Move all expenses to another category before deleting this one.",
       "partial": "Only part of the order was saved. Save the order again.",
-      "undoChanged": "Expenses changed after the move. The move could not be undone.",
+      "undoChanged": "Expenses changed after the move. Couldn’t undo the move.",
       "again": "The list changed. Select the expenses again.",
       "all": "Collapse all",
       "expand": "Expand all"
