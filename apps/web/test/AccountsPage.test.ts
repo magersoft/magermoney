@@ -370,6 +370,44 @@ describe('AccountsPage', () => {
       expect(w.text()).toContain('В полосу не вошёл долг: C.');
     });
 
+    it('lets the page scroll from the bar without selecting the bank under the finger', async () => {
+      const w = mountPage([
+        acc(USD_ID, { bank: 'A', balance: '75' }),
+        acc(EUR_ID, { bank: 'B', balance: '25' }),
+      ]);
+      await flushPromises();
+      const slider = w.get('[role="slider"]');
+      const capture = vi.fn();
+      slider.element.setPointerCapture = capture;
+      vi.spyOn(slider.get('span').element, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 150, 52),
+      );
+      const point = async (type: string, clientX: number, clientY: number) => {
+        slider.element.dispatchEvent(
+          new PointerEvent(type, {
+            pointerType: 'touch',
+            pointerId: 1,
+            isPrimary: true,
+            clientX,
+            clientY,
+          }),
+        );
+        await flushPromises();
+      };
+      expect(slider.attributes('aria-valuenow')).toBe('1');
+      await point('pointerdown', 140, 10);
+      await point('pointermove', 160, 45);
+      expect(slider.attributes('aria-valuenow')).toBe('1');
+      expect(capture).not.toHaveBeenCalled();
+      await point('pointercancel', 160, 45);
+
+      await point('pointerdown', 140, 10);
+      await point('pointermove', 160, 12);
+      expect(slider.attributes('aria-valuenow')).toBe('2');
+      expect(capture).toHaveBeenCalledWith(1);
+      await point('pointerup', 160, 12);
+    });
+
     it('offers the largest bank then follows arrows, end, home and escape', async () => {
       const w = mountPage([
         acc(USD_ID, { bank: 'A', balance: '10' }),
@@ -432,7 +470,8 @@ describe('AccountsPage', () => {
       expect(plain(converted(w, USD_ID).text())).toContain('86,21');
     });
 
-    it('says that there is no rate, and never a zero for it', async () => {
+    it('shows a missing rate instead of zero only while amounts are visible', async () => {
+      const masked = amountsSwitch();
       connected = [...currencies, { ...currencies[0], code: 'GEL' }];
       const w = mountPage([
         acc(USD_ID, { bank: 'Alpha' }),
@@ -443,6 +482,10 @@ describe('AccountsPage', () => {
       expect(converted(w, EUR_ID).text()).toBe(ru.accounts.noRate);
       expect(row(w, EUR_ID).text()).not.toMatch(/\b0,00/);
       expect(w.find('[data-testid="account-provider-total"]').exists()).toBe(false);
+
+      masked.value = true;
+      await flushPromises();
+      expect(row(w, EUR_ID).text()).not.toContain(ru.accounts.noRate);
     });
 
     it('says that no balance was written, and does not convert the zero it never was', async () => {

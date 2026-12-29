@@ -79,6 +79,30 @@ describe('PullToRefresh', () => {
     },
   );
 
+  it('takes a 45 degree downward gesture as a pull', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const w = mountIt({ onRefresh });
+    await w.trigger('touchstart', touch(0));
+    await w.trigger('touchmove', touch(PAST_THRESHOLD, PAST_THRESHOLD));
+    expect(w.attributes('data-phase')).toBe('ready');
+    await w.trigger('touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it('keeps a pull that turns sideways before it reaches the threshold', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const w = mountIt({ onRefresh });
+    await pull(w, 10);
+    expect(w.attributes('data-phase')).toBe('pulling');
+    await w.trigger('touchmove', touch(20, 70));
+    await w.trigger('touchmove', touch(PAST_THRESHOLD, 70));
+    expect(w.attributes('data-phase')).toBe('ready');
+    await w.trigger('touchend');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
   it('refreshes when a pull past the threshold is released', async () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
     const w = mountIt({ onRefresh });

@@ -57,6 +57,17 @@ it('settles ties by the first account id and puts banks without dates last', () 
   expect(['C', 'B', 'A'].map((name) => colours.bank(name))).toEqual(BANK_FILLS.slice(0, 3));
 });
 
+it('orders banks without balances by normalised name even when ids run the other way', () => {
+  const colours = bankColours([
+    { ...entry(1, 'Beta'), firstBalance: null },
+    { ...entry(2, 'alpha'), firstBalance: null },
+    entry(3, 'Zulu'),
+  ]);
+  expect(['Zulu', 'alpha', 'Beta'].map((name) => colours.bank(name))).toEqual(
+    BANK_FILLS.slice(0, 3),
+  );
+});
+
 it('keeps imported banks in place when all first balances have the same timestamp', () => {
   const imported = ['Alpha', 'Bay', 'Cove', 'Bay'].map((bank, i) => ({
     ...entry(i, bank),
