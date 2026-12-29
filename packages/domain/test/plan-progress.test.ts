@@ -334,6 +334,19 @@ describe('a charge of the very day a balance was written', () => {
   });
 });
 
+describe('a charge of the day after the close, with the balances of the close', () => {
+  it('is ahead, though as much has gone since on the day of the close itself', () => {
+    const p = fact({
+      today: '2026-12-11',
+      accounts: [account('card', m('1900'), { updatedOn: CLOSED_ON, updatedAt: AFTER })],
+      expenses: [expense('gym', m('50'), { billingDay: 11 })],
+    });
+    expect(n(p.outflows)).toBe('100');
+    expect(n(p.ahead)).toBe('50');
+    expect(n(p.left)).toBe('830');
+  });
+});
+
 describe('a pay day that is today', () => {
   const today = (over: Partial<PlanProgressInput> = {}) =>
     fact({ sources: [source({ payDays: [28] })], ...over }).payToday;
