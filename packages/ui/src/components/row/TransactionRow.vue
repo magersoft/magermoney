@@ -90,6 +90,7 @@ const linkAttrs = computed(() => {
       <slot name="icon" />
     </span>
 
+    <slot name="leading" />
     <span v-if="$slots.date" class="sr-only"><slot name="date" /></span>
 
     <!-- The title gives when the row is too narrow, and in enlarged text the amount goes under it. On a phone, or
@@ -104,8 +105,8 @@ const linkAttrs = computed(() => {
               ? 'wrap-anywhere whitespace-normal'
               : 'truncate @max-[20rem]:wrap-anywhere @max-[20rem]:whitespace-normal'
           "
-          >{{ props.title }}</span
-        >
+          >{{ props.title }}<slot name="badge"
+        /></span>
         <span
           v-if="props.category"
           data-slot="transaction-row-category"

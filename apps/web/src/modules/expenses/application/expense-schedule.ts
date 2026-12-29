@@ -40,7 +40,7 @@ const YEAR_AHEAD = 366;
 
 const latest = (...days: IsoDate[]) => days.reduce((a, b) => (a > b ? a : b));
 /** Its first charge from that day on. */
-const chargeFrom = (e: Expense, from: IsoDate) =>
+export const chargeFrom = (e: Expense, from: IsoDate) =>
   occurrencesBetween(e, from, addDays(from, YEAR_AHEAD))[0]?.date ?? null;
 const hasDay = (e: Expense) =>
   e.billingDay !== null && (e.period === 'monthly' || e.billingMonth !== null);

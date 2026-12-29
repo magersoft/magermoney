@@ -763,15 +763,12 @@
   "expenses": {
     "title": "Expenses",
     "add": "Add expense",
-    "perMonth": "{amount} a month",
-    "yearly": "{amount} a year",
     "essential": "essential",
     "essentialTotal": "of which essential",
     "unconvertible": "Excluded from the total because of missing rates: {names}",
     "emptyMonthBody": "Nothing is charged this month.",
     "emptyNow": "No expense is active now.",
     "firstCharge": "first charge {date}",
-    "notCounted": "Not in the total yet, starts {date}",
     "startsCharged": "Starts and is charged {date}",
     "startedOn": "Started {date}",
     "startedCharged": "Started and was charged {date}",
@@ -840,19 +837,11 @@
     "inMonth": "Expenses for {month}",
     "monthNote": "Everything active for at least a day of this month",
     "noRate": "no rate",
-    "filter": {
-      "title": "By category",
-      "all": "All categories",
-      "reset": "Show all categories"
-    },
-    "list": {
-      "next": "Next charges",
-      "month": "Charges in {month}",
-      "yearly": "Once a year",
-      "undated": "No billing day",
-      "first": "Charged later",
-      "done": "No more charges"
-    }
+    "whole": "Monthly total",
+    "limits": "Budget limits",
+    "perYear": "per year",
+    "annual": "Annual",
+    "twelfth": "Monthly totals include 1/12 of each annual expense."
   },
   "budgets": {
     "title": "Budgets",
