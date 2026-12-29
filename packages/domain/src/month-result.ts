@@ -107,15 +107,38 @@ function split(previous: ClosedSnapshot, current: ClosedSnapshot, input: MonthIn
   };
 }
 
+/** When a month was closed, without what it froze. */
+export type Close = Pick<Snapshot, 'month' | 'kind' | 'takenOn'> & {
+  takenAt?: string | null | undefined;
+};
+type ClosedAt = Pick<ClosedSnapshot, 'month' | 'takenOn' | 'takenAt'>;
+type Received = Pick<Inflow, 'receivedOn' | 'accountId' | 'createdAt'>;
+
+const isClosed = (s: Close): s is Close & ClosedAt => s.kind === 'closed';
+
 /**
  * Whether an Inflow came between two closes. By its day, and by the order it
  * was written down in where that says more (`sideOfClose`), so what the plan
  * counts as this period's is this month's when it is closed.
  */
-function isWithin(inflow: Inflow, previous: Snapshot, current: ClosedSnapshot): boolean {
+function isWithin(inflow: Received, previous: Close, current: ClosedAt): boolean {
   if (sideOfInflow(current, inflow) === 'after') return false;
-  if (previous.kind === 'closed') return sideOfInflow(previous, inflow) === 'after';
+  if (isClosed(previous)) return sideOfInflow(previous, inflow) === 'after';
   return inflow.receivedOn >= closeWindow(previous, current.month, current.takenOn).from;
+}
+
+/**
+ * The closed month whose result counts this Inflow, null when none does: it came
+ * since the last close, or before the first. The result is worked out anew from the
+ * Inflows every time, so writing one down there changes it.
+ */
+export function closedMonthOf(closes: readonly Close[], inflow: Received): YearMonth | null {
+  const ordered = [...closes].sort((a, b) => compareMonths(a.month, b.month));
+  const found = ordered.find((current, i) => {
+    const previous = ordered[i - 1];
+    return previous && isClosed(current) && isWithin(inflow, previous, current);
+  });
+  return found?.month ?? null;
 }
 
 /** The window's Inflows at their own days' rates, and the frozen plan at the closing rates. */

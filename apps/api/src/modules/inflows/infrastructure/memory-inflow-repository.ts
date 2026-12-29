@@ -39,13 +39,13 @@ export class MemoryInflowRepository implements InflowRepository {
   async findById(userId: string, id: string) {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
-  async insert(userId: string, data: NewInflow) {
+  async insert(userId: string, data: NewInflow & { createdAt?: string }) {
     const row: InflowRow = {
+      createdAt: nextInstant(),
       ...data,
       id: randomUUID(),
       version: nextVersion(),
       userId,
-      createdAt: nextInstant(),
     };
     this.rows.push(row);
     return row;

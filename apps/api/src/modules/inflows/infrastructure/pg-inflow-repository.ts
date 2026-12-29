@@ -35,14 +35,14 @@ export class PgInflowRepository implements InflowRepository {
       select ${this.sql.unsafe(COLS)} from inflows where user_id = ${userId} and id = ${id}`;
     return row ? fromRaw(row) : null;
   }
-  async insert(userId: string, d: NewInflow) {
+  async insert(userId: string, d: NewInflow & { createdAt?: string }) {
     const [row] = await this.sql<Raw[]>`
       insert into inflows
         (user_id, income_source_id, amount, currency, received_on, realised_rate_to_usd,
-         account_id, credited_amount, note)
+         account_id, credited_amount, note, created_at)
       values
         (${userId}, ${d.incomeSourceId}, ${d.amount}, ${d.currency}, ${d.receivedOn}, ${d.realisedRateToUsd},
-         ${d.accountId}, ${d.creditedAmount}, ${d.note})
+         ${d.accountId}, ${d.creditedAmount}, ${d.note}, coalesce(${d.createdAt ?? null}::timestamptz, now()))
       returning ${this.sql.unsafe(COLS)}`;
     return fromRaw(row!);
   }

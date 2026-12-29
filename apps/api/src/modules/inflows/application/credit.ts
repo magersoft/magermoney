@@ -14,6 +14,7 @@ import {
 import type { Repos } from '../../../app.js';
 import { ConflictError, ValidationError } from '../../../shared/errors/http.js';
 import { oldestDay } from '../../../shared/person-day.js';
+import { latestOf } from '../../../shared/written-at.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import type { BalanceEntryRow } from '../../accounts/application/balance-repository.js';
 import type { InflowRow } from './inflow-repository.js';
@@ -49,9 +50,10 @@ export const creditRecordedAt = (
   clock: Clock,
   previousRecordedAt: string | null = null,
 ): string => {
-  const now = clock.now().toISOString();
+  /* Money that has come since lies under it, when it was written before that and sent after. */
+  const now = latestOf(clock.now().toISOString(), previousRecordedAt);
   const end = `${receivedOn}T23:59:59.999Z`;
-  if (receivedOn >= clock.today() || end > now) return now;
+  if (receivedOn >= clock.today() || end > clock.now().toISOString()) return now;
   const running = receivedOn >= oldestDay(clock);
   return running && previousRecordedAt !== null && previousRecordedAt > end ? now : end;
 };

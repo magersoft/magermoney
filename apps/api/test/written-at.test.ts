@@ -1,0 +1,360 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SystemClock } from '@magermoney/domain';
+import { createApp } from '../src/app.js';
+import { testDeps } from './helpers/deps.js';
+import { authed, SECRET } from './helpers/http.js';
+
+/**
+ * A write that waited for a connection reaches the server after others that were made
+ * after it (TASK-183). Every test tells the days apart by moving the clock of the server.
+ */
+const at = (moment: string) => vi.setSystemTime(new Date(moment));
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  at('2026-11-28T10:00:00.000Z');
+});
+afterEach(() => void vi.useRealTimers());
+
+async function setup() {
+  const app = createApp(testDeps({ jwtSecret: SECRET, clock: new SystemClock() }));
+  const read = async (path: string) => (await authed(app, 'GET', path)).json();
+  const send = async (path: string, body: object, key: string = randomUUID()) => {
+    const res = await authed(app, 'POST', path, body, undefined, { 'idempotency-key': key });
+    return {
+      status: res.status,
+      body: await res.json(),
+      key,
+      replayed: res.headers.get('idempotent-replayed'),
+    };
+  };
+  const account = async (name: string, amount: string) =>
+    (
+      await send('/accounts', {
+        name,
+        bank: 'Kapital',
+        country: 'UZ',
+        kind: 'bank_account',
+        isSpending: false,
+        currency: 'USD',
+        openingBalance: { amount, recordedAt: '2026-11-01T00:00:00.000Z' },
+      })
+    ).body.id as string;
+  const east = await account('East', '900');
+  const west = await account('West', '500');
+  const source = (
+    await send('/income-sources', {
+      name: 'Wages',
+      grossAmount: '1000',
+      currency: 'USD',
+      activeFrom: '2026-01-01',
+    })
+  ).body.id as string;
+  const balance = (id: string, amount: string, more: object = {}, key?: string) =>
+    send(`/accounts/${id}/balances`, { amount, ...more }, key);
+  const transfer = (amountSent: string, more: object = {}, key?: string) =>
+    send('/transfers', { fromAccountId: west, toAccountId: east, amountSent, ...more }, key);
+  const inflow = (amount: string, more: object = {}, key?: string) =>
+    send('/inflows', { incomeSourceId: source, amount, ...more }, key);
+  const held = async (id: string) =>
+    ((await read('/accounts')) as { id: string; balance: string }[]).find((a) => a.id === id)!
+      .balance;
+  const newest = async (id: string) => (await read(`/accounts/${id}/balances`))[0];
+  return { app, read, send, east, west, source, balance, transfer, inflow, held, newest };
+}
+const ago = (ms: number, after?: string[]) => ({ written: { ago: ms, ...(after && { after }) } });
+
+/* First in the file: the memory repositories stamp a row later than any before it, whatever the clock says. */
+describe('an Inflow on no Account written before a close', () => {
+  async function closed() {
+    const all = await setup();
+    at('2026-11-30T10:00:00.000Z');
+    expect((await all.send('/snapshots', { month: '2026-10' })).status).toBe(201);
+    at('2026-12-01T12:00:00.000Z');
+    expect((await all.send('/snapshots', { month: '2026-11' })).status).toBe(201);
+    const [, november] = await all.read('/snapshots');
+    const since = (ms: number) => new Date(Date.parse(november.takenAt) + ms).toISOString();
+    at(since(HOUR));
+    return { ...all, since };
+  }
+
+  it('is of the month it was written in, and the month is named', async () => {
+    const { inflow, since } = await closed();
+    const late = await inflow('200', { receivedOn: '2026-12-01', ...ago(3 * HOUR) });
+    expect(late.body).toMatchObject({ createdAt: since(-2 * HOUR), closedMonth: '2026-11' });
+  });
+
+  it('is of the running month when it was written after it, and on an Account', async () => {
+    const { east, inflow, since } = await closed();
+    const receivedOn = '2026-12-01';
+    expect((await inflow('200', { receivedOn, ...ago(HOUR / 2) })).body).toMatchObject({
+      createdAt: since(HOUR / 2),
+      closedMonth: null,
+    });
+    const credited = await inflow('200', { receivedOn, accountId: east, ...ago(3 * HOUR) });
+    expect(credited.body.closedMonth).toBeNull();
+    expect(credited.body.createdAt >= since(HOUR)).toBe(true);
+  });
+
+  it('names the month for one dated before the close by hand, too', async () => {
+    const { inflow } = await closed();
+    expect((await inflow('200', { receivedOn: '2026-11-30' })).body.closedMonth).toBe('2026-11');
+    /* The first close has no month before it to count from. */
+    expect((await inflow('200', { receivedOn: '2026-11-29' })).body.closedMonth).toBeNull();
+    expect((await inflow('200', { receivedOn: '2026-12-01' })).body.closedMonth).toBeNull();
+  });
+
+  it('does not take the word of a clock that puts it before its own day', async () => {
+    const { inflow, since } = await closed();
+    const wrong = await inflow('200', { receivedOn: '2026-12-01', ...ago(3 * DAY) });
+    expect(wrong.body.closedMonth).toBeNull();
+    expect(wrong.body.createdAt >= since(HOUR)).toBe(true);
+  });
+});
+
+describe('a balance written before money moved on the Account', () => {
+  it('is not written, and both numbers are told', async () => {
+    const { east, balance, transfer, held, read } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    at('2026-11-28T14:00:00.000Z');
+
+    const late = await balance(east, '300', ago(3 * HOUR));
+
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({
+      code: 'balance_moved',
+      moved: [{ accountId: east, balance: '950', together: '350' }],
+    });
+    expect(await held(east)).toBe('950');
+    expect(await read(`/accounts/${east}/balances`)).toHaveLength(2);
+  });
+
+  it('counts the Transfers out, the fee of one and the Inflows too', async () => {
+    const { east, west, balance, transfer, inflow } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50', { amountReceived: '49.5' });
+    await inflow('20.25', { accountId: west });
+    at('2026-11-28T14:00:00.000Z');
+
+    expect((await balance(west, '480', ago(3 * HOUR))).body.moved).toEqual([
+      { accountId: west, balance: '470.25', together: '450.25' },
+    ]);
+    expect((await balance(east, '300', ago(3 * HOUR))).body.moved[0].together).toBe('349.5');
+  });
+
+  it('is written as the person has chosen, and asks again only about what has come since', async () => {
+    const { east, balance, transfer, held, newest } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    at('2026-11-28T14:00:00.000Z');
+    const key = (await balance(east, '300', ago(3 * HOUR))).key;
+    at('2026-11-28T15:00:00.000Z');
+    await transfer('10');
+    at('2026-11-28T16:00:00.000Z');
+
+    /* The question was shown at 14:00. */
+    const answered = await balance(east, '300', ago(2 * HOUR), key);
+    expect(answered.body.moved).toEqual([{ accountId: east, balance: '960', together: '310' }]);
+
+    expect((await balance(east, '310', ago(1000), key)).status).toBe(201);
+    expect(await held(east)).toBe('310');
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T15:59:59.000Z');
+  });
+
+  it('has nothing worked out for it where the balance itself was written anew', async () => {
+    const { east, balance, transfer } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    await balance(east, '700', ago(0));
+    at('2026-11-28T14:00:00.000Z');
+    expect((await balance(east, '300', ago(3 * HOUR))).body.moved).toEqual([
+      { accountId: east, balance: '700', together: null },
+    ]);
+  });
+
+  it('is asked about past a page of entries', async () => {
+    const { east, balance, transfer } = await setup();
+    for (let i = 0; i < 60; i += 1) {
+      at(`2026-11-28T12:${String(i).padStart(2, '0')}:00.000Z`);
+      await transfer('1');
+    }
+    at('2026-11-28T14:00:00.000Z');
+    expect((await balance(east, '300', ago(3 * HOUR))).body.moved[0].together).toBe('360');
+  });
+});
+
+describe('a balance nobody else has touched', () => {
+  it('is dated by when it was written, not by when it has arrived', async () => {
+    const { east, balance, newest } = await setup();
+    at('2026-11-30T09:00:00.000Z');
+    expect((await balance(east, '300', ago(2 * DAY - HOUR))).status).toBe(201);
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T10:00:00.000Z');
+  });
+
+  it('goes over the Transfer the same device made before it', async () => {
+    const { east, balance, transfer, held, newest } = await setup();
+    at('2026-11-30T09:00:00.000Z');
+    const first = await transfer('50', ago(2 * DAY - 2 * HOUR));
+    const second = await balance(east, '930', ago(2 * DAY - 3 * HOUR));
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect(await held(east)).toBe('930');
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T12:00:00.000Z');
+  });
+
+  it('is not asked about a write of its own that was slower on the way', async () => {
+    const { east, balance, transfer, inflow, held, newest } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const slow = await transfer('50', ago(0));
+    const paid = await inflow('5', { accountId: east, ...ago(0) });
+    const own = await balance(east, '955', ago(0));
+    /* All three arrived later than the press, by the count of the server. */
+    const after = [slow.key, paid.key, own.key];
+    expect((await balance(east, '930', ago(2000, after))).status).toBe(201);
+    expect(await held(east)).toBe('930');
+    /* Over the last of them, not under it. */
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T12:00:00.000Z');
+  });
+
+  it('is asked about when only some of what came was its own', async () => {
+    const { east, balance, transfer } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const own = await transfer('50', ago(0));
+    await transfer('7', ago(0));
+    const late = await balance(east, '930', ago(2000, [own.key, randomUUID()]));
+    expect(late.body.moved[0].together).toBe('937');
+  });
+
+  it('is asked nothing when it is dated by hand before what the person saw', async () => {
+    const { east, balance, transfer, held } = await setup();
+    at('2026-11-28T11:00:00.000Z');
+    await transfer('50');
+    at('2026-11-28T13:00:00.000Z');
+    await transfer('10');
+    at('2026-11-28T14:00:00.000Z');
+    const past = await balance(east, '880', {
+      recordedAt: '2026-11-20T00:00:00.000Z',
+      ...ago(2 * HOUR),
+    });
+    expect(past.status).toBe(201);
+    expect(await held(east)).toBe('960');
+    /* Dated after it, it was to be the balance of now. */
+    const now = await balance(east, '880', {
+      recordedAt: '2026-11-28T11:30:00.000Z',
+      ...ago(2 * HOUR),
+    });
+    expect(now.body.moved).toEqual([{ accountId: east, balance: '960', together: '890' }]);
+  });
+});
+
+describe('a Transfer or an Inflow written before a balance that may count it', () => {
+  it('is not put on that balance in silence', async () => {
+    const { east, west, balance, transfer, inflow, held, read } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await balance(east, '950');
+    at('2026-11-28T14:00:00.000Z');
+
+    const late = await transfer('50', ago(3 * HOUR));
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({
+      code: 'balance_written_since',
+      moved: [{ accountId: east, balance: '950', together: '1000' }],
+    });
+    expect((await inflow('20', { accountId: east, ...ago(3 * HOUR) })).body).toMatchObject({
+      code: 'balance_written_since',
+      moved: [{ accountId: east, balance: '950', together: '970' }],
+    });
+    expect(await read('/transfers')).toEqual([]);
+    expect(await read('/inflows')).toEqual([]);
+
+    await balance(west, '450');
+    expect((await transfer('50', ago(3 * HOUR))).body.moved).toEqual([
+      { accountId: west, balance: '450', together: '400' },
+      { accountId: east, balance: '950', together: '1000' },
+    ]);
+    /* Said to be on top of it, it is. */
+    expect((await transfer('50', ago(0))).status).toBe(201);
+    expect([await held(west), await held(east)]).toEqual(['400', '1000']);
+  });
+
+  it('goes over another movement, for both are sums', async () => {
+    const { east, transfer, inflow, held, newest } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    at('2026-11-30T14:00:00.000Z');
+    const written = ago(2 * DAY + 3 * HOUR);
+    expect((await transfer('10', written)).status).toBe(201);
+    expect(
+      (await inflow('5', { accountId: east, receivedOn: '2026-11-28', ...written })).status,
+    ).toBe(201);
+    expect(await held(east)).toBe('965');
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T12:00:00.000Z');
+  });
+
+  it('is asked nothing when the balance is of the same device', async () => {
+    const { east, balance, transfer, held } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    const own = await balance(east, '950', ago(0));
+    expect((await transfer('50', ago(1000, [own.key]))).status).toBe(201);
+    expect(await held(east)).toBe('1000');
+  });
+});
+
+describe('what the device says of the time', () => {
+  it('never dates a write in the future, nor further back than one may wait', async () => {
+    const { east, west, balance, newest } = await setup();
+    expect((await balance(east, '300', ago(-DAY))).status).toBe(201);
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T10:00:00.000Z');
+    at('2027-01-05T10:00:00.000Z');
+    expect((await balance(east, '310', ago(30 * DAY))).status).toBe(201);
+    expect((await newest(east)).recordedAt).toBe('2026-12-06T10:00:00.000Z');
+    /* It claims a day before the last entry, and is asked about; answered, it is dated now. */
+    expect((await balance(west, '310', ago(400 * DAY))).body.code).toBe('balance_moved');
+    expect((await balance(west, '320', ago(36 * DAY))).status).toBe(201);
+    expect((await newest(west)).recordedAt).toBe('2027-01-05T10:00:00.000Z');
+  });
+
+  it.each([
+    ['no age', { after: [] }],
+    ['an age that is no number', { ago: 'an hour' }],
+    ['keys that are no keys', { ago: 0, after: ['x'] }],
+    ['not an object', 7],
+  ])('is let go of when it makes no sense: %s', async (_what, written) => {
+    const { east, balance, transfer, newest } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    expect((await balance(east, '300', { written })).status).toBe(201);
+    expect((await newest(east)).recordedAt).toBe('2026-11-28T12:00:00.000Z');
+  });
+
+  it('is not asked of an app that says nothing: it is written as it always was', async () => {
+    const { east, balance, transfer, held } = await setup();
+    at('2026-11-28T12:00:00.000Z');
+    await transfer('50');
+    expect((await balance(east, '300')).status).toBe(201);
+    expect(await held(east)).toBe('300');
+  });
+
+  it('is no part of the key: a repeat with another age gets the first answer', async () => {
+    const { east, balance, transfer, inflow } = await setup();
+    const first = await balance(east, '300', ago(0));
+    const paid = await inflow('5', { accountId: east, ...ago(0) });
+    const moved = await transfer('5', ago(0));
+    at('2026-11-28T12:00:00.000Z');
+    const more = ago(2 * HOUR, [randomUUID()]);
+    for (const [again, before] of [
+      [await balance(east, '300', more, first.key), first],
+      [await inflow('5', { accountId: east, ...more }, paid.key), paid],
+      [await transfer('5', more, moved.key), moved],
+      /* The first try went to an API that knew no age, or came from an app that did not. */
+      [await balance(east, '300', {}, first.key), first],
+    ] as const) {
+      expect([again.status, again.replayed]).toEqual([201, 'true']);
+      expect(again.body).toEqual(before.body);
+    }
+  });
+});

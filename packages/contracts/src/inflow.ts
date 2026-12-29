@@ -6,6 +6,8 @@ import {
   PositiveDecimalString,
 } from './common.js';
 import { versioned } from './edit.js';
+import { MonthKeySchema } from './snapshot.js';
+import { saysWhenWritten } from './written.js';
 
 export const InflowDtoSchema = z
   .object({
@@ -27,6 +29,13 @@ export const InflowDtoSchema = z
   })
   .openapi('Inflow');
 export type InflowDto = z.infer<typeof InflowDtoSchema>;
+
+/** The answer to writing one down. */
+export const CreatedInflowDtoSchema = InflowDtoSchema.extend({
+  /** The closed month it went into, whose result is another one now; null when none. */
+  closedMonth: MonthKeySchema.nullable().optional(),
+}).openapi('CreatedInflow');
+export type CreatedInflowDto = z.infer<typeof CreatedInflowDtoSchema>;
 
 const inflowFields = {
   incomeSourceId: z.uuid(),
@@ -53,6 +62,7 @@ export const CreateInflowInputSchema = z
     ...inflowFields,
     accountId: z.uuid().optional(),
     creditedAmount: PositiveDecimalString.optional(),
+    ...saysWhenWritten,
   })
   .refine((v) => v.creditedAmount === undefined || v.accountId !== undefined, CREDIT_MESSAGE)
   .openapi('CreateInflowInput');

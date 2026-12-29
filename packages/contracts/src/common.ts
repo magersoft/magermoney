@@ -28,6 +28,22 @@ export const SavedBeforeSchema = z.object({
 });
 export type SavedBefore = z.infer<typeof SavedBeforeSchema>;
 
+/**
+ * With `balance_moved` and `balance_written_since`: an Account in question, and the
+ * two numbers to choose from.
+ */
+export const MovedBalanceSchema = z.object({
+  accountId: z.uuid(),
+  /** What is on the Account now. */
+  balance: DecimalString,
+  /**
+   * What it would be with this write and with all that has come since. Null where that
+   * is not to be worked out: the balance itself was written anew.
+   */
+  together: DecimalString.nullable(),
+});
+export type MovedBalance = z.infer<typeof MovedBalanceSchema>;
+
 export const ErrorDtoSchema = z
   .object({
     code: z.string(),
@@ -40,6 +56,8 @@ export const ErrorDtoSchema = z
     saved: SavedBeforeSchema.optional(),
     /** With `record_changed`: the record as it is now, or null when it is not there any more. */
     current: z.looseObject({}).nullable().optional(),
+    /** With `balance_moved` and `balance_written_since`: what to choose from. */
+    moved: z.array(MovedBalanceSchema).optional(),
   })
   .openapi('Error');
 export type ErrorDto = z.infer<typeof ErrorDtoSchema>;

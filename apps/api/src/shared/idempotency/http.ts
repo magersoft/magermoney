@@ -18,6 +18,12 @@ export const ONCE_ERRORS = {
   },
 };
 
+/** How long ago it was written is another number at every try of one and the same write. */
+const asked = (body: unknown): unknown =>
+  typeof body === 'object' && body !== null && 'written' in body
+    ? { ...body, written: undefined }
+    : body;
+
 /**
  * Answers a create, at most once per `Idempotency-Key`. Without the header the
  * create runs as it always has. The route validates the header's format; the
@@ -44,7 +50,7 @@ export async function createOnce<T>(
 
   const outcome = await once(
     deps,
-    { userId: c.var.userId, key, fingerprint: fingerprint(c.req.method, c.req.path, body) },
+    { userId: c.var.userId, key, fingerprint: fingerprint(c.req.method, c.req.path, asked(body)) },
     201,
     run,
   );

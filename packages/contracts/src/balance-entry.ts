@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import { DecimalString } from './common.js';
 import { versioned } from './edit.js';
+import { saysWhenWritten } from './written.js';
 
 export const BalanceEntryOriginSchema = z.enum(['manual', 'transfer', 'inflow']);
 
@@ -28,6 +29,7 @@ const entryFields = {
 export const RecordBalanceInputSchema = z
   .object({
     ...entryFields,
+    ...saysWhenWritten,
     /**
      * When the person wrote it, with the Account in front of them as one of the
      * active ones. Given, the balance is refused if the Account was in the archive

@@ -1,0 +1,42 @@
+import { z } from '@hono/zod-openapi';
+
+/** How many writes of the same device one may name as made before it. */
+export const WRITTEN_AFTER_LIMIT = 200;
+
+/**
+ * What a create says of itself: how long ago the person wrote it, and what the same
+ * device had on its way by then. A write that waited for a connection reaches the
+ * server later than others that were made after it, and only this tells the order.
+ *
+ * An age and not a time: the clock of a phone may be wrong, and it is wrong at both
+ * ends of a wait. It is counted again at every try, so it is no part of what the
+ * `Idempotency-Key` remembers. One that makes no sense is taken for none given: a
+ * record is never lost for it.
+ */
+export const WrittenSchema = z
+  .object({
+    /** Milliseconds from the press to this request. */
+    ago: z.number().int(),
+    /** The keys of the writes the device made earlier and had no answer to: the person knew of them. */
+    after: z.array(z.uuid()).max(WRITTEN_AFTER_LIMIT).optional(),
+  })
+  .openapi('Written');
+export type Written = z.infer<typeof WrittenSchema>;
+
+/** For the creates that move a balance. */
+export const saysWhenWritten = {
+  written: WrittenSchema.optional()
+    .catch(undefined)
+    .openapi({
+      type: 'object',
+      description:
+        'How long ago the person wrote it (`ago`, milliseconds) and the keys of the earlier writes of ' +
+        'the same device still on their way (`after`). No part of what an Idempotency-Key remembers; ' +
+        'one that makes no sense is ignored.',
+    }),
+};
+
+/** Why a balance was not written: money has moved on the Account since the person wrote it. */
+export const BALANCE_MOVED = 'balance_moved';
+/** Why a Transfer or a credited Inflow was not: a balance was written after it, and may count it. */
+export const BALANCE_WRITTEN_SINCE = 'balance_written_since';
