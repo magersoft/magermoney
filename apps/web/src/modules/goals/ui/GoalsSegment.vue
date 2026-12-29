@@ -25,6 +25,7 @@ import { goalReached, type GoalProgress } from '@magermoney/domain';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import { ratesKey, useRates } from '@/modules/rates';
+import { links, splitOf } from '../application/funding';
 import { progressOf } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalCard from './GoalCard.vue';
@@ -62,8 +63,14 @@ watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 const progressById = computed(() => {
   if (!accounts.isLoaded.value) return new Map<string, GoalProgress | undefined>();
   const table = rates.table.value;
+  const split = table
+    ? splitOf(active.value, accounts.accounts.value, table, registry.value)
+    : undefined;
   return new Map(
-    active.value.map((g) => [g.id, progressOf(g, accounts.accounts.value, table, registry.value)]),
+    active.value.map((g) => [
+      g.id,
+      progressOf(g, accounts.accounts.value, table, registry.value, split),
+    ]),
   );
 });
 const listed = computed(() => {
@@ -74,7 +81,8 @@ const listed = computed(() => {
   };
   return [...active.value].sort((a, b) => done(a.id) - done(b.id));
 });
-const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goalId === goalId);
+const linkedOf = (goalId: string) =>
+  accounts.accounts.value.filter((a) => links(a).includes(goalId));
 </script>
 
 <template>

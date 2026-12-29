@@ -16,7 +16,7 @@ import type { Conflict, EditContext, Fields } from './edits';
  */
 const TOGETHER: readonly (readonly string[])[] = [
   ['amount', 'currency', 'period'],
-  ['targetAmount', 'currency'],
+  ['targetAmount', 'currency', 'targetRule'],
   ['monthlyLimit', 'currency'],
   ['grossAmount', 'currency'],
   ['purchasePrice', 'currency'],

@@ -2,6 +2,9 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import type { AccountDto, BalanceEntryDto } from '@magermoney/contracts';
 import {
   addMonths,
+  lastDayOf,
+  type RateTable,
+  type YearMonth,
   fundedMonths,
   goalOutlook,
   goalPace,
@@ -14,7 +17,9 @@ import {
   type GoalPace,
   type GoalProgress,
 } from '@magermoney/domain';
-import { oldestFirst, toAccount, useBalanceJournals } from '@/modules/accounts';
+import { links, connected, splitOf, type FundingGoal } from './funding';
+import { useGoals } from './use-goals';
+import { oldestFirst, useAccounts, toAccount, useBalanceJournals } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useRates } from '@/modules/rates';
 import { localDay, todayIso } from '@/shared/dates/today';
@@ -52,19 +57,28 @@ export function useGoalOutlook(
   retry: () => void;
 } {
   const rates = useRates();
+  const { goals } = useGoals();
+  const { accounts } = useAccounts();
+  const shared = computed(() => linked.value.some((a) => links(a).length > 1));
+  const history = computed(() =>
+    shared.value && goal.value ? connected(goal.value.id, accounts.value) : linked.value,
+  );
   const registry = useCurrencyRegistry();
   const { journals, isLoading, isError, refetch } = useBalanceJournals(() =>
-    linked.value.map((a) => a.id),
+    history.value.map((a) => a.id),
   );
   const pace = computed(() => (isError.value ? 'failed' : isLoading.value ? 'loading' : 'ready'));
   const months = computed(() => {
     const table = rates.table.value;
     if (!goal.value || !table || pace.value !== 'ready' || linked.value.length === 0) return [];
     const now = monthOf(todayIso());
-    return fundedMonths(
-      goal.value.target.currency,
-      linked.value.map((a, i) => toJournal(a, journals.value[i] ?? [], registry.value)),
+    return allocatedMonths(
+      goal.value,
+      goals.value,
+      history.value,
+      history.value.map((a, i) => toJournal(a, journals.value[i] ?? [], registry.value)),
       table,
+      registry.value,
       Array.from({ length: FUNDED_MONTHS }, (_, i) => addMonths(now, i + 1 - FUNDED_MONTHS)),
     );
   });
@@ -73,7 +87,13 @@ export function useGoalOutlook(
   return {
     outlook: computed(() =>
       goal.value && progress.value
-        ? goalOutlook(goal.value, progress.value, linked.value.length, measured.value, todayIso())
+        ? goalOutlook(
+            shared.value ? { ...goal.value, achievedAt: null } : goal.value,
+            progress.value,
+            linked.value.length,
+            measured.value,
+            todayIso(),
+          )
         : undefined,
     ),
     pace,
@@ -81,4 +101,40 @@ export function useGoalOutlook(
     months,
     retry: refetch,
   };
+}
+
+/** Replay the same priority order at each closing. A missing input cannot
+ * become a deposit the first time somebody records it. */
+export function allocatedMonths(
+  goal: Goal,
+  goals: readonly FundingGoal[],
+  accounts: readonly AccountDto[],
+  journals: FundingJournal[],
+  table: RateTable,
+  registry: CurrencyRegistry,
+  months: YearMonth[],
+): FundedMonth[] {
+  const currency = goal.target.currency;
+  if (!accounts.some((a) => links(a).length > 1))
+    return fundedMonths(currency, journals, table, months);
+  return months.map((month) => {
+    const day = lastDayOf(month);
+    const closing = accounts.map((a, i) => ({
+      ...a,
+      balance: journals[i]!.entries.findLast((e) => e.day <= day)?.amount ?? null,
+    }));
+    const split = splitOf(goals, closing, table, registry).get(goal.id);
+    const known = closing.every((a) => a.balance !== null);
+    const shares = closing.flatMap((a, i) => {
+      if (!links(a).includes(goal.id)) return [];
+      const value = split?.get(a.id);
+      return [
+        {
+          currency: journals[i]!.currency,
+          entries: known && value ? [{ day, amount: value.toString() }] : [],
+        },
+      ];
+    });
+    return fundedMonths(currency, shares, table, [month])[0]!;
+  });
 }

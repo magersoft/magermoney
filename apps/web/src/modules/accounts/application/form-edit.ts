@@ -1,7 +1,7 @@
 import { AccountDtoSchema, UpdateAccountInputSchema, type AccountDto } from '@magermoney/contracts';
 
 /** What an account is written from outside its form with: the star, a goal's link, the order. */
-const ELSEWHERE = ['isPinned', 'goalId', 'sortOrder'];
+const ELSEWHERE = ['isPinned', 'goalId', 'goalIds', 'sortOrder'];
 const FORM_FIELDS = Object.keys(UpdateAccountInputSchema.shape).filter(
   (field) => !ELSEWHERE.includes(field),
 ) as (keyof typeof UpdateAccountInputSchema.shape & keyof AccountDto)[];

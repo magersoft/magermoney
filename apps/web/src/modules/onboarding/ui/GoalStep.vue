@@ -18,10 +18,12 @@ const { accounts, isLoaded } = useAccounts();
 const entries = computed<Entry[]>(() =>
   goals.value
     .filter((g) => g.archivedAt === null)
-    .map((g) => ({ id: g.id, name: g.name, amount: g.target })),
+    .map((g) => ({ id: g.id, name: g.name, ...(g.issue ? {} : { amount: g.target }) })),
 );
 const held = computed(() => accounts.value.filter((a) => a.archivedAt === null));
-const free = computed(() => held.value.filter((a) => a.goalId === null).map((a) => a.name));
+const free = computed(() =>
+  held.value.filter((a) => !(a.goalIds?.length ?? a.goalId)).map((a) => a.name),
+);
 </script>
 
 <template>

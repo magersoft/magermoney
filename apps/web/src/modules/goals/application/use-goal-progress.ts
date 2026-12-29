@@ -9,6 +9,8 @@ import {
 } from '@magermoney/domain';
 import { toAccount, useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
+import { links, splitOf, type FundingGoal } from './funding';
+import { useGoals } from './use-goals';
 import { useRates } from '@/modules/rates';
 
 /**
@@ -20,16 +22,22 @@ import { useRates } from '@/modules/rates';
  * same way, and a test can pin both without a query client.
  */
 export function progressOf(
-  goal: Goal,
+  goal: FundingGoal,
   accounts: readonly AccountDto[],
   table: RateTable | undefined,
   registry: CurrencyRegistry,
+  split?: ReturnType<typeof splitOf>,
 ): GoalProgress | undefined {
-  if (!table) return undefined;
-  const linked = accounts.filter((a) => a.goalId === goal.id);
+  if (!table || goal.issue) return undefined;
+  const parts = split?.get(goal.id);
+  if (parts && [...parts.values()].includes(null)) return undefined;
+  const linked = accounts.filter((a) => links(a).includes(goal.id));
   return goalProgress(
     goal,
-    linked.map((a) => toAccount(a, registry)),
+    linked.map((a) => {
+      const account = toAccount(a, registry);
+      return { ...account, balance: parts?.get(a.id) ?? account.balance };
+    }),
     table,
     linked.filter((a) => a.balance === null).map((a) => a.id),
   );
@@ -42,11 +50,20 @@ export function useGoalProgress(goal: Ref<Goal | undefined>): {
 } {
   const { accounts: dtos, isLoaded, isLoading, isError } = useAccounts();
   const rates = useRates();
+  const { goals } = useGoals();
   const registry = useCurrencyRegistry();
   return {
     progress: computed(() =>
       goal.value && isLoaded.value
-        ? progressOf(goal.value, dtos.value, rates.table.value, registry.value)
+        ? progressOf(
+            goal.value,
+            dtos.value,
+            rates.table.value,
+            registry.value,
+            rates.table.value
+              ? splitOf(goals.value, dtos.value, rates.table.value, registry.value)
+              : undefined,
+          )
         : undefined,
     ),
     isLoading: computed(() => isLoading.value || rates.isLoading.value),
