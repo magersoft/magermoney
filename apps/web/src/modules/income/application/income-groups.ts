@@ -73,6 +73,7 @@ export function groupIncome(
     for (const source of sources) {
       const own = netMonthly(source);
       rows.push({ source, net: own });
+      if (source.separate) continue;
       const converted = table.convert(own, display);
       /* Countable or not, it stays a row: what it brings is simply unknown here. */
       if (converted.isErr()) unconvertible.push(source);

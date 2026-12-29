@@ -32,6 +32,13 @@ const mountSegment = (sources: unknown[]) => {
 };
 
 describe('IncomeSegment', () => {
+  it('marks a separate source without adding its net to the plan', async () => {
+    const { wrapper } = await mountSegment([{ ...sourceDto, isPrimary: false, separate: true }]);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="income-net"]').text()).not.toContain('765');
+    expect(wrapper.get('[data-testid^="source-row-"]').text()).toMatch(/отдельно/i);
+    wrapper.unmount();
+  });
   it('lists the current sources with their net and pay days, and keeps ended ones behind a disclosure', async () => {
     const { wrapper } = await mountSegment([sourceDto, ended, irregular]);
     await flushPromises();

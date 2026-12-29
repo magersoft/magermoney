@@ -8,7 +8,7 @@ import { TransactionRow, amountsHidden } from '@magermoney/ui';
 import { MoneyText, useDisplayCurrency } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 
-const props = defineProps<{ inflow: InflowDto; accountName?: string }>();
+const props = defineProps<{ inflow: InflowDto; separate?: boolean; accountName?: string }>();
 const emit = defineEmits<{ select: [inflow: InflowDto] }>();
 const { t, locale } = useI18n();
 const { current } = useDisplayCurrency();
@@ -27,7 +27,9 @@ const uiLocale = computed(() => locale.value as DateLocale);
     :title="
       accountName
         ? t('income.inflow.credited', { account: accountName })
-        : t('accounts.origin.inflow')
+        : separate
+          ? t('income.separate')
+          : t('accounts.origin.inflow')
     "
     :category="(!amountsHidden() && inflow.note) || ''"
     :amount="inflow.amount"

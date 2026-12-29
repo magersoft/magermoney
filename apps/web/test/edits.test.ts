@@ -582,3 +582,12 @@ describe('the order of their own edits', () => {
     expect(api.read().amount).toBe('300');
   });
 });
+
+it('asks before marking a source separate over a new primary designation', async () => {
+  const api = server({ separate: false, isPrimary: false, defaultAccountId: null });
+  const seen = api.read();
+  api.changes({ isPrimary: true });
+  const input = { separate: true, isPrimary: false, defaultAccountId: null };
+  const e = await failure(sendEdit(editOver('income-sources/1', seen, input), input, api.write));
+  expect(e).toBeInstanceOf(RecordChangedError);
+});

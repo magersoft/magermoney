@@ -1,6 +1,7 @@
 import { computed, type ComputedRef } from 'vue';
 import {
   RateHistory,
+  personalInflows,
   closeWindow,
   monthResults,
   savingsSummary,
@@ -70,6 +71,7 @@ export function useMonthResults(): {
   const to = computed(
     () => snapshots.snapshots.value.findLast((s) => s.kind === 'closed')?.takenOn ?? null,
   );
+  const sources = useIncomeSources();
   const inflows = useInflows(() => ({ from: from.value ?? undefined, to: to.value ?? undefined }), {
     enabled: () => from.value !== null,
   });
@@ -81,17 +83,17 @@ export function useMonthResults(): {
     () =>
       snapshots.isLoaded.value &&
       display.value !== null &&
-      (from.value === null || (inflows.isLoaded.value && rateHistory.history.value !== null)),
+      (from.value === null ||
+        (sources.isLoaded.value && inflows.isLoaded.value && rateHistory.history.value !== null)),
   );
 
   const accounts = useAccounts();
-  const sources = useIncomeSources();
 
   const results = computed(() => {
     if (!isReady.value || !display.value) return [];
     return monthResults({
       snapshots: snapshots.snapshots.value,
-      inflows: inflows.inflows.value,
+      inflows: personalInflows(sources.sources.value, inflows.inflows.value),
       // Only months from the sheet are left without a history, and they read no rates.
       history: rateHistory.history.value ?? new RateHistory([], registry.value),
       display: display.value,
@@ -119,15 +121,24 @@ export function useMonthResults(): {
       return Math.min(months, inflows.savedAt.value ?? months);
     }),
     isLoading: computed(
-      () => snapshots.isLoading.value || inflows.isLoading.value || rateHistory.isLoading.value,
+      () =>
+        snapshots.isLoading.value ||
+        (from.value !== null && sources.isLoading.value) ||
+        inflows.isLoading.value ||
+        rateHistory.isLoading.value,
     ),
     isError: computed(
-      () => snapshots.isError.value || inflows.isError.value || rateHistory.isError.value,
+      () =>
+        snapshots.isError.value ||
+        (from.value !== null && sources.isError.value) ||
+        inflows.isError.value ||
+        rateHistory.isError.value,
     ),
     refetch: () => {
       snapshots.refetch();
       // With no window there is no period: `refetch` would ask for every receipt ever made.
       if (from.value === null) return;
+      sources.refetch();
       inflows.refetch();
       rateHistory.refetch();
     },

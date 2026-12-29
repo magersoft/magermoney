@@ -24,6 +24,7 @@ const days = computed(() => payDaysLabel(source.payDays));
     <span class="min-w-0 flex-1">
       <span class="flex items-center gap-2">
         <span class="truncate text-[15px]">{{ source.name }}</span>
+        <Badge v-if="source.separate" variant="secondary">{{ t('income.separate') }}</Badge>
         <Badge v-if="source.isPrimary" variant="secondary">{{ t('income.primary') }}</Badge>
       </span>
       <span class="block text-xs text-muted-foreground">

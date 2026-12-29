@@ -67,7 +67,9 @@ const model = computed(() =>
 const ledgerRates = computed(() =>
   rateNotes(
     rates.rows.value,
-    model.value?.groups.flatMap((g) => g.rows.map((r) => r.net.currency.code)) ?? [],
+    model.value?.groups.flatMap((g) =>
+      g.rows.filter((r) => !r.source.separate).map((r) => r.net.currency.code),
+    ) ?? [],
     current.value,
     planRates,
   ),
@@ -175,9 +177,11 @@ const schedule = (payDays: number[]) => {
                 :href="`/plan/income/${source.id}`"
                 :title="source.name"
                 :category="
-                  source.isPrimary
-                    ? `${t('income.primary')} · ${schedule(source.payDays)}`
-                    : schedule(source.payDays)
+                  source.separate
+                    ? t('income.separate')
+                    : source.isPrimary
+                      ? `${t('income.primary')} · ${schedule(source.payDays)}`
+                      : schedule(source.payDays)
                 "
                 :amount="net.toString()"
                 variant="in"
@@ -196,7 +200,7 @@ const schedule = (payDays: number[]) => {
             <TransactionRow
               :as="RouterLink"
               :href="`/plan/income/${source.id}`"
-              :title="source.name"
+              :title="source.separate ? source.name + ' · ' + t('income.separate') : source.name"
               :category="t('plan.startsOn', { date: formatDay(source.activeFrom, uiLocale) })"
               :amount="net.toString()"
               variant="in"
@@ -228,7 +232,7 @@ const schedule = (payDays: number[]) => {
               <TransactionRow
                 :as="RouterLink"
                 :href="`/plan/income/${s.id}`"
-                :title="s.name"
+                :title="s.separate ? s.name + ' · ' + t('income.separate') : s.name"
                 :category="
                   t('income.periodEnded', {
                     from: formatDay(s.activeFrom, uiLocale),

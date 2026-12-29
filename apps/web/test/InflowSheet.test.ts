@@ -58,6 +58,27 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('drops the usual account when changing to a separate source', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const other = { ...sourceDto, id: GBP_ACC, isPrimary: false, separate: true };
+    const { wrapper } = await mountAt(
+      InflowSheet,
+      '/',
+      api(calls, [{ ...sourceDto, defaultAccountId: USD_ACC }, other]),
+      { props: { open: true, sourceId: SOURCE_ID } },
+    );
+    await flushPromises();
+    expect(row('inflow-account').element).toHaveProperty('value', USD_ACC);
+    await row('inflow-source').setValue(other.id);
+    expect(body().find('[data-testid="inflow-account"]').exists()).toBe(false);
+    await amount().setValue('77');
+    await confirm().trigger('click');
+    await flushPromises();
+    const [input] = postBodies(calls, '/inflows');
+    expect(input).toMatchObject({ incomeSourceId: other.id });
+    expect(input).not.toHaveProperty('accountId');
+    wrapper.unmount();
+  });
   /**
    * The "+" writes an inflow as one of its kinds of operation, so the form is
    * the same quick-action sheet as its neighbours: the amount first, the

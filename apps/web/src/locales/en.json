@@ -742,8 +742,11 @@
       "create": "Create source",
       "save": "Save",
       "nameRequired": "Give it a name",
-      "saveFailed": "Couldn’t save. Try again."
-    }
+      "saveFailed": "Couldn’t save. Try again.",
+      "separate": "Count separately",
+      "separateHint": "Shown in Income and yearly results. Excluded from the plan, Free and savings. Changes also apply to closed months."
+    },
+    "separate": "Separate"
   },
   "expenses": {
     "title": "Expenses",
@@ -1491,7 +1494,9 @@
     "recordChanged": "Not saved: this was already changed somewhere else.",
     "deleteUnasked": "Nothing was deleted: part of the app didn’t load. Check your connection and try again.",
     "deleteChanged": "Not deleted: this was already changed somewhere else.",
-    "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance."
+    "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance.",
+    "separateIncome": "Separate income cannot be primary or credited to an account. Choose another source for deposits.",
+    "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",
