@@ -1,5 +1,5 @@
 import type { AccountDto } from '@magermoney/contracts';
-import { daysBetween } from '@magermoney/domain';
+import { daysBetween, oldBalanceList, overdueBalance } from '@magermoney/domain';
 import { localDay, todayIso } from '@/shared/dates/today';
 
 /**
@@ -9,7 +9,7 @@ import { localDay, todayIso } from '@/shared/dates/today';
  * that hardly ever moves is asked about once a month at the most, which one
  * press answers.
  */
-export const OLD_AFTER = 30;
+export { OLD_AFTER } from '@magermoney/domain';
 
 /**
  * When the owner last wrote this balance down. A transfer or an inflow moves
@@ -40,11 +40,17 @@ export function balanceAge(a: AccountDto, today = todayIso()): number | null {
 
 export function isOld(a: AccountDto, today = todayIso()): boolean {
   const age = balanceAge(a, today);
-  return age === null || age >= OLD_AFTER;
+  return overdueBalance(age);
 }
 
 /** The accounts worth going through, the one left the longest first. Never by an amount: the order is seen while amounts are hidden. */
 export const oldBalances = (accounts: readonly AccountDto[], today = todayIso()): AccountDto[] =>
-  accounts
-    .filter((a) => a.archivedAt === null && isOld(a, today))
-    .sort((a, b) => writtenAt(a) - writtenAt(b) || 0);
+  oldBalanceList(
+    accounts.map((account) => ({
+      account,
+      archivedAt: account.archivedAt,
+      balanceDeclaredAt: declaredAt(account),
+    })),
+    today,
+    localDay,
+  ).map(({ account }) => account);
