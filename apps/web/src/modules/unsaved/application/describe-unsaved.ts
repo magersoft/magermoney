@@ -105,10 +105,12 @@ export interface MovedQuestion {
   ask: string;
   /** The other Account of a Transfer, whose balance nobody has written anew. */
   other: string | null;
-  choices: { answer: MovedAnswer; key: string; amount: Shown | null }[];
+  /** The answers, «yes» first. To let the write go is one of them where that is what «yes» means. */
+  choices: { answer: MovedAnswer | 'dismiss'; key: string; amount: Shown | null }[];
   /** The way to enter the balance anew, where the app has no number to offer. */
   enter: UnsavedFix | null;
-  drop: string;
+  /** To let it go without an answer; null where that is an answer. */
+  drop: string | null;
 }
 
 export interface UnsavedRow {
@@ -308,8 +310,11 @@ const MOVED: Partial<
       lead: 'unsaved.moved.typedTransfer',
       withKey: 'unsaved.moved.withTransfer',
       ask: 'unsaved.moved.askTransfer',
-      choices: [{ answer: 'typed', key: 'unsaved.moved.noTransfer', amount: null }],
-      drop: 'unsaved.moved.yesTransfer',
+      choices: [
+        { answer: 'dismiss', key: 'unsaved.moved.yesTransfer', amount: null },
+        { answer: 'typed', key: 'unsaved.moved.noTransfer', amount: null },
+      ],
+      drop: null,
     },
   },
   'inflow-create': {
@@ -369,7 +374,12 @@ function askMoved(write: UnsavedWrite, row: UnsavedRow, { accounts }: UnsavedLoo
     if (!typed) return asked;
     const question = { ...words, typed, operations: since.map((s) => operationOf(s, currency)) };
     if (together !== null) {
-      const amounts = { typed, together: { value: together, currency }, apart: null };
+      const amounts = {
+        typed,
+        together: { value: together, currency },
+        apart: null,
+        dismiss: null,
+      };
       return {
         ...asked,
         moved: {

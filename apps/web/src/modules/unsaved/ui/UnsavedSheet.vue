@@ -149,14 +149,17 @@ async function sendAgain(row: UnsavedRow, index: number, send = retry) {
   }
 }
 
-const answerWith = (choice: MovedAnswer) => (id: string) => answer(id, choice);
-
 async function letGo(row: UnsavedRow, index: number) {
   if (row.changed) return sendAgain(row, index, keepNow);
   if (!revealFirst()) return;
   dismiss(row.id);
   await refocus(index);
 }
+
+const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') =>
+  choice === 'dismiss'
+    ? letGo(row, index)
+    : sendAgain(row, index, (id: string) => answer(id, choice));
 </script>
 
 <template>
@@ -265,7 +268,7 @@ async function letGo(row: UnsavedRow, index: number) {
                 :aria-busy="sending.includes(row.id)"
                 :aria-describedby="titleId(row)"
                 :data-testid="`unsaved-${choice.answer}-${row.id}`"
-                @click="sendAgain(row, index, answerWith(choice.answer))"
+                @click="reply(row, index, choice.answer)"
               >
                 {{ t(choice.key, choice.amount ? { amount: money(choice.amount) } : {}) }}
               </Button>
@@ -307,6 +310,7 @@ async function letGo(row: UnsavedRow, index: number) {
               {{ t(ACTIONS[act(row)].send) }}
             </Button>
             <Button
+              v-if="dropKey(row) !== null"
               type="button"
               variant="ghost"
               class="min-h-9 px-3 pointer-coarse:min-h-11"
@@ -315,7 +319,7 @@ async function letGo(row: UnsavedRow, index: number) {
               :data-testid="`unsaved-dismiss-${row.id}`"
               @click="letGo(row, index)"
             >
-              {{ t(dropKey(row)) }}
+              {{ t(dropKey(row) ?? '') }}
             </Button>
           </div>
         </li>

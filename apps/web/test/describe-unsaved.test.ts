@@ -544,9 +544,10 @@ describe('a write that came late over a balance', () => {
     const one = describeUnsaved(asked(transfer, [onWise]), lookups);
     expect(one.moved?.other).toBe('Альфа');
     expect(one.moved?.choices).toEqual([
+      { answer: 'dismiss', key: 'unsaved.moved.yesTransfer', amount: null },
       { answer: 'typed', key: 'unsaved.moved.noTransfer', amount: null },
     ]);
-    expect(one.moved?.drop).toBe('unsaved.moved.yesTransfer');
+    expect(one.moved?.drop).toBeNull();
   });
 
   it('lets an inflow be recorded without the account that counts it', () => {

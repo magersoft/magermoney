@@ -1074,7 +1074,7 @@ describe('a write that came late over a balance', () => {
   });
 
   it('asks about a transfer by the account that was entered again, and names the other one', async () => {
-    await openApp([lateTransfer], twoAccounts());
+    const { qc } = await openApp([lateTransfer], twoAccounts());
     await openList();
     const text = plain(row('w-transfer').text());
     expect(text).toContain('вы записали перевод. После этого остаток ввели заново:');
@@ -1082,8 +1082,15 @@ describe('a write that came late over a balance', () => {
     expect(text).toContain(`${ru.unsaved.moved.withTransfer}${rub('750')}`);
     expect(text).toContain('Перевод уже учтён в этом остатке?');
     expect(text).toContain('остаток заново не вводили');
+    /* «Yes» comes first, as on the other cards. */
+    expect(
+      row('w-transfer')
+        .findAll('button')
+        .map((b) => b.text()),
+    ).toEqual(['Да, не записывать', 'Нет, записать перевод']);
     expect(button('typed', 'w-transfer').text()).toBe('Нет, записать перевод');
-    expect(button('dismiss', 'w-transfer').text()).toBe('Да, не записывать');
+    await button('dismiss', 'w-transfer').trigger('click');
+    await until(() => unsavedWrites(qc).length === 0, 'the transfer is let go');
   });
 
   it('says nothing of the numbers while they are hidden, and offers to show them', async () => {
