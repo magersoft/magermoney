@@ -18,6 +18,7 @@ import {
   type GoalProgress,
 } from '@magermoney/domain';
 import { links, connected, splitOf, type FundingGoal } from './funding';
+import { amountsHidden } from '@magermoney/ui';
 import { useGoals } from './use-goals';
 import { oldestFirst, useAccounts, toAccount, useBalanceJournals } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -70,6 +71,7 @@ export function useGoalOutlook(
   const pace = computed(() => (isError.value ? 'failed' : isLoading.value ? 'loading' : 'ready'));
   const months = computed(() => {
     const table = rates.table.value;
+    if (shared.value && amountsHidden()) return [];
     if (!goal.value || !table || pace.value !== 'ready' || linked.value.length === 0) return [];
     const now = monthOf(todayIso());
     return allocatedMonths(

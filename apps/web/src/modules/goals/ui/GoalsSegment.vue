@@ -84,9 +84,10 @@ watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 const progressById = computed(() => {
   if (!accounts.isLoaded.value) return new Map<string, GoalProgress | undefined>();
   const table = rates.table.value;
-  const split = table
-    ? splitOf(active.value, accounts.accounts.value, table, registry.value)
-    : undefined;
+  const split =
+    table && !amountsHidden()
+      ? splitOf(active.value, accounts.accounts.value, table, registry.value)
+      : undefined;
   return new Map(
     active.value.map((g) => [
       g.id,
@@ -186,7 +187,11 @@ const linkedOf = (goalId: string) =>
             class="block rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <GoalCard
-              :goal="g"
+              :goal="
+                !g.issue && rates.table.value && accounts.isLoaded.value && !progressById.get(g.id)
+                  ? { ...g, issue: 'split' }
+                  : g
+              "
               :progress="progressById.get(g.id)"
               :progress-unavailable="hasReadProblem(progressState)"
               :linked="linkedOf(g.id)"

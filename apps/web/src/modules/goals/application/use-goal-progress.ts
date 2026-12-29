@@ -9,6 +9,7 @@ import {
 } from '@magermoney/domain';
 import { toAccount, useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
+import { amountsHidden } from '@magermoney/ui';
 import { links, splitOf, type FundingGoal } from './funding';
 import { useGoals } from './use-goals';
 import { useRates } from '@/modules/rates';
@@ -45,6 +46,7 @@ export function progressOf(
 
 export function useGoalProgress(goal: Ref<Goal | undefined>): {
   progress: ComputedRef<GoalProgress | undefined>;
+  blocked: ComputedRef<boolean>;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
 } {
@@ -52,18 +54,21 @@ export function useGoalProgress(goal: Ref<Goal | undefined>): {
   const rates = useRates();
   const { goals } = useGoals();
   const registry = useCurrencyRegistry();
+  const split = computed(() =>
+    rates.table.value && isLoaded.value && !amountsHidden()
+      ? splitOf(goals.value, dtos.value, rates.table.value, registry.value)
+      : undefined,
+  );
   return {
+    blocked: computed(
+      () =>
+        !!goal.value &&
+        !!split.value &&
+        [...(split.value.get(goal.value.id)?.values() ?? [])].includes(null),
+    ),
     progress: computed(() =>
       goal.value && isLoaded.value
-        ? progressOf(
-            goal.value,
-            dtos.value,
-            rates.table.value,
-            registry.value,
-            rates.table.value
-              ? splitOf(goals.value, dtos.value, rates.table.value, registry.value)
-              : undefined,
-          )
+        ? progressOf(goal.value, dtos.value, rates.table.value, registry.value, split.value)
         : undefined,
     ),
     isLoading: computed(() => isLoading.value || rates.isLoading.value),

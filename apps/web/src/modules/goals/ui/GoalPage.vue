@@ -36,6 +36,7 @@ import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { links } from '../application/funding';
 import { useShares, linkChange } from './use-shares';
+import { formatDay } from '@/shared/dates/format';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalSummary from './GoalSummary.vue';
@@ -55,7 +56,8 @@ const { shares } = useShares();
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const dto = computed(() => dtos.value.find((g) => g.id === id.value));
-const { progress } = useGoalProgress(goal);
+const { progress, blocked } = useGoalProgress(goal);
+const issue = computed(() => goal.value?.issue ?? (blocked.value ? 'split' : undefined));
 const {
   state: ratesState,
   retry: retryRates,
@@ -167,16 +169,19 @@ async function deleteGoal(record: GoalDto) {
     </p>
 
     <template v-else-if="goal">
-      <p v-if="goal.issue && goal.issue !== 'hidden'" role="status" data-testid="goal-unavailable">
-        {{ t('goals.issue.' + goal.issue) }}
+      <p v-if="issue && issue !== 'hidden'" role="status" data-testid="goal-unavailable">
+        {{ t('goals.issue.' + issue) }}
       </p>
       <GoalSummary
-        v-else-if="!goal.issue"
+        v-else-if="!issue"
         :goal="goal"
         :progress="progress"
         :linked="linked"
         :progress-unavailable="hasReadProblem(ratesState) || hasReadProblem(fundingState)"
       />
+      <p v-else-if="goal.targetDate" class="text-muted-foreground text-sm">
+        {{ t('goals.outlook.by', { date: formatDay(goal.targetDate, amountLocale) }) }}
+      </p>
       <ReadProblem
         v-if="hasReadProblem(ratesState) && !hasReadProblem(fundingState)"
         :state="ratesState"

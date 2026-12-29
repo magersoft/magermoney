@@ -383,3 +383,57 @@ it('confirms the occupants seen when sharing an account', async () => {
   await submit();
   expect(sent[0]!.body).toMatchObject({ accountIds: [TAKEN], sharedWith: { [TAKEN]: [OTHER] } });
 });
+
+it('explains an unknown share when a goal ahead of it loses its source', async () => {
+  goals = [
+    goalDto({
+      id: OTHER,
+      name: 'Первая',
+      targetRule: { kind: 'income', sourceId: B, percent: '10' },
+    }),
+    goalDto({ sortOrder: 1 }),
+  ];
+  accounts = [
+    acc(A, 'EUR', { balance: '900', goalId: OTHER, goalIds: [GOAL, OTHER] }),
+  ] as AccountDto[];
+  const { wrapper } = await mountAt(GoalPage, '/goals/' + GOAL, api());
+  mounted = wrapper;
+  await settle();
+  expect(get('goal-unavailable').text()).toContain('Пока нельзя разделить');
+  expect(find('goal-funded').exists()).toBe(false);
+  expect(find('goal-verdict').exists()).toBe(false);
+});
+
+it('does not use the fixed snapshot when the plan has no conversion rate', async () => {
+  goals = [
+    goalDto({
+      currency: 'RUB',
+      targetAmount: '98765',
+      targetRule: { kind: 'expenses', months: 3 },
+    }),
+  ];
+  const { wrapper } = await mountAt(
+    GoalPage,
+    '/goals/' + GOAL,
+    apiOf((p) => {
+      if (p === '/goals') return json(goals);
+      if (p === '/budgets')
+        return json([
+          {
+            id: B,
+            icon: null,
+            name: 'Еда',
+            monthlyLimit: '50',
+            currency: 'USD',
+            activeFrom: '2020-01-01',
+            activeTo: null,
+          },
+        ]);
+      return undefined;
+    }),
+  );
+  mounted = wrapper;
+  await settle();
+  expect(get('goal-unavailable').text()).toContain('не хватает курса');
+  expect(find('goal-of').exists()).toBe(false);
+});
