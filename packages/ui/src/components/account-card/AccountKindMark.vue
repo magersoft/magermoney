@@ -11,7 +11,7 @@ import type { Component } from 'vue';
 import { cardFillStyle, type CardFill } from './palette';
 import type { AccountKindName } from './kind-mark';
 
-const { kind, fill } = defineProps<{ kind: AccountKindName; fill?: CardFill }>();
+const { kind, fill = undefined } = defineProps<{ kind: AccountKindName; fill?: CardFill }>();
 
 const ICONS: Record<AccountKindName, Component> = {
   bank_account: LandmarkIcon,

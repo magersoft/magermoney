@@ -294,3 +294,72 @@ test('until the history of balances is there, Home says nothing that it would ta
   await expect(line).toContainText('Возможно, выплата уже на счёте', { timeout: 20_000 });
   await quiet();
 });
+
+test.describe('Home on short phones', () => {
+  test.use({ serviceWorkers: 'block', hasTouch: true, reducedMotion: 'reduce' });
+  for (const old of [false, true])
+    test(
+      'the account strip leaves the free amount reachable ' +
+        (old ? 'after an old balance' : 'on its own'),
+      async ({ page, person, environment }) => {
+        await paidAfterTheClose(person);
+        await page.route(environment.api + '/accounts', async (route) => {
+          const response = await route.fetch();
+          const rows = await response.json();
+          await route.fulfill({
+            response,
+            json: [
+              { ...rows[0], isSpending: true },
+              {
+                ...rows[0],
+                id: '21345321-1123-4234-8123-321453215431',
+                name: 'Reserve',
+                isSpending: false,
+                bank: 'Other',
+                balance: '0',
+                balanceDeclaredAt: old ? '2020-06-01T10:00:00Z' : rows[0].balanceDeclaredAt,
+              },
+            ],
+          });
+        });
+        await open(page, person);
+        await expect(page.getByTestId('dash-card')).toHaveCount(2);
+        await expect(page.getByTestId('old-balances')).toHaveCount(old ? 1 : 0);
+        await expect(headline(page)).toContainText('500');
+        for (const [width, height, budget] of [
+          [320, 568, 2290],
+          [360, 640, 2080],
+          [390, 844, 1900],
+        ] as const) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(async () => {
+            window.scrollTo(0, 0);
+            await document.fonts.ready;
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            );
+          });
+          const mayScroll = old && height < 700;
+          const visible = (ids: string[]) =>
+            page.evaluate((names) => {
+              const box = (id: string) =>
+                document.querySelector('[data-testid="' + id + '"]')!.getBoundingClientRect();
+              const top = Math.min(box('nav-pill').top, box('quick-add').top);
+              return names.every((id) => box(id).top >= 0 && box(id).bottom <= top);
+            }, ids);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollHeight),
+          ).toBeLessThanOrEqual(budget);
+          expect(
+            await visible(['dash-capital', 'dash-since', ...(old ? ['old-balances'] : [])]),
+          ).toBe(true);
+          expect(await page.evaluate(() => scrollY)).toBe(0);
+          if (mayScroll)
+            await headline(page).evaluate((el) =>
+              el.scrollIntoView({ block: 'center', behavior: 'instant' }),
+            );
+          expect(await visible(['vessel-headline'])).toBe(true);
+        }
+      },
+    );
+});

@@ -207,7 +207,7 @@ function keyboard(e: KeyboardEvent) {
             >{{ card.name }}</span
           >
           <span class="sr-only">, {{ card.details }}, </span>
-          <span v-if="card.lockup" class="@container mt-auto pt-[4px] leading-[1.375rem]">
+          <span v-if="card.lockup" class="balance @container mt-auto pt-[4px] leading-[1.375rem]">
             <span class="sr-only">{{ t('dashboard.accounts.balance') }} </span>
             <AmountLockup
               wrap
@@ -217,7 +217,7 @@ function keyboard(e: KeyboardEvent) {
               :style="{ '--ems': card.ems }"
             />
           </span>
-          <span v-else class="mt-auto pt-[4px] text-xs">{{ t('accounts.noBalance') }}</span>
+          <span v-else class="balance mt-auto pt-[4px] text-xs">{{ t('accounts.noBalance') }}</span>
         </RouterLink>
       </li>
       <li v-if="all">
@@ -278,9 +278,16 @@ function keyboard(e: KeyboardEvent) {
   margin-block: -8px -12px;
 }
 .low li {
-  min-height: 5.5rem;
+  min-height: 4.75rem;
+}
+.low .card-gloss {
+  padding-block: 6px;
+}
+.low .balance {
+  padding-top: 2px;
 }
 .low .name {
+  margin-top: 2px;
   -webkit-line-clamp: 1;
 }
 </style>

@@ -142,8 +142,8 @@ test('the close is reachable above the pill and every line fits at double text s
   });
   await page.goto('/');
   await person.openSession(page);
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 360 ? 640 : 844 });
     await page.goto('/');
     const link = page.getByTestId('vessel-action');
     await expect(page.getByTestId('dash-vessel')).toHaveAttribute('data-reason', /close$/);
@@ -155,7 +155,8 @@ test('the close is reachable above the pill and every line fits at double text s
     await page.evaluate(() => document.fonts.ready);
     const reasons = page.getByTestId('dash-since');
     expect((await reasons.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
-    await tapClose();
+    await tapClose(width === 320);
+    if (width === 360) continue;
     for (const [path, id] of [
       ['/close', 'close-account-'],
       ['/close', 'close-submit'],
@@ -185,9 +186,11 @@ test('the close is reachable above the pill and every line fits at double text s
     }
   }
 
-  async function tapClose() {
+  async function tapClose(scroll = false) {
     const link = page.getByTestId('vessel-action');
-    const point = await link.evaluate((el) => {
+    if (scroll)
+      await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const point = await link.evaluate((el, mayScroll) => {
       const r = el.getBoundingClientRect();
       const x = r.left + r.width / 2,
         y = r.top + r.height / 2;
@@ -204,10 +207,10 @@ test('the close is reachable above the pill and every line fits at double text s
           r.bottom <= upperEdge &&
           r.left >= 0 &&
           r.right <= innerWidth &&
-          scrollY === 0 &&
+          (mayScroll || scrollY === 0) &&
           el.contains(document.elementFromPoint(x, y)),
       };
-    });
+    }, scroll);
     expect(point.hit).toBe(true);
     await page.touchscreen.tap(point.x, point.y);
     await expect(page.getByTestId('close-next')).toBeVisible();
@@ -261,10 +264,21 @@ test('the close is reachable above the pill and every line fits at double text s
       }, ids);
     await expect.poll(order).toEqual({ ids, apart: true });
   }
-  // With a notice over the screen as well, 320 px has no room for it above the pill.
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.evaluate(() => scrollTo(0, 0));
-  await tapClose();
+  // The notice takes priority on short screens. Even there the whole button must be reachable.
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [390, 844],
+  ] as const) {
+    await phone(page, width, 100, height);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(page.getByTestId('unsaved-notice')).toBeVisible();
+    await tapClose(height < 700);
+    if (width !== 390) {
+      await page.goBack();
+      await expect(page.getByTestId('vessel-action')).toBeVisible();
+    }
+  }
 });
 
 test('large journal amounts, both names and the whole action fit their own cards', async ({
@@ -443,7 +457,7 @@ for (const [fault, source] of [
 
 /**
  * The demo is the longest Home there is: a month to close, a note on the rate,
- * six currencies in two rows and three pinned accounts. The usual one keeps
+ * six currencies in one folded row and three pinned accounts. The usual one keeps
  * within 1900 px at 390 (docs/design/direction.md, «Раскладка»).
  */
 test('the full Home fits its height budget', async ({ page, person }) => {
