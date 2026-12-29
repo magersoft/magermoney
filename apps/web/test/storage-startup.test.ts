@@ -75,7 +75,10 @@ it('stops startup before a session can claim unread data', async () => {
   const gate = cacheRestored.then(claim);
   const [stop, ready] = clientPersister(client);
   try {
-    await expect(gate).rejects.toThrow('Device cache unavailable');
+    await expect(gate).rejects.toMatchObject({
+      message: 'Device cache unavailable',
+      cause: { name: 'SecurityError' },
+    });
     await ready;
     expect(claim).not.toHaveBeenCalled();
   } finally {
@@ -213,3 +216,18 @@ it.each([
     client.clear();
   },
 );
+
+it.each(['storage', 'queue'])('distinguishes a silent %s at startup', async (step) => {
+  vi.useFakeTimers();
+  const open = vi.fn(() => ({}));
+  vi.stubGlobal('indexedDB', { open });
+  const tab = step === 'queue' ? startingTab(() => new Promise(() => {})) : undefined;
+  const device = createPersister(tab);
+  const failure = expect(device.restoreClient()).rejects.toMatchObject({
+    name: step === 'queue' ? 'QueueTimeoutError' : 'StorageTimeoutError',
+  });
+  await vi.advanceTimersByTimeAsync(5500);
+  await failure;
+  expect(open).toHaveBeenCalledTimes(tab ? 0 : 2);
+  tab?.close();
+});

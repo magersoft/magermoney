@@ -57,14 +57,12 @@ for (const failure of ['stall', 'denied'] as const) {
   });
 }
 
-for (const step of ['open', 'commit', 'locks'] as const) {
-  test(`a late ${step} cannot reclaim a write after recovery`, async ({
-    context,
-    page,
-    person,
-    environment,
-    whileOffline,
-  }) => {
+for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
+  const title =
+    step === 'connection'
+      ? 'two failed opens preserve the snapshot and retry sends the parked write once'
+      : `a late ${step} cannot reclaim a write after recovery`;
+  test(title, async ({ context, page, person, environment, whileOffline }) => {
     const account = await person.createAccount('Startup');
     const path = '/accounts/' + account.id;
     const balances = path + '/balances';
@@ -102,7 +100,7 @@ for (const step of ['open', 'commit', 'locks'] as const) {
         await expect(sheet).toBeHidden();
       };
     };
-    const counts = () =>
+    const snapshot = () =>
       page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           const open = indexedDB.open('keyval-store');
@@ -118,15 +116,16 @@ for (const step of ['open', 'commit', 'locks'] as const) {
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
           });
-          const state = JSON.parse(raw).clientState;
-          const cards = state.queries.find(
-            (q: { queryKey: string[] }) => q.queryKey[1] === 'unsaved',
-          );
-          return [state.mutations.length, cards?.state.data.length ?? 0];
+          return raw;
         } finally {
           db.close();
         }
       });
+    const counts = async () => {
+      const state = JSON.parse(await snapshot()).clientState;
+      const cards = state.queries.find((q: { queryKey: string[] }) => q.queryKey[1] === 'unsaved');
+      return [state.mutations.length, cards?.state.data.length ?? 0];
+    };
     const first = await prepare('17');
     await whileOffline(async () => {
       await first();
@@ -138,14 +137,42 @@ for (const step of ['open', 'commit', 'locks'] as const) {
     await page.reload();
     await expect(notice).toBeVisible();
     const next = await prepare('23');
+    let before: string | undefined;
     await whileOffline(async () => {
       await next();
       await expect.poll(counts).toEqual([1, 1]);
       expect(await posts()).toBe(1);
+      if (step === 'connection') before = await snapshot();
       await page.goto('about:blank');
     });
 
-    if (step !== 'open') {
+    if (step === 'connection') {
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('interrupted')) return;
+        sessionStorage.setItem('interrupted', 'true');
+        Object.defineProperty(window, 'indexedDB', { value: indexedDB });
+        const open = indexedDB.open.bind(indexedDB);
+        let attempts = 0;
+        indexedDB.open = (name, version) => {
+          if (name === 'keyval-store' && ++attempts <= 2) {
+            document.documentElement.dataset.attempts = String(attempts);
+            throw new DOMException('Connection lost', 'UnknownError');
+          }
+          return open(name, version);
+        };
+      });
+      await page.goto(path);
+      const retry = page.getByRole('button', { name: 'Повторить' });
+      await expect(retry).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-attempts', '2');
+      await expect(record).toHaveCount(0);
+      expect(await posts()).toBe(1);
+      expect((await snapshot()) === before).toBe(true);
+      await retry.click();
+      // The button reloads the document. Read IndexedDB in the new page.
+      await expect(record).toBeVisible({ timeout: 8000 });
+      await expect.poll(counts).toEqual([0, 1]);
+    } else if (step !== 'open') {
       await page.addInitScript((step) => {
         if (sessionStorage.getItem('interrupted')) return;
         sessionStorage.setItem('interrupted', 'true');

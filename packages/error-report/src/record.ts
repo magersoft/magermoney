@@ -44,6 +44,7 @@ export interface ErrorRecord {
   environment: string;
   at: number;
   type: string;
+  cacheError?: string;
   code?: string;
   message?: string;
   route?: string;
@@ -78,6 +79,19 @@ export function makeRecord(source: Source, failure: Failure): ErrorRecord {
   const type = error ? (error.name ?? 'Error') : 'Unknown';
   const code = knownCode(failure.code) ?? knownCode(error?.code, type);
   const message = knownMessage(failure.message) ?? knownMessage(error?.text);
+  // The startup gate reports a second error. Only read its immediate cause's
+  // allow-listed name, never its text, frames, or a further cause.
+  const cacheError = look(() => {
+    if (source.app !== 'web') return;
+    const cause =
+      failure.message === 'Could not restore the device cache'
+        ? failure.error
+        : failure.message === 'Device cache unavailable' && failure.error instanceof Error
+          ? failure.error.cause
+          : undefined;
+    if (cause instanceof Error || cause instanceof DOMException) return knownType(cause.name);
+    return undefined;
+  });
   const route = knownRoute(failure.route);
   const fileOf = (address: string) =>
     source.app === 'api' ? apiFile(address) : webFile(address, source.origin ?? '');
@@ -89,6 +103,7 @@ export function makeRecord(source: Source, failure: Failure): ErrorRecord {
     at,
     type,
     ...(code && { code }),
+    ...(cacheError && { cacheError }),
     ...(message && { message }),
     ...(route && { route }),
     ...(browser &&
