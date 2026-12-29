@@ -2,7 +2,11 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Fingers do not zoom the page (TASK-194). Safari does not listen to this, see `hold` below. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <title>Magermoney</title>
     <!-- The clock and the words of a start that takes too long. They need no file of the app (ADR 0029). -->
     <script>
@@ -14,6 +18,20 @@
           const theme = localStorage.getItem('theme');
           if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
         } catch {}
+        // Safari answers two fingers with a gesture of its own. A page that is zoomed already, kept
+        // so by a reload or by an older version, lets them through, or it could not be put back.
+        // Without a touch screen they are a trackpad's: that zoom belongs to the browser.
+        const view = window.visualViewport;
+        const look = () => root.toggleAttribute('data-zoomed', view?.scale > 1.01);
+        look();
+        view?.addEventListener('resize', look);
+        window.addEventListener('pageshow', look);
+        const hold = (event) => {
+          if (!('zoomed' in root.dataset) && matchMedia('(any-pointer: coarse)').matches)
+            event.preventDefault();
+        };
+        document.addEventListener('gesturestart', hold, { passive: false });
+        document.addEventListener('gesturechange', hold, { passive: false });
         // `slow` until something more exact is known: `failed`, `silent`.
         const say = (kind) => {
           const note = document.getElementById('slow-start');
@@ -108,6 +126,15 @@
       })();
     </script>
     <style>
+      /* Two fingers and a double tap do not zoom, one finger scrolls both ways. On every element,
+         for in Safari a list that scrolls by itself starts afresh. The first layer is the weakest:
+         whatever has a rule of its own keeps it. */
+      @layer touch {
+        :root:not([data-zoomed]),
+        :root:not([data-zoomed]) * {
+          touch-action: pan-x pan-y;
+        }
+      }
       :root {
         --start-paper: oklch(0.979 0.006 265);
         --start-ink: oklch(0.254 0.026 284);
