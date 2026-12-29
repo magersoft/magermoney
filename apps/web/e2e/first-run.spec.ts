@@ -390,6 +390,8 @@ test('a connection lost over a form keeps what is typed, and a reload over it go
     await page.goBack();
     await page.getByTestId('form-stay').click();
     await expect(name).toHaveValue('Отпуск');
+    // The question gives the cursor back; what is typed before that goes where it goes.
+    await expect(name).toBeFocused();
   });
   await page.locator('[data-testid="goal-target"] input').fill('1500');
   await press(page, 'form-submit');
