@@ -31,18 +31,21 @@ export function pushRoutes(deps: AppDeps) {
   });
   // A single-device cancellation capability also works after offline sign-out.
   r.post('/push/revoke', async (c) => {
-    const data = PushDevice.safeParse(await c.req.json());
+    const data = PushDevice.safeParse(await c.req.json().catch(() => null));
     if (!data.success) return c.json({}, 400);
     return c.json({ previous: await deps.push!.revoke(data.data) });
   });
   r.use('/push/*', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.post('/push/:action', async (c) => {
     const action = c.req.param('action');
-    const input: unknown = await c.req.json();
+    const input: unknown = await c.req.json().catch(() => null);
     const d = PushDevice.safeParse(input);
     if (!d.success) return c.json({}, 400);
     if (d.data.owner !== c.get('userId')) return c.json({}, 403);
-    if (action === 'state') return c.json(await deps.push!.state(d.data));
+    if (action === 'state') {
+      const state = await deps.push!.state(d.data);
+      return c.json({ ...state, scheduled: !!deps.pushCronSecret && state.scheduled });
+    }
     if (action === 'test') {
       const ok = await deps.push!.test(d.data);
       return c.json({ ok }, ok === null ? 404 : ok ? 200 : 502);

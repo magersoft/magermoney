@@ -1,5 +1,5 @@
 import { randomUUID, randomBytes, createECDH } from 'node:crypto';
-import { it, expect, afterAll } from 'vitest';
+import { it, expect, afterAll, vi } from 'vitest';
 import { createDb } from '../../src/shared/db/client.js';
 import { pgRepos } from '../../src/shared/db/pg-unit-of-work.js';
 import { createApp } from '../../src/app.js';
@@ -24,7 +24,7 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   let status = 201;
   const push = pushService(
     sql,
-    { ...generateVAPIDKeys(), subject: 'mailto:test@example.org', origin: 'https://example.org' },
+    { ...generateVAPIDKeys(), subject: 'https://example.org', origin: 'https://example.org' },
     async (endpoint) => {
       calls.push(endpoint);
       if (endpoint.endsWith('first')) throw new Error('one failed');
@@ -36,13 +36,15 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   );
   const post = (path: string, data: object, user = a) =>
     authed(app, 'POST', '/push/' + path, data, user);
-  const job = async (delta = 0) => {
+  const job = async (delta = 0, wrong = false) => {
     const stamp = String(Math.floor(at.getTime() / 1000) + delta);
     const [row] =
       await sql`select encode(extensions.hmac(${'POST /jobs/push ' + stamp}::text,'only-push'::text,'sha256'),'hex') as signature`;
     return app.request('/jobs/push', {
       method: 'POST',
-      headers: { authorization: 'Bearer ' + stamp + '.' + row!.signature },
+      headers: {
+        authorization: 'Bearer ' + stamp + '.' + (wrong ? '0'.repeat(64) : row!.signature),
+      },
     });
   };
   const device = (owner: string, tag: string) => ({
@@ -72,6 +74,8 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
     (await app.request('/jobs/push', { method: 'POST', headers: { authorization: 'Bearer cron' } }))
       .status,
   ).toBe(401);
+  expect((await job(0, true)).status).toBe(401);
+  expect((await app.request('/push/revoke', { method: 'POST', body: '{' })).status).toBe(400);
   expect((await job(-301)).status).toBe(401);
   expect((await job(301)).status).toBe(401);
   expect((await post('save', first)).status).toBe(200);
@@ -87,6 +91,9 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   });
   const config = (await (await post('state', first)).json()) as { current: { revision: string } };
   const update = { ...first, revision: config.current.revision };
+  const wrong = { ...update, revoke: randomUUID() };
+  expect(((await (await post('state', wrong)).json()) as { current: unknown }).current).toBeNull();
+  expect((await post('save', wrong)).status).toBe(409);
   expect((await post('save', update)).status).toBe(200);
   expect((await post('save', update)).status).toBe(409);
   expect((await Promise.all([job(), job()])).map((r) => r.status)).toEqual([200, 200]);
@@ -120,4 +127,94 @@ it('isolates owners, claims once across jobs, guards revisions and prunes dead e
   status = 404;
   expect((await post('test', again)).status).toBe(502);
   expect(await sql`select id from push_subscriptions where user_id=${a}`).toHaveLength(0);
+});
+
+it('bounds retries, protects replacement devices, verifies the heartbeat and evicts the oldest', async () => {
+  const user = randomUUID();
+  await sql`insert into auth.users(id) values (${user})`;
+  try {
+    await sql`insert into accounts(user_id,name,bank,country,currency,kind) values (${user},'One','Test','PT','EUR','bank_account')`;
+    const device = () => ({
+      owner: user,
+      id: randomUUID(),
+      revoke: randomUUID(),
+      revision: null,
+      preferences: {
+        zone: 'UTC',
+        hour: 10,
+        balances: true,
+        payday: true,
+        expenses: false,
+        details: false,
+        locale: 'ru' as const,
+      },
+      endpoint: 'https://web.push.apple.com/' + randomUUID(),
+      keys: {
+        auth: randomBytes(16).toString('base64url'),
+        p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+      },
+    });
+    const d = device();
+    const status = vi.fn(async () => 201);
+    const push = pushService(
+      sql,
+      { ...generateVAPIDKeys(), subject: 'https://example.org', origin: 'https://example.org' },
+      status,
+    );
+    const at = new Date('2026-06-02T09:59Z');
+    const reportError = vi.fn();
+    const deps = testDeps({ clock: new FixedClock(at), repos: pgRepos(sql), push, reportError });
+    const run = async (day: string) => {
+      at.setTime(Date.parse('2026-06-' + day + 'Z'));
+      return push.run(deps);
+    };
+    const row = await push.save(d);
+    const active = async () => (await push.state(d)).scheduled;
+    await sql`delete from push_schedule`;
+    expect(await active()).toBe(false);
+    await run('02T09:59');
+    expect(await active()).toBe(true);
+    await sql`update push_schedule set completed_at=now()-interval '46 minutes'`;
+    expect(await active()).toBe(false);
+    await run('02T13:00');
+    await run('02T23:45');
+    expect(status).not.toHaveBeenCalled();
+    status.mockResolvedValueOnce(500).mockResolvedValueOnce(429).mockResolvedValueOnce(503);
+    for (const minute of ['00', '15', '30', '45']) await run('03T10:' + minute);
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(await reportError.mock.calls[0]![0]).toEqual({
+      route: '/jobs/push',
+      code: 'PROVIDER_FAILED',
+      at: expect.any(Number),
+      error: null,
+    });
+    status.mockResolvedValueOnce(502);
+    expect(await run('04T12:30')).toEqual({ sent: 0, failed: 1 });
+    expect(await run('04T12:45')).toEqual({ sent: 1, failed: 0 });
+    const reads = vi.spyOn(deps.repos.incomeSources, 'list');
+    await run('04T12:50');
+    expect(reads).not.toHaveBeenCalled();
+    status.mockRejectedValueOnce(new Error('timeout'));
+    await run('11T10:00');
+    await run('11T10:15');
+    expect(status).toHaveBeenCalledTimes(6);
+    await sql`update push_subscriptions set endpoint='https://invalid.example/path' where id=${d.id}`;
+    await run('18T10:00');
+    expect(status).toHaveBeenCalledTimes(6);
+    const saved = await push.save({ ...d, revision: row!.revision });
+    status.mockImplementationOnce(async () => {
+      await push.save({ ...d, revision: saved!.revision, endpoint: device().endpoint });
+      return 410;
+    });
+    await run('25T10:00');
+    expect(status).toHaveBeenCalledTimes(7);
+    expect((await push.state(d)).current).not.toBeNull();
+    expect(await push.test(d)).toBe(true);
+    expect(await push.test(d)).toBeNull();
+    await Promise.all(Array.from({ length: 10 }, () => push.save(device())));
+    expect((await push.state(d)).current).toBeNull();
+    expect(await sql`select id from push_subscriptions where user_id=${user}`).toHaveLength(10);
+  } finally {
+    await sql`delete from auth.users where id=${user}`;
+  }
 });

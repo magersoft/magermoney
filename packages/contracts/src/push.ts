@@ -60,4 +60,8 @@ export const PushRegistration = PushDevice.extend({
 });
 export type Registration = z.infer<typeof PushRegistration>;
 export const PushState = z.object({ revision: z.uuid(), preferences: PushPreferences });
-export const PushConfig = z.object({ publicKey: z.string(), current: PushState.nullable() });
+export const PushConfig = z.object({
+  publicKey: z.string(),
+  scheduled: z.boolean(),
+  current: PushState.nullable(),
+});
