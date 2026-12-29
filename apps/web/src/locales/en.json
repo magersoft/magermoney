@@ -498,6 +498,7 @@
     }
   },
   "goals": {
+    "mode": "Target based on",
     "title": "Goals",
     "detailTitle": "Goal",
     "add": "New goal",
@@ -577,9 +578,9 @@
     "link": "Link an account",
     "linkOne": "Link",
     "linked": "Linked",
-    "linkHint": "An account can be linked to only one goal.",
+    "linkHint": "Shared accounts fund goals in priority order.",
     "takenBy": "Already linked to “{name}”",
-    "noFreeAccounts": "All accounts are linked to other goals. Unlink one first.",
+    "noFreeAccounts": "All accounts already fund other goals. You can share them here.",
     "release": "Unlink",
     "releaseNamed": "Unlink the account {name}",
     "form": {
@@ -600,7 +601,7 @@
       "saveFailed": "The goal wasn’t saved. Try again.",
       "accounts": "Accounts",
       "accountsNone": "None chosen",
-      "accountsHint": "Their balances count towards your goal immediately.",
+      "accountsHint": "Accounts can fund more than one goal.",
       "accountsTitle": "Accounts for this goal",
       "accountsDone": "Done",
       "accountsNotFree": "{names} is no longer available. Remove it or choose another account. | {names} are no longer available. Remove them or choose other accounts.",

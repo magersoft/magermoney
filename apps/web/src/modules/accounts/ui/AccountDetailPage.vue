@@ -91,6 +91,9 @@ import {
   useAccounts,
   useLastSeenAccount,
 } from '../application/use-accounts';
+import { useGoalRecords } from '@/modules/goals';
+import { goalPriority } from '@magermoney/domain';
+import { RouterLink } from 'vue-router';
 import { useAccountBalances } from '../application/use-account-balances';
 import {
   useArchiveAccount,
@@ -122,6 +125,7 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();
+
 const balanceOpen = ref(false);
 const transferOpen = ref(false);
 const periodOpen = ref(false);
@@ -132,6 +136,15 @@ const covered = computed(
 /* Deleted elsewhere, the account stays under an open sheet for as long as the sheet is open. */
 const { account: seen, gone } = useLastSeenAccount(id);
 const account = computed(() => (gone.value && !covered.value ? undefined : seen.value));
+const { dtos: goals } = useGoalRecords(
+  () => !!(account.value?.goalIds?.length || account.value?.goalId),
+);
+const goalNames = computed(() => {
+  const row = account.value;
+  if (!row) return [];
+  const ids = row.goalIds ?? (row.goalId ? [row.goalId] : []);
+  return goals.value.filter((g) => !g.archivedAt && ids.includes(g.id)).sort(goalPriority);
+});
 const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
 
 useRecordTitle(
@@ -472,6 +485,22 @@ async function del(record: AccountDto) {
           </DropdownMenu>
         </template>
       </AccountHero>
+      <nav
+        v-if="goalNames.length"
+        :aria-label="t('goals.title')"
+        class="flex flex-wrap items-center gap-x-4 text-sm"
+        data-testid="account-goals"
+      >
+        <span class="text-muted-foreground">{{ t('goals.title') }}</span>
+        <RouterLink
+          v-for="g in goalNames"
+          :key="g.id"
+          :to="{ name: 'goal', params: { id: g.id } }"
+          class="inline-flex min-h-11 items-center underline underline-offset-4 wrap-anywhere"
+        >
+          {{ g.name }}
+        </RouterLink>
+      </nav>
 
       <div
         class="grid grid-cols-[minmax(0,1fr)] gap-6 @2xl:grid-cols-2 @2xl:items-start @2xl:gap-8"

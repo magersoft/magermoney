@@ -161,6 +161,7 @@ export interface UnsavedLookup {
 export interface UnsavedLookups {
   accounts: UnsavedLookup;
   sources: UnsavedLookup;
+  goals?: readonly { id: string; name: string }[];
 }
 
 const KINDS: [MutationKey, UnsavedKind][] = [
@@ -240,8 +241,13 @@ const accountsIn = (record: unknown): string[] =>
 
 /** What a record does not say of its own values: the name of an account, and what it is kept in. */
 const sayBy =
-  ({ accounts }: UnsavedLookups): Say =>
+  ({ accounts, goals }: UnsavedLookups): Say =>
   (name, of) => {
+    if (name === 'goalIds' || name === 'goalId') {
+      const ids = Array.isArray(of[name]) ? of[name] : [of[name]];
+      const names = ids.map((id) => goals?.find((g) => g.id === id)?.name);
+      return names.length && names.every(Boolean) ? names.join(', ') : undefined;
+    }
     const at = (idIn: string) => accounts.list.find((a) => a.id === of[idIn]);
     if (name === 'accountId') {
       const account = at('accountId');

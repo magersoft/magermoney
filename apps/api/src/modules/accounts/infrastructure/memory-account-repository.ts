@@ -16,6 +16,8 @@ type Stored = Omit<
 
 export class MemoryAccountRepository implements AccountRepository {
   public rows: Stored[] = [];
+  private readonly legacy = new WeakMap<Stored, Set<string>>();
+  priority: (id: string) => number = () => 0;
   /** Transfer counts per account, set by MemoryTransferRepository. */
   public transferCounts = new Map<string, number>();
   /** How many inflows were credited to an account; MemoryInflowRepository plugs itself in here. */
@@ -62,6 +64,7 @@ export class MemoryAccountRepository implements AccountRepository {
       userId,
       archivedAt: null,
       goalId: null,
+      goalIds: [],
     };
     this.rows.push(row);
     if (opening)
@@ -78,23 +81,41 @@ export class MemoryAccountRepository implements AccountRepository {
   async update(userId: string, id: string, patch: AccountPatch) {
     const row = this.mine(userId).find((r) => r.id === id);
     if (!row) return null;
+    const legacy = this.legacy.get(row) ?? new Set<string>();
+    const ids = new Set(patch.goalIds ?? row.goalIds);
+    for (const id of legacy) if (!ids.has(id)) legacy.delete(id);
+    if (patch.goalId !== undefined && patch.goalId !== row.goalId) {
+      if (row.goalId && legacy.delete(row.goalId)) ids.delete(row.goalId);
+      if (patch.goalId && !ids.has(patch.goalId)) {
+        ids.add(patch.goalId);
+        legacy.add(patch.goalId);
+      }
+    }
+    this.legacy.set(row, legacy);
     Object.assign(row, patch, { version: nextVersion() });
+    if (patch.goalIds || patch.goalId !== undefined) {
+      row.goalIds = [...ids].sort();
+      row.goalId = [...row.goalIds].sort((a, b) => this.priority(a) - this.priority(b))[0] ?? null;
+    }
     return this.withBalance(row);
   }
   async listByGoal(userId: string, goalId: string) {
-    const rows = this.mine(userId).filter((r) => r.goalId === goalId);
+    const rows = this.mine(userId).filter(
+      (r) => r.goalIds?.includes(goalId) || r.goalId === goalId,
+    );
     return Promise.all(rows.map((r) => this.withBalance(r)));
   }
   async setGoal(userId: string, accountId: string, goalId: string | null) {
     const row = this.mine(userId).find((r) => r.id === accountId);
     if (!row) return null;
-    row.goalId = goalId;
-    row.version = nextVersion();
-    return this.withBalance(row);
+    return this.update(userId, accountId, { goalId });
   }
   async clearGoal(userId: string, goalId: string) {
-    const rows = this.mine(userId).filter((r) => r.goalId === goalId);
-    for (const r of rows) Object.assign(r, { goalId: null, version: nextVersion() });
+    const rows = this.mine(userId).filter(
+      (r) => r.goalIds?.includes(goalId) || r.goalId === goalId,
+    );
+    for (const r of rows)
+      await this.update(userId, r.id, { goalIds: (r.goalIds ?? []).filter((id) => id !== goalId) });
     return rows.length;
   }
   async setArchived(userId: string, id: string, archivedAt: string | null) {

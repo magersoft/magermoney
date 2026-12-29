@@ -8,10 +8,11 @@ import AssetFormPage from '../src/modules/assets/ui/AssetFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import { amountsSwitch, screen, stillClock } from './fixtures/hidden-amounts.js';
+import { sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
- * A new goal takes its accounts with it (Q-11): only free ones, all in one
+ * A new goal takes its accounts with it (Q-11): including shared ones, all in one
  * request, and what they hold is counted on the very next screen.
  */
 vi.mock('@magermoney/ui', async (importOriginal) => {
@@ -122,7 +123,7 @@ afterEach(() => {
 });
 
 describe('the accounts of a new goal', () => {
-  it('offers the free ones, says by what the rest are taken, and leaves out the archive', async () => {
+  it('offers the free ones first, names the other goals, and leaves out the archive', async () => {
     await open();
     expect(get('goal-accounts').text()).toContain('Не выбраны');
     await get('goal-accounts').get('button').trigger('click');
@@ -133,7 +134,7 @@ describe('the accounts of a new goal', () => {
       'Вклад',
       'Занятый',
     ]);
-    expect([A, B, TAKEN].map((id) => box(id).disabled)).toEqual([false, false, true]);
+    expect([A, B, TAKEN].map((id) => box(id).disabled)).toEqual([false, false, false]);
     expect(rows[2]!.text()).toContain('Уже привязан к цели «Машина»');
     expect(rows[0]!.text()).not.toContain('Уже привязан к цели');
   });
@@ -204,34 +205,34 @@ describe('the accounts of a new goal', () => {
 describe('a save that does not go through', () => {
   const refuse = (code: string) => () => json({ code, message: '' }, 409);
 
-  it.each([
-    ['account_already_linked', { goalId: OTHER }, 'Счёт уже привязан к другой цели'],
-    ['account_archived', { archivedAt: '2026-12-01T00:00:00.000Z' }, 'Счёт уже в архиве'],
-  ])('names the account that is gone by now: %s', async (code, change, words) => {
-    const router = await open();
-    await fill();
-    await pick(A, B);
-    answers = [
-      () => {
-        accounts = accounts.map((a) => (a.id === B ? { ...a, ...change } : a)) as AccountDto[];
-        return refuse(code)();
-      },
-    ];
-    await submit();
-    expect(goals).toHaveLength(1);
-    expect(router.currentRoute.value.path).toBe('/goals/new');
-    expect(get('goal-form').text()).toContain(words);
-    expect(get('goal-accounts').text()).toContain('Счёт «Вклад» больше не свободен');
-    expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
+  it.each([['account_archived', { archivedAt: '2026-12-01T00:00:00.000Z' }, 'Счёт уже в архиве']])(
+    'names the account that is gone by now: %s',
+    async (code, change, words) => {
+      const router = await open();
+      await fill();
+      await pick(A, B);
+      answers = [
+        () => {
+          accounts = accounts.map((a) => (a.id === B ? { ...a, ...change } : a)) as AccountDto[];
+          return refuse(code)();
+        },
+      ];
+      await submit();
+      expect(goals).toHaveLength(1);
+      expect(router.currentRoute.value.path).toBe('/goals/new');
+      expect(get('goal-form').text()).toContain(words);
+      expect(get('goal-accounts').text()).toContain('Счёт «Вклад» больше не свободен');
+      expect(document.activeElement).toBe(get('goal-accounts').get('button').element);
 
-    // It can be taken off, and the rest goes through as it was written.
-    await pick(B);
-    expect(get('goal-accounts').text()).not.toContain('больше не свободен');
-    await submit();
-    expect(sent[1]!.body).toMatchObject({ name: 'Отпуск', accountIds: [A] });
-    expect(sent[1]!.key).not.toBe(sent[0]!.key);
-    expect(router.currentRoute.value.path).toBe(`/goals/${GOAL}`);
-  });
+      // It can be taken off, and the rest goes through as it was written.
+      await pick(B);
+      expect(get('goal-accounts').text()).not.toContain('больше не свободен');
+      await submit();
+      expect(sent[1]!.body).toMatchObject({ name: 'Отпуск', accountIds: [A] });
+      expect(sent[1]!.key).not.toBe(sent[0]!.key);
+      expect(router.currentRoute.value.path).toBe(`/goals/${GOAL}`);
+    },
+  );
 
   const missing = () => json({ code: 'NOT_FOUND', message: 'account not found' }, 404);
   const deleted = 'Счёт «Вклад» удалён. Уберите его или выберите другой';
@@ -373,4 +374,164 @@ it.each([
   expect(disc.text()).toContain('Значок');
   // The name read aloud holds the word that is seen.
   expect(disc.attributes('aria-label')!.toLowerCase()).toContain('значок');
+});
+
+it('confirms the occupants seen when sharing an account', async () => {
+  await open();
+  await fill();
+  await pick(TAKEN);
+  expect(get('goal-preview').text()).toContain('Машина');
+  await submit();
+  expect(sent[0]!.body).toMatchObject({ accountIds: [TAKEN], sharedWith: { [TAKEN]: [OTHER] } });
+});
+
+it('explains an unknown share when a goal ahead of it loses its source', async () => {
+  goals = [
+    goalDto({
+      id: OTHER,
+      name: 'Первая',
+      targetRule: { kind: 'income', sourceId: B, percent: '10' },
+    }),
+    goalDto({ sortOrder: 1 }),
+  ];
+  accounts = [
+    acc(A, 'EUR', { balance: '900', goalId: OTHER, goalIds: [GOAL, OTHER] }),
+  ] as AccountDto[];
+  const { wrapper } = await mountAt(GoalPage, '/goals/' + GOAL, api());
+  mounted = wrapper;
+  await settle();
+  expect(get('goal-unavailable').text()).toContain('Пока нельзя разделить');
+  expect(get('goal-unavailable').get('a').attributes('href')).toContain(OTHER);
+  expect(find('goal-funded').exists()).toBe(false);
+  expect(find('goal-verdict').exists()).toBe(false);
+});
+
+it('does not use the fixed snapshot when the plan has no conversion rate', async () => {
+  goals = [
+    goalDto({
+      currency: 'RUB',
+      targetAmount: '98765',
+      targetRule: { kind: 'expenses', months: 3 },
+    }),
+  ];
+  const { wrapper } = await mountAt(
+    GoalPage,
+    '/goals/' + GOAL,
+    apiOf((p) => {
+      if (p === '/goals') return json(goals);
+      if (p === '/budgets')
+        return json([
+          {
+            id: B,
+            icon: null,
+            name: 'Еда',
+            monthlyLimit: '50',
+            currency: 'USD',
+            activeFrom: '2020-01-01',
+            activeTo: null,
+          },
+        ]);
+      return undefined;
+    }),
+  );
+  mounted = wrapper;
+  await settle();
+  expect(get('goal-unavailable').text()).toContain('не хватает курса');
+  expect(find('goal-of').exists()).toBe(false);
+});
+
+it('renames without requiring the missing source again', async () => {
+  goals = [goalDto({ targetRule: { kind: 'income', sourceId: OTHER, percent: '10' } })];
+  const sent: object[] = [];
+  const { wrapper } = await mountAt(
+    GoalFormPage,
+    '/goals/' + GOAL + '/edit',
+    apiOf((p, i) => {
+      if (p === '/goals') return json(goals);
+      if (p === '/goals/' + GOAL && i?.method === 'PATCH') {
+        sent.push(JSON.parse(String(i.body)));
+        return json(goals[0]);
+      }
+      return undefined;
+    }),
+  );
+  mounted = wrapper;
+  await settle();
+  await get('goal-name').get('input').setValue('Другое');
+  await submit();
+  expect(sent).toEqual([{ name: 'Другое' }]);
+});
+it('omits all shares as soon as the amounts are hidden', async () => {
+  goals.push(goalDto());
+  accounts = [
+    acc(A, 'EUR', { goalId: OTHER, goalIds: [OTHER, GOAL], balance: '3000' }),
+  ] as AccountDto[];
+  const { wrapper } = await mountAt(GoalPage, '/goals/' + GOAL, api(), {}, true);
+  mounted = wrapper;
+  await settle();
+  expect(find('goal-share').exists()).toBe(true);
+  amountsSwitch(true);
+  await settle();
+  expect(find('goal-share').exists()).toBe(false);
+  amountsSwitch(false);
+});
+
+it('shows the changed split and retries with the new links without losing input', async () => {
+  const router = await open();
+  await fill();
+  await pick(A, B);
+  answers = [
+    () => {
+      accounts = accounts.map((a) => (a.id === B ? { ...a, goalIds: [OTHER], goalId: OTHER } : a));
+      return json({ code: 'account_already_linked', message: '' }, 409);
+    },
+  ];
+  await submit();
+  expect(get('goal-accounts').text()).toContain(
+    'Привязки изменились. Проверьте суммы и нажмите «Создать цель» ещё раз.',
+  );
+  expect(get('goal-preview').text()).toContain('Машина');
+  await submit();
+  expect(sent[1]!.body).toMatchObject({
+    name: 'Отпуск',
+    accountIds: [A, B],
+    sharedWith: { [B]: [OTHER] },
+  });
+  expect(router.currentRoute.value.path).toBe('/goals/' + GOAL);
+});
+
+it('offers only personal sources in the annual take-home picker', async () => {
+  const personal = { ...sourceDto, activeFrom: '2020-01-01', separate: false };
+  const separate = { ...personal, id: OTHER, name: 'Other', separate: true, isPrimary: false };
+  const { wrapper } = await mountAt(
+    GoalFormPage,
+    '/goals/new',
+    apiOf((path) => (path === '/income-sources' ? json([personal, separate]) : undefined)),
+  );
+  mounted = wrapper;
+  await settle();
+  await get('goal-mode').get('select').setValue('income');
+  await settle();
+  const options = get('goal-source')
+    .findAll('option')
+    .map((o) => o.attributes('value'))
+    .filter(Boolean);
+  expect(options).toEqual([personal.id]);
+});
+
+it('summarises each goal once when two selected accounts fund the same goal', async () => {
+  accounts = [
+    acc(A, 'EUR', { goalId: OTHER, balance: '3500' }),
+    acc(B, 'EUR', { goalId: OTHER, balance: '3000' }),
+  ] as AccountDto[];
+  await open();
+  await fill();
+  await pick(A, B);
+  const lines = get('goal-preview')
+    .findAll('p')
+    .map((row) => row.text().replace(/\s/g, ' '));
+  expect(lines).toEqual([
+    'Машина: было € 6 500,00, станет € 5 000,00',
+    'Отпуск: было € 0,00, станет € 1 500,00',
+  ]);
 });

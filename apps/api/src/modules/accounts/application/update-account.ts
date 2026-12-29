@@ -17,15 +17,15 @@ const CARD_NULLS: AccountPatch = {
 };
 
 /**
- * Linking an Account to a Goal checks that no other Goal has it, so the check
- * and the write hold its row: of two Goals asking at once, one is refused. A
+ * Hold the account while checking the requested set of goals, or its
+ * single legacy slot, and while changing those links (ADR 0035). A
  * change of currency holds it too, and the new currency beside it, so neither a
  * balance nor the currency's removal slips in between the check and the write.
  */
 export const updateAccount =
   (deps: AccountDeps) =>
   (userId: string, id: string, input: UpdateAccountInput): ReturnType<ReturnType<typeof write>> =>
-    input.goalId || input.currency !== undefined
+    input.goalIds || input.goalId !== undefined || input.currency !== undefined
       ? deps.uow(async (repos) => {
           await repos.accounts.lock(userId, [id]);
           return write({ ...deps, repos, uow: (fn) => fn(repos) })(userId, id, input);
@@ -56,6 +56,22 @@ const write =
           'The currency cannot change once balances are recorded',
         ),
       );
+    const selected = input.goalIds && new Set(input.goalIds);
+    if (selected) {
+      for (const goalId of selected) {
+        const goal = await deps.repos.goals.findById(userId, goalId);
+        if (!goal) return err(new NotFoundError('goal'));
+        if (goal.archivedAt !== null) {
+          // A legacy archive cleared only goal_id. Retire that stale link on
+          // the next explicit edit, but still refuse a new link to an archive.
+          if (!current.goalIds?.includes(goalId))
+            return err(new ConflictError('goal_archived', 'That goal is archived'));
+          selected.delete(goalId);
+        }
+        if (current.archivedAt !== null && !current.goalIds?.includes(goalId))
+          return err(new ConflictError('account_archived', 'That account is archived'));
+      }
+    }
     if (input.goalId !== undefined && input.goalId !== null) {
       const goal = await deps.repos.goals.findById(userId, input.goalId);
       if (!goal) return err(new NotFoundError('goal'));
@@ -77,8 +93,10 @@ const write =
     }
     const kind = input.kind ?? current.kind;
     const patch = { ...input, ...(kind === 'card' ? {} : CARD_NULLS) } as AccountPatch;
+    if (selected) patch.goalIds = [...selected].sort();
     const row = await deps.repos.accounts.update(userId, id, patch);
     if (!row) return err(new NotFoundError('account'));
+    if (patch.goalIds?.length === 1) await stampFromSameCurrency(deps)(userId, patch.goalIds[0]!);
     if (input.goalId) await stampFromSameCurrency(deps)(userId, input.goalId);
     return ok(toAccountDto(row));
   };

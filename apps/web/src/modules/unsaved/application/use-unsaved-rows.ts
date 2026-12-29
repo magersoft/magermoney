@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
+import { useGoalRecords } from '@/modules/goals';
 import { useIncomeSources, useNamedSources } from '@/modules/income';
 import type { UnsavedWrite } from '@/shared/api/unsaved-writes';
 import type { ScreenState } from '@/shared/query/screen-state';
@@ -20,6 +21,11 @@ export function useUnsavedRows(writes: ComputedRef<UnsavedWrite[]>): {
   problems: ComputedRef<UnsavedProblem[]>;
 } {
   const { accounts } = useAccounts();
+  const { dtos: goals } = useGoalRecords(() =>
+    writes.value.some(
+      (w) => w.changed?.fields.some((k) => k === 'goalIds' || k === 'goalId') ?? false,
+    ),
+  );
   const { dtos: sources } = useIncomeSources();
   const names = computed(() => namedBy(writes.value));
   const ofAccounts = useNamedAccounts(() => names.value.accounts);
@@ -35,6 +41,7 @@ export function useUnsavedRows(writes: ComputedRef<UnsavedWrite[]>): {
   return {
     rows: computed(() => {
       const lookups = {
+        goals: goals.value,
         accounts: { list: accounts.value, gone: ofAccounts.gone },
         sources: { list: sources.value, gone: ofSources.gone },
       };

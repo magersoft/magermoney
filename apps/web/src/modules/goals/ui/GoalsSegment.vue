@@ -14,26 +14,51 @@
  * all the ones that are reached: nothing is left to do about those. That they
  * are is told by amounts, so while they are hidden the dates alone decide.
  */
-import { computed, watch } from 'vue';
+import { computed, watch, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
-import { Button, Skeleton, amountsHidden, listStagger } from '@magermoney/ui';
-import { goalReached, type GoalProgress } from '@magermoney/domain';
+import {
+  useToast,
+  revealFirst,
+  Button,
+  Skeleton,
+  amountsHidden,
+  listStagger,
+} from '@magermoney/ui';
+import { goalPriority, goalReached, type GoalProgress } from '@magermoney/domain';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import { ratesKey, useRates } from '@/modules/rates';
+import { links, splitOf } from '../application/funding';
 import { progressOf } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
+import { useUpdateGoal } from '../application/use-goal-mutations';
+import { errorKeyFor } from '@/shared/api/error-messages';
 import GoalCard from './GoalCard.vue';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
 
 const { t } = useI18n();
-const { goals } = useGoals();
+const { goals, dtos } = useGoals();
+const { update, isPending } = useUpdateGoal();
+const { toast } = useToast();
+const priority = computed(() => dtos.value.filter((g) => !g.archivedAt).sort(goalPriority));
+const list = useTemplateRef('list');
+async function promote(id: string) {
+  const row = priority.value.find((g) => g.id === id);
+  if (!row || !revealFirst() || isPending.value) return;
+  try {
+    await update(id, { sortOrder: priority.value[0]!.sortOrder - 1 }, row);
+    await nextTick();
+    list.value?.querySelector<HTMLElement>('li')?.focus();
+  } catch (e) {
+    toast.error(() => t(errorKeyFor(e, 'goals.form.saveFailed')));
+  }
+}
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const accounts = useAccounts();
 const rates = useRates();
@@ -62,8 +87,15 @@ watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 const progressById = computed(() => {
   if (!accounts.isLoaded.value) return new Map<string, GoalProgress | undefined>();
   const table = rates.table.value;
+  const split =
+    table && !amountsHidden()
+      ? splitOf(active.value, accounts.accounts.value, table, registry.value)
+      : undefined;
   return new Map(
-    active.value.map((g) => [g.id, progressOf(g, accounts.accounts.value, table, registry.value)]),
+    active.value.map((g) => [
+      g.id,
+      progressOf(g, accounts.accounts.value, table, registry.value, split),
+    ]),
   );
 });
 const listed = computed(() => {
@@ -74,7 +106,8 @@ const listed = computed(() => {
   };
   return [...active.value].sort((a, b) => done(a.id) - done(b.id));
 });
-const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goalId === goalId);
+const linkedOf = (goalId: string) =>
+  accounts.accounts.value.filter((a) => links(a).includes(goalId));
 </script>
 
 <template>
@@ -123,6 +156,34 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
         :pending="progressRetrying"
         @retry="retryProgress"
       />
+      <details v-if="priority.length > 1" class="text-sm" data-testid="goal-priority">
+        <summary class="cursor-pointer py-3 font-medium">
+          {{ t('goals.priority') }}
+        </summary>
+        <p class="text-muted-foreground pb-2">
+          {{ t('goals.priorityHint') }}
+        </p>
+        <ol ref="list" class="divide-line divide-y" aria-live="polite">
+          <li
+            v-for="(g, i) in priority"
+            :key="g.id"
+            tabindex="-1"
+            class="flex min-h-11 flex-wrap items-center justify-between gap-x-2"
+          >
+            <span class="min-w-0 flex-[1_1_7rem] wrap-anywhere">{{ i + 1 }}. {{ g.name }}</span>
+            <Button
+              v-if="i"
+              variant="ghost"
+              class="min-h-11"
+              :disabled="isPending"
+              :aria-label="t('goals.firstNamed', { name: g.name })"
+              @click="promote(g.id)"
+            >
+              {{ t('goals.first') }}
+            </Button>
+          </li>
+        </ol>
+      </details>
       <ul class="flex list-none flex-col gap-3 p-0">
         <Motion v-for="(g, i) in listed" :key="g.id" as="li" v-bind="listStagger(i)">
           <RouterLink
@@ -130,9 +191,14 @@ const linkedOf = (goalId: string) => accounts.accounts.value.filter((a) => a.goa
             class="block rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <GoalCard
-              :goal="g"
+              :goal="
+                !g.issue && rates.table.value && accounts.isLoaded.value && !progressById.get(g.id)
+                  ? { ...g, issue: 'split' }
+                  : g
+              "
               :progress="progressById.get(g.id)"
               :progress-unavailable="hasReadProblem(progressState)"
+              :rank="priority.findIndex((p) => p.id === g.id) + 1"
               :linked="linkedOf(g.id)"
             />
           </RouterLink>

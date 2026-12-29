@@ -6,8 +6,7 @@
  *
  * Linking is done from this side rather than from the account's screen because
  * the question a person is answering is "what pays for this", not "what is this
- * account for". An account funds at most one goal, so the picker offers only
- * the free ones and the ones already here.
+ * account for". Shared balances are shown in goal order.
  */
 import { computed, ref } from 'vue';
 import { PencilIcon } from '@lucide/vue';
@@ -17,7 +16,8 @@ import { ratesKey } from '@/modules/rates';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
-import { useRoute, useRouter } from 'vue-router';
+import { formatOwnMoney } from '@/shared/money/format';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   AmountLockup,
   Button,
@@ -35,6 +35,10 @@ import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-mes
 import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
+import { links } from '../application/funding';
+import { ApiError } from '@/shared/api/client';
+import { useShares, linkChange } from './use-shares';
+import { formatDay } from '@/shared/dates/format';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import GoalSummary from './GoalSummary.vue';
@@ -50,10 +54,12 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 
 const id = computed(() => String(route.params.id));
 const { goals, dtos } = useGoals();
+const { shares } = useShares();
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const dto = computed(() => dtos.value.find((g) => g.id === id.value));
-const { progress } = useGoalProgress(goal);
+const { progress, blocked } = useGoalProgress(goal);
+const issue = computed(() => goal.value?.issue ?? (blocked.value ? 'split' : undefined));
 const {
   state: ratesState,
   retry: retryRates,
@@ -72,7 +78,7 @@ const {
 const { update } = useUpdateAccount();
 const { archive, isPending: deleting } = useArchiveGoal();
 
-const linked = computed(() => accounts.accounts.value.filter((a) => a.goalId === id.value));
+const linked = computed(() => accounts.accounts.value.filter((a) => links(a).includes(id.value)));
 const picking = ref(false);
 const question = useDeleteQuestion<GoalDto>();
 const missing = computed(() => state.value === 'ready' && !goal.value);
@@ -94,10 +100,16 @@ async function release(accountId: string) {
   const account = linked.value.find((a) => a.id === accountId);
   if (!account || !revealFirst()) return;
   try {
-    const outcome = await update(accountId, { goalId: null }, account);
+    const outcome = await update(accountId, linkChange(account, id.value), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
   } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.releaseFailed')));
+    toast.error(() =>
+      t(
+        e instanceof ApiError && e.code === 'unsupported_goal_links'
+          ? 'goals.oldLink'
+          : errorKeyFor(e, 'goals.releaseFailed'),
+      ),
+    );
   }
 }
 
@@ -165,12 +177,33 @@ async function deleteGoal(record: GoalDto) {
     </p>
 
     <template v-else-if="goal">
+      <p v-if="issue && issue !== 'hidden'" role="status" data-testid="goal-unavailable">
+        <template v-if="issue === 'split' && blocked && !amountsHidden()">
+          {{ t('goals.knownTarget', { amount: formatOwnMoney(goal.target, amountLocale) }) }}
+          {{ t('goals.checkGoal') }}
+          <RouterLink
+            v-if="blocked.id !== goal.id"
+            class="underline"
+            :to="{ name: 'goal', params: { id: blocked.id } }"
+          >
+            {{ blocked.name }}
+          </RouterLink>
+          <span v-else>{{ blocked.name }}</span>
+        </template>
+        <template v-else>
+          {{ t('goals.issue.' + issue) }}
+        </template>
+      </p>
       <GoalSummary
+        v-else-if="!issue"
         :goal="goal"
         :progress="progress"
         :linked="linked"
         :progress-unavailable="hasReadProblem(ratesState) || hasReadProblem(fundingState)"
       />
+      <p v-else-if="goal.targetDate" class="text-muted-foreground text-sm">
+        {{ t('goals.outlook.by', { date: formatDay(goal.targetDate, amountLocale) }) }}
+      </p>
       <ReadProblem
         v-if="hasReadProblem(ratesState) && !hasReadProblem(fundingState)"
         :state="ratesState"
@@ -219,6 +252,13 @@ async function deleteGoal(record: GoalDto) {
                   :locale="amountLocale"
                   class="self-start text-sm"
                 />
+                <span
+                  v-for="line in shares(a)"
+                  :key="line.id"
+                  class="text-sm wrap-anywhere tabular-nums"
+                  data-testid="goal-share"
+                  >{{ line.name }} · {{ line.text }}</span
+                >
                 <span class="text-muted-foreground text-xs">
                   {{ a.bank }}
                   <span v-if="a.archivedAt" :data-testid="`goal-archived-${a.id}`"
@@ -270,7 +310,7 @@ async function deleteGoal(record: GoalDto) {
         :body="deleteBody"
         :confirm="t('goals.delete')"
         :cancel="t('goals.cancel')"
-        :names="['targetAmount', 'targetDate']"
+        :names="dto?.targetRule ? ['targetDate'] : ['targetAmount', 'targetDate']"
         destructive
         :busy="deleting"
         testid="goal-delete"

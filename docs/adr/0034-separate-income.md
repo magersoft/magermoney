@@ -54,3 +54,10 @@ Older clients still count all receipts. Refresh them before using separate
 income. An old server cannot enforce the credit rule, so keep the new API
 in place if rolling the UI back.
 No snapshot, queued write or previous receipt is migrated.
+
+## Goal targets
+
+A separate source cannot supply a goal target (ADR 0035). The picker omits
+it and the API refuses a new reference with `separate_income_source`.
+If the source becomes separate later, the goal keeps its rule and explains
+why the amount is unavailable. Its name, icon and deadline can still change.

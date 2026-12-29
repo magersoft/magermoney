@@ -11,6 +11,7 @@ it('every reader of receipts or sources chooses how it treats separate income (T
     /\buse(?:Inflows|IncomeSources)\s*\(/.test(readFileSync(join(root, f), 'utf8')),
   );
   const personal = [
+    'goals/application/use-goal-target.ts',
     'dashboard/application/use-dashboard.ts',
     'income/application/use-expected-payout.ts',
     'income/application/use-unsaved-inflow.ts',

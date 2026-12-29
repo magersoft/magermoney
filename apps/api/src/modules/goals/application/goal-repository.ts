@@ -1,4 +1,4 @@
-import type { MarkColor } from '@magermoney/domain';
+import type { GoalRule, MarkColor } from '@magermoney/domain';
 
 export interface GoalRow {
   /** Which state of the row this is; the repository says it (ADR 0031). */
@@ -10,6 +10,7 @@ export interface GoalRow {
   /** A card-palette colour name; the check constraint holds the list. */
   color: MarkColor | null;
   targetAmount: string;
+  targetRule?: GoalRule | null | undefined;
   currency: string;
   targetDate: string | null; // YYYY-MM-DD
   /** Stamped once, by the server, when the goal is first funded. Never cleared by a falling rate. */

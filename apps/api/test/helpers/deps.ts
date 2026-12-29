@@ -46,6 +46,8 @@ export function memoryRepos(
 ) {
   const balances = new MemoryBalanceRepository();
   const accounts = new MemoryAccountRepository(balances);
+  const goals = new MemoryGoalRepository();
+  accounts.priority = (id) => goals.rows.find((g) => g.id === id)?.sortOrder ?? 0;
   const transfers = new MemoryTransferRepository(accounts);
   const incomeSources = new MemoryIncomeSourceRepository();
   const inflows = new MemoryInflowRepository(incomeSources, accounts);
@@ -63,7 +65,7 @@ export function memoryRepos(
     expenseCategories,
     expenses,
     budgets: new MemoryBudgetRepository(),
-    goals: new MemoryGoalRepository(),
+    goals,
     assets: new MemoryAssetRepository(valuations),
     valuations,
     snapshots: new MemorySnapshotRepository(accounts),

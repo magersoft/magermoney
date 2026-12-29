@@ -1,3 +1,5 @@
+import enFunding from '../src/locales/funding.en.json';
+import ruFunding from '../src/locales/funding.ru.json';
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
@@ -14,8 +16,18 @@ type Dictionary = { [key: string]: string | Dictionary };
 
 // The words of the vessel come with Home (`useVesselWords`), and the countries with the
 // screens that name them (`useCountryWords`), not with the entry.
-const ru = { ...ruEntry, ...ruCountry, dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard } };
-const en = { ...enEntry, ...enCountry, dashboard: { ...enEntry.dashboard, ...enVessel.dashboard } };
+const ru = {
+  ...ruEntry,
+  ...ruCountry,
+  goals: { ...ruEntry.goals, ...ruFunding.goals },
+  dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard },
+};
+const en = {
+  ...enEntry,
+  ...enCountry,
+  goals: { ...enEntry.goals, ...enFunding.goals },
+  dashboard: { ...enEntry.dashboard, ...enVessel.dashboard },
+};
 
 function leaves(dictionary: Dictionary, prefix = ''): Map<string, string> {
   const entries = Object.entries(dictionary).flatMap(([name, value]): [string, string][] => {
@@ -121,7 +133,20 @@ describe('locale messages', () => {
 
   it('covers literal calls and dynamic families with non-empty, matching messages', () => {
     expect(
-      translationIssues({ en, ru }, [...appTranslationKeys(), ...dynamicTranslationKeys]),
+      translationIssues({ en, ru }, [
+        ...appTranslationKeys(),
+        ...dynamicTranslationKeys,
+        ...[
+          'fixed',
+          'expenses',
+          'income',
+          'issue.source',
+          'issue.rate',
+          'issue.empty',
+          'issue.pending',
+          'issue.split',
+        ].map((key) => 'goals.' + key),
+      ]),
     ).toEqual([]);
   });
 

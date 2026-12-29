@@ -31,3 +31,4 @@ export * from './plan-read-models.js';
 export * from './outflows-to-date.js';
 export * from './plan-progress.js';
 export * from './same-value.js';
+export * from './goal-funding.js';

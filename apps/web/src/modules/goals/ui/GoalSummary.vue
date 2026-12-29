@@ -8,19 +8,20 @@ import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import type { AccountDto } from '@magermoney/contracts';
-import { compareMonths, firstDayOf, type Goal, type GoalProgress } from '@magermoney/domain';
+import { compareMonths, firstDayOf, type GoalProgress } from '@magermoney/domain';
 import { HeroAmount, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { RateNote, oldestRate, useRates } from '@/modules/rates';
 import { formatMonthName, formatMonthOf, type DateLocale } from '@/shared/dates/format';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
 import { formatOwnMoney } from '@/shared/money/format';
+import type { FundingGoal } from '../application/funding';
 import GoalRelief from './GoalRelief.vue';
 import GoalVerdict from './GoalVerdict.vue';
 import { useGoalStory } from './use-goal-story';
 
 const props = defineProps<{
-  goal: Goal;
+  goal: FundingGoal;
   progress: GoalProgress | undefined;
   progressUnavailable?: boolean;
   linked: AccountDto[];
@@ -109,6 +110,13 @@ const drawn = computed(
           </template>
         </i18n-t>
       </template>
+      <p
+        v-if="goal.basis"
+        class="text-muted-foreground text-sm wrap-anywhere"
+        data-testid="goal-basis-rule"
+      >
+        {{ goal.basis }}
+      </p>
       <p v-if="deadline" class="text-muted-foreground text-sm" data-testid="goal-deadline">
         {{ deadline.whole }}
       </p>

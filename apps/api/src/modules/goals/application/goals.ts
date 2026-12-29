@@ -1,5 +1,11 @@
 import { err, ok, type Result } from 'neverthrow';
-import { Decimal, UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
+import {
+  coversTarget,
+  Decimal,
+  UnknownCurrencyError,
+  type Clock,
+  type CurrencyLookup,
+} from '@magermoney/domain';
 import {
   RECORD_CHANGED,
   type GoalDto,
@@ -47,8 +53,8 @@ export const getGoal =
 /**
  * A Goal and the Accounts that fund it from the start are one write: a failure
  * between them would leave a Goal nothing is saved on, and a person who tries
- * again would have two. The rows are held while they are checked, so an Account
- * asked for by two Goals at once goes to one, and the other is not made.
+ * again would have two. Check the names seen while the accounts are held.
+ * Older clients only ask for accounts that were free when they saw them.
  */
 export const createGoal =
   (deps: GoalDeps) =>
@@ -58,6 +64,7 @@ export const createGoal =
       icon: input.icon ?? null,
       color: input.color ?? null,
       targetAmount: input.targetAmount,
+      targetRule: input.targetRule ?? null,
       currency: input.currency,
       targetDate: input.targetDate ?? null,
       achievedAt: null,
@@ -73,15 +80,41 @@ export const createGoal =
       if (accounts.length !== ids.length) return err(new NotFoundError('account'));
       if (accounts.some((a) => a.archivedAt !== null))
         return err(new ConflictError('account_archived', 'An archived account funds no goal'));
-      if (accounts.some((a) => a.goalId !== null))
+      if (
+        accounts.some((a) => {
+          const linked = a.goalIds ?? (a.goalId ? [a.goalId] : []);
+          const seen = input.sharedWith?.[a.id] ?? [];
+          return linked.length !== seen.length || linked.some((id) => !seen.includes(id));
+        })
+      )
         return err(
           new ConflictError('account_already_linked', 'That account already funds another goal'),
         );
+      if (data.targetRule?.kind === 'income') {
+        const source = await repos.incomeSources.hold(userId, data.targetRule.sourceId, true);
+        if (!source) return err(new NotFoundError('income source'));
+        if (source.separate)
+          return err(
+            new ValidationError('A goal requires personal income', 'separate_income_source'),
+          );
+      }
       const entered = await enterCurrency(repos, userId, data.currency);
       if (entered.isErr()) return err(entered.error);
+      data.sortOrder = (await repos.goals.list(userId)).reduce(
+        (next, g) => Math.max(next, g.sortOrder + 1),
+        0,
+      );
       const goal = await repos.goals.insert(userId, data);
       if (ids.length === 0) return ok(toGoalDto(goal));
-      for (const id of ids) await repos.accounts.setGoal(userId, id, goal.id);
+      for (const a of accounts) {
+        // Even an empty preview identifies a new client. A parked legacy
+        // unlink must not take away the new link on an otherwise free account.
+        if (input.sharedWith !== undefined)
+          await repos.accounts.update(userId, a.id, {
+            goalIds: [...(a.goalIds ?? []), goal.id].sort(),
+          });
+        else await repos.accounts.setGoal(userId, a.id, goal.id);
+      }
       await stampFromSameCurrency({ ...deps, repos })(userId, goal.id);
       return ok(toGoalDto((await repos.goals.findById(userId, goal.id))!));
     });
@@ -89,6 +122,8 @@ export const createGoal =
 
 const toPatch = (input: UpdateGoalInput): GoalPatch => {
   const patch: GoalPatch = {};
+  if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder;
+  if (input.targetRule !== undefined) patch.targetRule = input.targetRule;
   if (input.name !== undefined) patch.name = input.name.trim();
   if (input.icon !== undefined) patch.icon = input.icon;
   if (input.color !== undefined) patch.color = input.color;
@@ -136,6 +171,7 @@ export const updateGoal =
 
     /* The stamp was for the amount it aimed at then. Its owner may still set it in the same write. */
     const aimsElsewhere =
+      patch.targetRule !== undefined ||
       (patch.currency !== undefined && patch.currency !== current.currency) ||
       (patch.targetAmount !== undefined &&
         !new Decimal(patch.targetAmount).eq(current.targetAmount));
@@ -143,13 +179,21 @@ export const updateGoal =
 
     const isArchiving = patch.archivedAt != null && current.archivedAt === null;
     return deps.uow(async (repos): Promise<Result<GoalDto, GoalFailure>> => {
+      if (isArchiving || patch.sortOrder !== undefined) await repos.accounts.lockAll(userId);
       if (isArchiving) {
-        await repos.accounts.lockAll(userId);
         if (!(await wereNamed(repos, userId, id, input.releases)))
           return err(
             new ConflictError(RECORD_CHANGED, 'An account was linked to the goal since', {
               current: toGoalDto((await repos.goals.findById(userId, id)) ?? current),
             }),
+          );
+      }
+      if (patch.targetRule?.kind === 'income') {
+        const source = await repos.incomeSources.hold(userId, patch.targetRule.sourceId, true);
+        if (!source) return err(new NotFoundError('income source'));
+        if (source.separate)
+          return err(
+            new ValidationError('A goal requires personal income', 'separate_income_source'),
           );
       }
       if (patch.currency !== undefined || patch.archivedAt === null) {
@@ -168,25 +212,14 @@ export const updateGoal =
       }
       const row = await repos.goals.update(userId, id, patch);
       if (isArchiving) await repos.accounts.clearGoal(userId, id);
+      else if (row && patch.sortOrder !== undefined) {
+        for (const account of await repos.accounts.listByGoal(userId, id)) {
+          if (account.goalIds && account.goalIds.length > 1)
+            await repos.accounts.update(userId, account.id, { goalIds: account.goalIds });
+        }
+      }
       return row ? ok(toGoalDto(row)) : err(new NotFoundError('goal'));
     });
-  };
-
-/**
- * Called after any write that can change what a Goal holds. It only ever writes
- * the stamp, and only when it is absent: a rate moving back down must not undo
- * a goal the owner has already celebrated.
- *
- * The funded amount must already be in the Goal's own currency — the API has no
- * rate table in a request path and never guesses one.
- */
-export const stampAchieved =
-  (deps: GoalDeps) =>
-  async (userId: string, goalId: string, funded: Decimal): Promise<void> => {
-    const goal = await deps.repos.goals.findById(userId, goalId);
-    if (!goal || goal.achievedAt !== null) return;
-    if (funded.lt(new Decimal(goal.targetAmount))) return;
-    await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
   };
 
 /**
@@ -205,27 +238,30 @@ export const stampFromSameCurrency =
   (deps: GoalDeps) =>
   async (userId: string, goalId: string): Promise<void> => {
     const goal = await deps.repos.goals.findById(userId, goalId);
-    if (!goal || goal.achievedAt !== null) return;
-    const linked = (await deps.repos.accounts.listByGoal(userId, goalId))
+    if (!goal || goal.targetRule || goal.achievedAt !== null) return;
+    const accounts = await deps.repos.accounts.listByGoal(userId, goalId);
+    if (accounts.some((a) => (a.goalIds?.length ?? 0) > 1)) return;
+    const linked = accounts
       .filter((a) => a.archivedAt === null)
       .map((a) => ({ currency: a.currency, balance: new Decimal(a.balance ?? '0') }));
     if (linked.some((a) => a.currency !== goal.currency && a.balance.lt(0))) return;
     const funded = linked
       .filter((a) => a.currency === goal.currency)
       .reduce((sum, a) => sum.plus(a.balance), new Decimal(0));
-    await stampAchieved(deps)(userId, goalId, funded);
+    if (coversTarget(new Decimal(goal.targetAmount).minus(funded)))
+      await deps.repos.goals.update(userId, goalId, { achievedAt: deps.clock.now().toISOString() });
   };
 
 /**
- * Deleting a goal releases its accounts: the foreign key nulls `goal_id`. That changes them
- * as any other write does, so they are held first; an account on its way to this goal waits,
- * and finds that there is none.
+ * Release only this goal's links, advancing account versions as on archive.
+ * An account on its way to the goal waits, then finds that there is none.
  */
 export const deleteGoal =
   (deps: GoalDeps) =>
   (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
     deps.uow(async (repos) => {
       await repos.accounts.lockAll(userId);
+      await repos.accounts.clearGoal(userId, id);
       return (await repos.goals.delete(userId, id))
         ? ok(undefined)
         : err(new NotFoundError('goal'));

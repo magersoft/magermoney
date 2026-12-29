@@ -22,6 +22,7 @@ import { useIntent } from '@/shared/api/idempotency';
 import { refreshed } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { goalsApi } from '../infrastructure/goals-api';
+import { links } from './funding';
 import { GOALS_KEY } from './use-goals';
 
 export function useCreateGoal() {
@@ -35,7 +36,15 @@ export function useCreateGoal() {
       /* The goal's screen counts what its accounts hold, and it opens before a slow list does. */
       const mine = new Set(input.accountIds);
       qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
-        list?.map((a) => (mine.has(a.id) ? { ...a, goalId: goal.id } : a)),
+        list?.map((a) =>
+          mine.has(a.id)
+            ? {
+                ...a,
+                goalId: input.sharedWith !== undefined ? a.goalId : goal.id,
+                goalIds: [...new Set([...links(a), goal.id])].sort(),
+              }
+            : a,
+        ),
       );
     },
     /* After a refusal too: it is the accounts that are not what the form took them for. */

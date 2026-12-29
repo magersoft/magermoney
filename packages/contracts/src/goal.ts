@@ -9,6 +9,20 @@ import {
 } from './common.js';
 import { versioned } from './edit.js';
 
+const targetRule = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('expenses'), months: z.int().positive().max(1200) }),
+    z.object({
+      kind: z.literal('income'),
+      sourceId: z.uuid(),
+      percent: PositiveDecimalString.refine((v) =>
+        /^(?:0*100(?:\.0+)?|0*\d{1,2}(?:\.\d+)?)$/.test(v),
+      ),
+    }),
+  ])
+  .nullable()
+  .optional();
+
 export const GoalDtoSchema = z
   .object({
     id: z.uuid(),
@@ -19,6 +33,7 @@ export const GoalDtoSchema = z
     /** Defaults to none, so a response from an API that predates it still parses. */
     color: MarkColorSchema.nullable().default(null),
     targetAmount: DecimalString,
+    targetRule,
     currency: CurrencyCodeSchema,
     targetDate: IsoDateSchema.nullable(),
     /** Stamped by the server when the goal is first funded; never sent by the client. */
@@ -34,6 +49,7 @@ const goalFields = {
   icon: MarkEmojiSchema.nullable().optional(),
   color: MarkColorSchema.nullable().optional(),
   targetAmount: PositiveDecimalString,
+  targetRule,
   currency: CurrencyCodeSchema,
   targetDate: IsoDateSchema.nullable().optional(),
 };
@@ -42,6 +58,7 @@ export const GoalInputSchema = z
   .object({
     ...goalFields,
     /** Accounts to fund it from the start: all of them are linked, or the goal is not made. */
+    sharedWith: z.record(z.uuid(), z.array(z.uuid())).optional(),
     accountIds: z.array(z.uuid()).max(200).optional(),
   })
   .openapi('GoalInput');
@@ -54,6 +71,7 @@ export type GoalInput = z.infer<typeof GoalInputSchema>;
 export const UpdateGoalInputSchema = z
   .object({
     ...goalFields,
+    sortOrder: z.int32(),
     achievedAt: z.iso.datetime().nullable(),
     archivedAt: z.iso.datetime().nullable(),
     /**
