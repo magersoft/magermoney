@@ -70,11 +70,7 @@ const faults = (page: Page): Promise<Fault[]> =>
       const heading = under?.getClientRects().length ? under : bar.querySelector('h2');
       if (!heading?.getClientRects().length) return [...found, 'no form title'];
       const size = parseFloat(getComputedStyle(heading).fontSize) / rem;
-      const node = heading.firstChild!;
-      const range = document.createRange();
-      range.selectNodeContents(heading);
-      if (size < 15 / 16 || (range.getClientRects().length > 1 && size > 15 / 16))
-        found.push(`unexpected size for a form title: ${size}rem`);
+      if (size < 1 || size > 17 / 16) found.push(`unexpected size for a form title: ${size}rem`);
       if (
         innerWidth === 390 &&
         rem === 16 &&
@@ -83,10 +79,14 @@ const faults = (page: Page): Promise<Fault[]> =>
       )
         found.push('the expense title stayed small after the window grew');
       // Every word in the twelve form titles fits on its own at these widths.
-      for (const word of node.textContent!.matchAll(/\S+/gu)) {
-        range.setStart(node, word.index);
-        range.setEnd(node, word.index + word[0].length);
-        if (range.getClientRects().length > 1) found.push(`split word: ${word[0]}`);
+      const nodes = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+        for (const word of node.textContent!.matchAll(/\S+/gu)) {
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (range.getClientRects().length > 1) found.push(`split word: ${word[0]}`);
+        }
       }
     }
     /* Its buttons, or a title of three lines beside them. More would be taken from every screenful. */
@@ -511,4 +511,66 @@ test('keeps the buttons of an account where they are when its year arrives', asy
       ),
     );
   expect(moved).toEqual([]);
+});
+
+for (const [name, width] of [
+  ['Недвижимость', 375],
+  ['Электричество', 360],
+  ['Инструменты', 360],
+] as const)
+  test(`one long asset name keeps automatic hyphenation: ${name} at ${width}`, async ({
+    page,
+    person,
+  }) => {
+    const id = await idOf(
+      person.api('POST', '/assets', { name, currency: 'USD', countsInTotal: true }),
+    );
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/assets/' + id);
+    const heading = page.getByTestId('page-title');
+    await expect(heading).toHaveText(name);
+    await fontsCame(page);
+    await expect(heading).toHaveCSS('hyphens', 'auto');
+    expect(await faults(page)).toEqual([]);
+  });
+
+test('the expense title keeps its size from the first frame with reduced motion', async ({
+  page,
+  person,
+}) => {
+  const id = await idOf(
+    person.api('POST', '/expenses', {
+      name: 'Internet',
+      categoryName: 'Home',
+      amount: '25',
+      currency: 'USD',
+      period: 'monthly',
+      activeFrom: '2026-01-01',
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.addInitScript(() => {
+    const sample = () => {
+      const title = document.querySelector<HTMLElement>('[data-testid="page-title"]');
+      if (title?.offsetWidth && title.textContent === 'Изменить расход')
+        document.documentElement.dataset.firstTitleSize ??= getComputedStyle(title).fontSize;
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.goto('/plan/expenses/' + id + '/edit');
+  await expect(page.getByTestId('form-submit')).toBeVisible();
+  await fontsCame(page);
+  await expect(page.locator('html')).toHaveAttribute('data-first-title-size', '16px');
+  const title = page.getByTestId('page-title');
+  await expect(title).toHaveCSS('font-size', '16px');
+  await page.setViewportSize({ width: 361, height: 844 });
+  await expect(title).toHaveCSS('font-size', '16px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(title).toHaveCSS('font-size', '17px');
 });

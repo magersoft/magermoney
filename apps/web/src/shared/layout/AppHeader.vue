@@ -42,14 +42,14 @@
  * a face is still a bar holding nothing. A wide window still gets it, because
  * the tab links live in it.
  */
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
 import { backShown, backTarget, isCurrent, NAV } from '@/shared/layout/nav';
-import type { PageAction } from '@/shared/layout/page-bar';
+import { fitsBar, type PageAction } from '@/shared/layout/page-bar';
 
 const { action, title } = defineProps<{ action: PageAction | null; title: string | null }>();
 
@@ -67,37 +67,15 @@ const bare = computed(() => wayBack.value === 'never' && !action && !title);
  * and makes it taller.
  */
 const bar = useTemplateRef<HTMLElement>('bar');
-const beside = useTemplateRef<HTMLElement>('beside');
-const under = useTemplateRef<HTMLElement>('under');
-
-/** Try the normal size first, even after a narrow window grows. Keep the
- * person's text scale and stop at the size of the two buttons. */
-function fitTitle() {
-  const el = beside.value?.offsetWidth ? beside.value : under.value;
-  if (!el?.offsetWidth) return;
-  const words = document.createRange();
-  words.selectNodeContents(el);
-  for (const size of ['', '1rem', '0.9375rem']) {
-    el.style.fontSize = size;
-    if (words.getClientRects().length <= 1) break;
-  }
-}
-watch([beside, under, () => title, () => action?.label], fitTitle, { flush: 'post' });
-
 const root = document.documentElement;
 let watched: ResizeObserver | undefined;
-let frame: number;
 onMounted(() => {
-  watched = new ResizeObserver(() => {
-    root.style.setProperty('--top-bar', `${bar.value?.offsetHeight ?? 0}px`);
-    // Changing the type can change the height of the bar being observed.
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(fitTitle);
-  });
+  watched = new ResizeObserver(() =>
+    root.style.setProperty('--top-bar', `${bar.value?.offsetHeight ?? 0}px`),
+  );
   if (bar.value) watched.observe(bar.value);
 });
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame);
   watched?.disconnect();
   root.style.removeProperty('--top-bar');
 });
@@ -126,6 +104,11 @@ const narrow = computed(() =>
     ? { word: '@max-[22rem]/bar:hidden', glyph: '@max-[22rem]/bar:block' }
     : { word: '@max-[18rem]/bar:hidden', glyph: '@max-[18rem]/bar:block' },
 );
+// Size by the bar, independently of when the Save button or the font arrives.
+// Keep a word together unless the whole line is too narrow for that word.
+const titleSize = computed(() => title && !fitsBar(title) && '@max-[24rem]/bar:text-[1rem]');
+const words = computed(() => title?.split(' '));
+
 /** Where the title leaves the bar for the line under it. */
 const titled = computed(() =>
   action?.form
@@ -201,12 +184,13 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       -->
       <h2
         v-if="title"
-        ref="beside"
-        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-manual wrap-anywhere md:hidden"
-        :class="titled.beside"
+        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none md:hidden"
+        :class="[titled.beside, titleSize]"
         data-testid="page-title"
       >
-        {{ title }}
+        <template v-for="(word, i) in words" :key="i">
+          {{ i ? ' ' : '' }}<span class="inline-block max-w-full transition-none">{{ word }}</span>
+        </template>
       </h2>
 
       <!-- The wordmark goes home, but it is not a tab: the Home tab is what says where you are. -->
@@ -303,12 +287,13 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
   <!-- Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
   <div v-if="title" class="@container/bar md:hidden">
     <h2
-      ref="under"
-      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-manual wrap-anywhere"
-      :class="titled.under"
+      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
+      :class="[titled.under, titleSize]"
       data-testid="page-title-under"
     >
-      {{ title }}
+      <template v-for="(word, i) in words" :key="i">
+        {{ i ? ' ' : '' }}<span class="inline-block max-w-full transition-none">{{ word }}</span>
+      </template>
     </h2>
   </div>
 </template>
