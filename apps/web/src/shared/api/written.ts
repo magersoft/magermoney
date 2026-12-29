@@ -49,7 +49,7 @@ export function writtenBy(
   if (!made) return {};
   return {
     written: {
-      ago: Date.now() - made,
+      ago: Math.round(Date.now() - made),
       ...(after && { after }),
       ...(answer && { over: answer.over }),
     },

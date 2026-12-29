@@ -187,6 +187,16 @@ describe('how long ago it was made', () => {
     expect(sent.map((s) => s.body.written)).toEqual([{ ago: 0 }, { ago: MINUTE }]);
   });
 
+  it('is a whole number on any clock, for the server takes no other', async () => {
+    const qc = app();
+    let reads = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => NOON + ++reads * 0.3701);
+    press(qc, RECORD_BALANCE_KEY, balance);
+    await over(qc);
+    vi.mocked(Date.now).mockRestore();
+    expect(Number.isInteger((sent[0]?.body.written as { ago: number }).ago)).toBe(true);
+  });
+
   it('is counted from the press over a restart, also of a write an older release has parked', async () => {
     const before = app();
     onlineManager.setOnline(false);
