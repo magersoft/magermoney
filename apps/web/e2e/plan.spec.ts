@@ -310,7 +310,7 @@ test('creates only on request, renames, sets an icon, reorders and deletes only 
   await page.getByTestId('category-save').click();
   const edit = page
     .getByTestId('category-manager')
-    .getByRole('button', { name: /Остальное/ })
+    .locator('[data-testid^="category-edit-"]')
     .filter({ hasText: 'Остальное' });
   await edit.click();
   await page.getByTestId('category-name').locator('input').fill('Подарки');
@@ -363,10 +363,12 @@ test('moves a selection to a new category and undoes it across two originals, of
   await page.getByTestId('move-name').locator('input').fill('Вместе');
   const button = page.getByTestId('move-submit');
   await expect(button).toBeEnabled();
-  expect(
-    (await page.getByTestId('move-panel').boundingBox())!.y +
-      (await page.getByTestId('move-panel').boundingBox())!.height,
-  ).toBeLessThan((await page.getByTestId('nav-pill').boundingBox())!.y);
+  const panel = page.getByTestId('move-panel');
+  const box = (await panel.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan((await page.getByTestId('nav-pill').boundingBox())!.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  expect((await panel.boundingBox())!.y).toBeCloseTo(box.y, 0);
   await context.setOffline(true);
   await expect(button).toBeDisabled();
   await expect(page.getByTestId('move-panel')).toContainText('подключитесь');

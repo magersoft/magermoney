@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ExpenseCategoryDto, ExpenseDto, MoveExpenses } from '@magermoney/contracts';
-import { Button, InputRow, SelectRow, revealFirst, amountsHidden } from '@magermoney/ui';
+import { Button, InputRow, Portal, SelectRow, revealFirst, amountsHidden } from '@magermoney/ui';
 import { useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import { ApiError } from '@/shared/api/client';
@@ -153,75 +153,84 @@ const action =
       </button>
     </div>
     <ExpenseCategories v-if="manage" :categories="ordered" :used="used" />
-    <div
-      v-if="selecting || undo"
-      class="fixed inset-x-3 bottom-[calc(100px+env(safe-area-inset-bottom))] z-20 mx-auto max-h-[50dvh] max-w-md overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-card md:bottom-4"
-      data-testid="move-panel"
-    >
-      <form v-if="selecting" class="flex flex-col gap-2" @submit.prevent="submit()">
-        <SelectRow
-          v-model="target"
-          data-testid="move-target"
-          :label="t('expenses.categories.to')"
-          :options="options"
-          :placeholder="t('expenses.categories.choose')"
-          :disabled="held"
-        />
-        <InputRow
-          v-if="target === 'new'"
-          v-model="name"
-          maxlength="60"
-          :disabled="held"
-          :label="t('expenses.categories.new')"
-          data-testid="move-name"
-        />
-        <div class="flex flex-wrap items-center gap-1">
-          <Button type="button" variant="ghost" class="min-h-11" :disabled="held" @click="reset">
-            {{ t('expenses.form.cancel') }}
-          </Button>
-          <Button
-            type="submit"
-            class="h-auto min-h-11 flex-1 whitespace-normal"
-            data-testid="move-submit"
-            :disabled="!ready"
-          >
-            {{ t('expenses.categories.move', { n: chosen.length }) }}
-          </Button>
-        </div>
-      </form>
+    <!-- The animated tab can establish a containing block. Stay with the
+         viewport, on the same private layer as sheets when the app locks. -->
+    <Portal v-if="selecting || undo">
       <div
-        v-else-if="undo"
-        class="flex flex-wrap items-center justify-between gap-1 text-sm"
-        role="status"
+        class="fixed inset-x-3 bottom-[calc(64px+2.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-h-[50dvh] max-w-md overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-card md:bottom-4"
+        data-testid="move-panel"
       >
-        {{ t('expenses.categories.moved', { n: undo.items.length }) }}
-        <button
-          type="button"
-          :class="action"
-          data-testid="move-undo"
-          :disabled="held || !online"
-          @click="submit(true)"
+        <form v-if="selecting" class="flex flex-col gap-2" @submit.prevent="submit()">
+          <SelectRow
+            v-model="target"
+            data-testid="move-target"
+            :label="t('expenses.categories.to')"
+            :options="options"
+            :placeholder="t('expenses.categories.choose')"
+            :disabled="held"
+          />
+          <InputRow
+            v-if="target === 'new'"
+            v-model="name"
+            maxlength="60"
+            :disabled="held"
+            :label="t('expenses.categories.new')"
+            data-testid="move-name"
+          />
+          <div class="flex flex-wrap items-center gap-1">
+            <Button type="button" variant="ghost" class="min-h-11" :disabled="held" @click="reset">
+              {{ t('expenses.form.cancel') }}
+            </Button>
+            <Button
+              type="submit"
+              class="h-auto min-h-11 flex-1 whitespace-normal"
+              data-testid="move-submit"
+              :disabled="!ready"
+            >
+              {{ t('expenses.categories.move', { n: chosen.length }) }}
+            </Button>
+          </div>
+        </form>
+        <div
+          v-else-if="undo"
+          class="flex flex-wrap items-center justify-between gap-1 text-sm"
+          role="status"
         >
-          {{ t('expenses.categories.undo') }}
-        </button>
-        <button
-          type="button"
-          class="min-h-11"
-          :disabled="held"
-          data-testid="move-done"
-          @click="
-            undo = undefined;
-            issue = '';
-          "
-        >
-          {{ t('expenses.categories.done') }}
-        </button>
+          {{ t('expenses.categories.moved', { n: undo.items.length }) }}
+          <button
+            type="button"
+            :class="action"
+            data-testid="move-undo"
+            :disabled="held || !online"
+            @click="submit(true)"
+          >
+            {{ t('expenses.categories.undo') }}
+          </button>
+          <button
+            type="button"
+            class="min-h-11"
+            :disabled="held"
+            data-testid="move-done"
+            @click="
+              undo = undefined;
+              issue = '';
+            "
+          >
+            {{ t('expenses.categories.done') }}
+          </button>
+        </div>
+        <p v-if="issue || !online || changed" role="status" class="text-sm">
+          {{
+            t(
+              !online
+                ? 'expenses.categories.online'
+                : changed
+                  ? 'expenses.categories.again'
+                  : issue,
+            )
+          }}
+        </p>
       </div>
-      <p v-if="issue || !online || changed" role="status" class="text-sm">
-        {{
-          t(!online ? 'expenses.categories.online' : changed ? 'expenses.categories.again' : issue)
-        }}
-      </p>
-    </div>
+    </Portal>
   </div>
 </template>

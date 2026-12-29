@@ -70,7 +70,7 @@ const since = computed(() => {
       @retry="retry"
     />
     <template v-else-if="plan">
-      <RemainderRule :plan="plan" test-prefix="plan-remainder" />
+      <RemainderRule :outgo-shown="of === 'expense'" :plan="plan" test-prefix="plan-remainder" />
       <RateNote v-for="group in remainingRates" :key="group.date" v-bind="group" />
       <p
         v-if="since !== null"

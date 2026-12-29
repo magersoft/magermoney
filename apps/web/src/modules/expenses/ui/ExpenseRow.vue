@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import type { Expense } from '@magermoney/domain';
-import { TransactionRow, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, TransactionRow, type AmountLocale } from '@magermoney/ui';
 
 const {
   expense,
@@ -45,8 +45,19 @@ const { t, locale } = useI18n();
         t('expenses.annual')
       }}</span>
     </template>
-    <template v-if="expense.period === 'yearly'" #secondary>
-      <span class="text-xs text-muted-foreground">{{ t('expenses.perYear') }}</span>
+    <template v-if="expense.period === 'yearly'" #amount>
+      <span class="flex max-w-full flex-wrap items-baseline justify-end gap-x-1 text-sm">
+        <AmountLockup
+          wrap
+          :amount="expense.amount.toString()"
+          variant="out"
+          :code="expense.amount.currency.code"
+          :scale="expense.amount.currency.scale"
+          :locale="locale as AmountLocale"
+          :show-code="expense.amount.currency.code !== display"
+        />
+        <span class="text-xs text-muted-foreground">{{ t('expenses.perYear') }}</span>
+      </span>
     </template>
   </TransactionRow>
 </template>

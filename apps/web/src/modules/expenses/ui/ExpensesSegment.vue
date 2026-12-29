@@ -572,25 +572,27 @@ const STEP =
 <style scoped>
 /* With both browser bars up, share the first row with the remainder. Large
    type gets the whole width back. */
-@media (min-width: 23rem) and (max-width: 48rem) and (max-height: 710px) {
-  .month-summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    gap: 0 12px;
-    align-items: center;
-  }
-  .month-summary > div:first-child {
-    display: contents;
-  }
-  .month-summary > div:first-child > :first-child {
-    grid-column: 1 / -1;
-  }
-  .month-drawing {
-    grid-row: 2 / span 2;
-  }
-  .month-notes {
-    grid-column: 2;
-    justify-content: start;
+@media (max-height: 710px) {
+  @container plan (min-width: 21rem) and (max-width: 46rem) {
+    .month-summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      gap: 0 12px;
+      align-items: center;
+    }
+    .month-summary > div:first-child {
+      display: contents;
+    }
+    .month-summary > div:first-child > :first-child {
+      grid-column: 1 / -1;
+    }
+    .month-drawing {
+      grid-row: 2 / span 2;
+    }
+    .month-notes {
+      grid-column: 2;
+      justify-content: start;
+    }
   }
 }
 </style>
