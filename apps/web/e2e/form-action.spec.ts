@@ -76,6 +76,8 @@ test('every form is sent from the bar, wherever it has been scrolled to', async 
   page,
   person,
 }) => {
+  /* Six forms, each at four sizes and three places of the page. */
+  test.setTimeout(90_000);
   await enter(page, person, '/');
   for (const path of FORMS) {
     await page.goto(path);
