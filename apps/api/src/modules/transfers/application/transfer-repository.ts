@@ -10,8 +10,13 @@ export interface TransferRow {
   occurredAt: string; // ISO
   note: string | null;
   createdAt: string; // ISO
+  /** When it was last changed; `createdAt` while it never was. */
+  updatedAt: string; // ISO
 }
-export type NewTransfer = Omit<TransferRow, 'id' | 'version' | 'userId' | 'createdAt'>;
+export type NewTransfer = Omit<
+  TransferRow,
+  'id' | 'version' | 'userId' | 'createdAt' | 'updatedAt'
+>;
 export type TransferPatch = Partial<Omit<NewTransfer, 'fromAccountId' | 'toAccountId'>>;
 
 export interface TransferRepository {

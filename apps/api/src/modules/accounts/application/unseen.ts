@@ -1,32 +1,74 @@
-import { BALANCE_WRITTEN_SINCE, type MovedBalance } from '@magermoney/contracts';
-import { Money } from '@magermoney/domain';
+import {
+  BALANCE_WRITTEN_SINCE,
+  MOVED_BY_SHOWN,
+  type MovedBalance,
+  type MovedBy,
+} from '@magermoney/contracts';
+import { Decimal, Money } from '@magermoney/domain';
 import type { Repos } from '../../../app.js';
 import { ConflictError } from '../../../shared/errors/http.js';
 import type { WrittenAt } from '../../../shared/written-at.js';
+import type { InflowRow } from '../../inflows/application/inflow-repository.js';
+import type { TransferRow } from '../../transfers/application/transfer-repository.js';
 import type { AccountRow } from './account-repository.js';
 import type { BalanceEntryRow } from './balance-repository.js';
 
 const PAGE = 50;
 
-/** The entries of the Account down to the one `until` names, newest first; `reached` when there is one. */
-async function entriesDownTo(
+type Journal = Pick<Repos, 'balances' | 'transfers' | 'inflows' | 'idempotency'>;
+type Names = Pick<Repos, 'accounts' | 'incomeSources'>;
+
+/** A Balance entry with the record behind it, and what of it is news to the person. */
+interface Known {
+  entry: BalanceEntryRow;
+  transfer: TransferRow | null;
+  inflow: InflowRow | null;
+  /** What it puts on the Account, with a sign; null of a balance written anew. */
+  moves: string | null;
+}
+export interface Unseen extends Known {
+  /** They knew of the record, and it was changed since. What it was before is not kept. */
+  edited: boolean;
+}
+
+async function* newestFirst(
   repos: Pick<Repos, 'balances'>,
   userId: string,
   accountId: string,
-  until: (entry: BalanceEntryRow) => boolean,
-) {
-  const since: BalanceEntryRow[] = [];
+): AsyncGenerator<BalanceEntryRow> {
   for (let before: string | undefined; ;) {
     const page = await repos.balances.listByAccount(userId, accountId, PAGE, before);
-    for (const entry of page) {
-      if (until(entry)) return { since, reached: true };
-      since.push(entry);
-    }
+    yield* page;
     const last = page.at(-1);
-    if (page.length < PAGE || !last) return { since, reached: false };
+    if (page.length < PAGE || !last) return;
     before = `${last.recordedAt}|${last.id}`;
   }
 }
+
+async function recordOf(
+  repos: Pick<Repos, 'transfers' | 'inflows'>,
+  userId: string,
+  entry: BalanceEntryRow,
+): Promise<Known> {
+  const { transferId, inflowId, accountId } = entry;
+  const transfer = transferId ? await repos.transfers.findById(userId, transferId) : null;
+  const inflow = inflowId ? await repos.inflows.findById(userId, inflowId) : null;
+  const moves = !transfer
+    ? (inflow?.creditedAmount ?? null)
+    : transfer.fromAccountId === accountId
+      ? `-${transfer.amountSent}`
+      : transfer.amountReceived;
+  return { entry, transfer, inflow, moves };
+}
+
+/**
+ * Whether the record was there at that moment and was changed later. An edit writes the
+ * entry of an Inflow anew, and that of a Transfer where it stands.
+ */
+const changedSince = ({ entry, transfer, inflow }: Known, moment: string): boolean =>
+  transfer
+    ? entry.createdAt <= moment && transfer.updatedAt > moment
+    : inflow !== null && inflow.createdAt <= moment && entry.createdAt > moment;
 
 /** What the device's own writes have made: the person knew of them, whenever they arrived. */
 async function madeBy(repos: Pick<Repos, 'idempotency'>, userId: string, keys: readonly string[]) {
@@ -39,61 +81,93 @@ async function madeBy(repos: Pick<Repos, 'idempotency'>, userId: string, keys: r
   return ids;
 }
 
+/** Leaves out what the device has made itself, and what it has changed to just this. */
+async function notTheirOwn(
+  repos: Pick<Repos, 'idempotency'>,
+  userId: string,
+  since: Unseen[],
+  { after, edits }: WrittenAt,
+): Promise<Unseen[]> {
+  if (!since.length) return since;
+  const made = await madeBy(repos, userId, after);
+  const isTheirs = ({ entry, moves }: Unseen) => {
+    if ([entry.id, entry.transferId, entry.inflowId].some((id) => made.has(id))) return true;
+    const change = edits.get(entry.transferId ?? entry.inflowId ?? '');
+    if (!change) return false;
+    const left = change.moves?.[entry.accountId];
+    return !change.moves || (left !== undefined && moves !== null && new Decimal(left).eq(moves));
+  };
+  return since.filter((unseen) => !isTheirs(unseen));
+}
+
 /**
  * The entries of the Account the person did not know of when they wrote this: they came
- * since, and not from the same device. In an answer, everything that lies over what they
- * were shown; `'other'` when that is not there any more. Newest first, and only behind
- * the Account's lock.
+ * since, whatever day they are dated by, and not from the same device. In an answer,
+ * everything that lies over what they were shown; `'other'` when that is not there any
+ * more. Newest first, and only behind the Account's lock.
+ *
+ * What came is always over what they knew: a Transfer or an Inflow is taken on top only,
+ * and a balance dated under a known entry changes nothing of what is on the Account.
  */
 export async function unseenEntries(
-  repos: Pick<Repos, 'balances' | 'idempotency'>,
+  repos: Journal,
   userId: string,
   accountId: string,
-  { asOf, after, over }: WrittenAt,
-): Promise<BalanceEntryRow[] | 'other'> {
-  const shown = over.get(accountId);
-  if (shown !== undefined) {
-    const { since, reached } = await entriesDownTo(repos, userId, accountId, (e) => e.id === shown);
-    return reached ? since : 'other';
-  }
+  written: WrittenAt,
+): Promise<Unseen[] | 'other'> {
+  const { asOf, over } = written;
   if (asOf === null) return [];
-  const { since } = await entriesDownTo(repos, userId, accountId, (e) => e.recordedAt <= asOf);
-  if (!since.length || !after.length) return since;
-  const own = await madeBy(repos, userId, after);
-  return since.filter((e) => ![e.id, e.transferId, e.inflowId].some((id) => own.has(id)));
-}
-
-/** What a Transfer or a credited Inflow put on the Account; a balance written anew puts nothing. */
-async function movedBy(
-  repos: Pick<Repos, 'transfers' | 'inflows'>,
-  userId: string,
-  entry: BalanceEntryRow,
-): Promise<string | null> {
-  if (entry.transferId !== null) {
-    const transfer = await repos.transfers.findById(userId, entry.transferId);
-    if (!transfer) return null;
-    return transfer.fromAccountId === entry.accountId
-      ? `-${transfer.amountSent}`
-      : transfer.amountReceived;
+  const shown = over.get(accountId);
+  const since: Unseen[] = [];
+  let reached = false;
+  for await (const entry of newestFirst(repos, userId, accountId)) {
+    const known = await recordOf(repos, userId, entry);
+    const edited = changedSince(known, asOf);
+    reached = shown === undefined ? entry.createdAt <= asOf : entry.id === shown;
+    if (!reached || edited) since.push({ ...known, edited });
+    /* Only the newest of an Account can be changed, so there is no news below. */
+    if (reached) break;
   }
-  if (entry.inflowId === null) return null;
-  return (await repos.inflows.findById(userId, entry.inflowId))?.creditedAmount ?? null;
+  if (shown !== undefined && !reached) return 'other';
+  return notTheirOwn(repos, userId, since, written);
 }
 
-/** `amount` and all these entries on top of it, or null where one of them is a balance written anew. */
-export async function withAll(
-  repos: Pick<Repos, 'transfers' | 'inflows'>,
-  userId: string,
-  amount: Money,
-  entries: readonly BalanceEntryRow[],
-): Promise<Money | null> {
+/** `amount` and all these entries on top of it, or null where that is not to be worked out. */
+export function withAll(amount: Money, entries: readonly Unseen[]): Money | null {
   let sum = amount;
-  for (const entry of entries) {
-    const moved = await movedBy(repos, userId, entry);
-    if (moved === null) return null;
-    sum = sum.add(Money.of(moved, amount.currency))._unsafeUnwrap();
+  for (const { moves, edited } of entries) {
+    if (moves === null || edited) return null;
+    sum = sum.add(Money.of(moves, amount.currency))._unsafeUnwrap();
   }
   return sum;
+}
+
+/** The operations of a question as the person knows them by: what, when and how much. */
+export async function toldOf(
+  repos: Names,
+  userId: string,
+  unseen: readonly Unseen[] | 'other',
+): Promise<Pick<MovedBalance, 'since' | 'more'>> {
+  const all = unseen === 'other' ? [] : unseen;
+  const since: MovedBy[] = [];
+  for (const { entry, transfer, inflow, moves, edited } of all.slice(0, MOVED_BY_SHOWN)) {
+    const other =
+      transfer &&
+      (transfer.fromAccountId === entry.accountId ? transfer.toAccountId : transfer.fromAccountId);
+    const named = other
+      ? await repos.accounts.findById(userId, other)
+      : inflow && (await repos.incomeSources.findById(userId, inflow.incomeSourceId));
+    since.push({
+      kind: transfer ? 'transfer' : inflow ? 'inflow' : 'balance',
+      edited,
+      amount: moves ?? entry.amount,
+      name: named?.name ?? null,
+      cameAt: transfer && edited ? transfer.updatedAt : entry.createdAt,
+      recordedAt: entry.recordedAt,
+      receivedOn: inflow?.receivedOn ?? null,
+    });
+  }
+  return { since, more: all.length - since.length };
 }
 
 export interface Landing {
@@ -109,7 +183,7 @@ export interface Landing {
  * already, and only the person can tell. Nothing to ask is `null`.
  */
 export async function countedSince(
-  repos: Pick<Repos, 'balances' | 'idempotency'>,
+  repos: Journal & Names,
   userId: string,
   landings: readonly Landing[],
   written: WrittenAt,
@@ -117,7 +191,8 @@ export async function countedSince(
   const moved: MovedBalance[] = [];
   for (const { account, now, then } of landings) {
     const unseen = await unseenEntries(repos, userId, account.id, written);
-    if (unseen !== 'other' && !unseen.some((e) => e.origin === 'manual')) continue;
+    const anew = unseen === 'other' ? unseen : unseen.filter((u) => u.entry.origin === 'manual');
+    if (!anew.length) continue;
     const newest = await repos.balances.latest(userId, account.id);
     if (newest)
       moved.push({
@@ -125,15 +200,14 @@ export async function countedSince(
         balance: now.toString(),
         together: then.toString(),
         entryId: newest.id,
+        ...(await toldOf(repos, userId, anew)),
       });
   }
   return moved.length
     ? new ConflictError(
         BALANCE_WRITTEN_SINCE,
         'A balance was written after this and may count it',
-        {
-          moved,
-        },
+        { moved },
       )
     : null;
 }

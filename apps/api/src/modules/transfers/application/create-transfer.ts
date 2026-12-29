@@ -75,12 +75,13 @@ export function resolveAmounts(
 
 export const createTransfer =
   (deps: TransferDeps) =>
-  (userId: string, input: CreateTransferInput): Promise<Result<TransferDto, TransferFailure>> =>
-    deps.uow(async (repos) => {
+  (userId: string, input: CreateTransferInput): Promise<Result<TransferDto, TransferFailure>> => {
+    /* Counted back from the moment it has come in: it may wait for the locks below. */
+    const written = writtenAt(deps.clock, input.written);
+    return deps.uow(async (repos) => {
       const pair = await lockPair(deps, repos, userId, input.fromAccountId, input.toAccountId);
       if (pair.isErr()) return err(pair.error);
       const { from, to, fromCur, toCur } = pair.value;
-      const written = writtenAt(deps.clock, input.written);
       /* What has come on either Account since it was written lies under it: both are sums. */
       const occurredAt =
         input.occurredAt ?? latestOf(written.at, from.balanceRecordedAt, to.balanceRecordedAt);
@@ -150,3 +151,4 @@ export const createTransfer =
       });
       return ok(toTransferDto(row, fromCur, toCur));
     });
+  };

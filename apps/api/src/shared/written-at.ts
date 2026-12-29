@@ -12,6 +12,8 @@ export interface WrittenAt {
   asOf: string | null;
   /** The keys of the device's own writes it was made after. */
   after: readonly string[];
+  /** The records the device had changed by then, and what each change leaves on the Accounts. */
+  edits: ReadonlyMap<string, NonNullable<Written['edits']>[number]>;
   /** The newest entry the person was shown on an Account, when this is their answer about it. */
   over: ReadonlyMap<string, string>;
 }
@@ -25,7 +27,7 @@ export interface WrittenAt {
 export function writtenAt(clock: Clock, written: Written | undefined): WrittenAt {
   const now = clock.now();
   const today = now.toISOString();
-  if (!written) return { at: today, asOf: null, after: [], over: new Map() };
+  if (!written) return { at: today, asOf: null, after: [], edits: new Map(), over: new Map() };
   const oldest = Date.parse(addDays(clock.today(), -IDEMPOTENCY_TTL_DAYS));
   const said = now.getTime() - Math.max(written.ago, 0);
   /* An age of nonsense goes no further back than the clock itself does. */
@@ -34,6 +36,7 @@ export function writtenAt(clock: Clock, written: Written | undefined): WrittenAt
     at: said >= oldest ? asOf : today,
     asOf,
     after: written.after ?? [],
+    edits: new Map(written.edits?.map((e) => [e.id, e])),
     over: new Map(written.over?.map((o) => [o.accountId, o.entryId])),
   };
 }

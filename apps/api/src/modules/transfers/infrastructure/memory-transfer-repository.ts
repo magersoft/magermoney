@@ -34,12 +34,14 @@ export class MemoryTransferRepository implements TransferRepository {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
   async insert(userId: string, data: NewTransfer) {
+    const createdAt = nextInstant();
     const row: TransferRow = {
       ...data,
       id: randomUUID(),
       version: nextVersion(),
       userId,
-      createdAt: nextInstant(),
+      createdAt,
+      updatedAt: createdAt,
     };
     this.rows.push(row);
     this.bump(row, 1);
@@ -48,7 +50,7 @@ export class MemoryTransferRepository implements TransferRepository {
   async update(userId: string, id: string, patch: TransferPatch) {
     const row = await this.findById(userId, id);
     if (!row) return null;
-    Object.assign(row, patch, { version: nextVersion() });
+    Object.assign(row, patch, { version: nextVersion(), updatedAt: nextInstant() });
     return row;
   }
   async delete(userId: string, id: string) {

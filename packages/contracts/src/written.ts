@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { DecimalString } from './common.js';
 
 /** How many writes of the same device one may name as made before it. */
 export const WRITTEN_AFTER_LIMIT = 200;
@@ -20,6 +21,16 @@ export const WrittenSchema = z
     /** The keys of the writes the device made earlier and had no answer to: the person knew of them. */
     after: z.array(z.uuid()).max(WRITTEN_AFTER_LIMIT).optional(),
     /**
+     * The Transfers and Inflows the device had changed by then with no answer yet, and what
+     * its change leaves on each Account, with a sign. An edit has no key, and a record that
+     * holds another amount was changed by somebody else too. No `moves` from a change an
+     * earlier release has parked.
+     */
+    edits: z
+      .array(z.object({ id: z.uuid(), moves: z.record(z.uuid(), DecimalString).optional() }))
+      .max(WRITTEN_AFTER_LIMIT)
+      .optional(),
+    /**
      * The answer to a question (`moved`): on which Account, and the newest entry the
      * person was shown there. Whatever came after it is asked about anew, also what was
      * written earlier and has arrived since.
@@ -40,7 +51,7 @@ export const saysWhenWritten = {
       type: 'object',
       description:
         'How long ago the person wrote it (`ago`, milliseconds) and the keys of the earlier writes of ' +
-        'the same device still on their way (`after`). No part of what an Idempotency-Key remembers; ' +
+        'the same device still on their way (`after`, `edits`). No part of what an Idempotency-Key remembers; ' +
         'one that makes no sense is ignored.',
     }),
 };

@@ -9,10 +9,9 @@ import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { latestOf, writtenAt, type WrittenAt } from '../../../shared/written-at.js';
 import type { AccountRow } from './account-repository.js';
-import type { BalanceEntryRow } from './balance-repository.js';
 import type { AccountDeps } from './create-account.js';
 import { notInFuture, toBalanceDto } from './dto.js';
-import { unseenEntries, withAll } from './unseen.js';
+import { toldOf, unseenEntries, withAll, type Unseen } from './unseen.js';
 
 const archivedBy = (archivedAt: string | null, moment: string): boolean =>
   archivedAt !== null && new Date(archivedAt).getTime() <= new Date(moment).getTime();
@@ -34,26 +33,27 @@ async function movedSince(
   written: WrittenAt,
 ): Promise<ConflictError | UnknownCurrencyError | null> {
   const unseen = await unseenEntries(repos, userId, account.id, written);
-  const newest = await repos.balances.latest(userId, account.id);
-  if (!unseen.length || !newest) return null;
+  if (!unseen.length) return null;
   const currency = deps.registry.get(account.currency);
   if (currency.isErr()) return currency.error;
   let together: Money | null = null;
   if (unseen !== 'other') {
     if (await isPast(repos, userId, account.id, input, unseen)) return null;
     const amount = Money.of(input.amount, currency.value);
-    together = await withAll(repos, userId, amount, unseen);
+    together = withAll(amount, unseen);
     /* It came to nothing, so both answers are the same one. */
     if (together?.amount.eq(amount.amount)) return null;
   }
   const { id: accountId, balance } = account;
+  const newest = await repos.balances.latest(userId, accountId);
   return new ConflictError(BALANCE_MOVED, 'Money has moved on the account since this was written', {
     moved: [
       {
         accountId,
         balance: balance ?? '0',
         together: together?.toString() ?? null,
-        entryId: newest.id,
+        entryId: newest?.id ?? null,
+        ...(await toldOf(repos, userId, unseen)),
       },
     ],
   });
@@ -65,11 +65,11 @@ async function isPast(
   userId: string,
   accountId: string,
   { recordedAt }: RecordBalanceInput,
-  unseen: readonly BalanceEntryRow[],
+  unseen: readonly Unseen[],
 ): Promise<boolean> {
   if (recordedAt === undefined) return false;
   const newest = await repos.balances.listByAccount(userId, accountId, unseen.length + 1);
-  const known = newest.find((e) => !unseen.some((u) => u.id === e.id));
+  const known = newest.find((e) => !unseen.some((u) => u.entry.id === e.id));
   return known !== undefined && known.recordedAt > recordedAt;
 }
 
@@ -81,11 +81,13 @@ export const recordBalance =
     input: RecordBalanceInput,
   ): Promise<
     Result<BalanceEntryDto, NotFoundError | ConflictError | ValidationError | UnknownCurrencyError>
-  > =>
+  > => {
+    /* Counted back from the moment it has come in: it may wait for the lock below. */
+    const written = writtenAt(deps.clock, input.written);
     // The account row is locked for the whole write, so an edit of the current
     // entry and a new entry on the same account can never interleave, and the
     // account cannot go to the archive in between.
-    deps.uow(async (repos) => {
+    return deps.uow(async (repos) => {
       const [account] = await repos.accounts.lock(userId, [accountId]);
       if (!account) return err(new NotFoundError('account'));
       if (input.activeAt !== undefined && archivedBy(account.archivedAt, input.activeAt))
@@ -97,7 +99,6 @@ export const recordBalance =
         return err(
           new ValidationError('A balance cannot be dated in the future', 'recorded_in_future'),
         );
-      const written = writtenAt(deps.clock, input.written);
       const conflict = await movedSince(deps, repos, userId, account, input, written);
       if (conflict) return err(conflict);
       /* The device's own writes made before it lie under it, though they have arrived later. */
@@ -112,3 +113,4 @@ export const recordBalance =
       });
       return ok(toBalanceDto(row));
     });
+  };

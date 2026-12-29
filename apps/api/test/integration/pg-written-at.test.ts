@@ -6,6 +6,9 @@ import { failures, made, newAccount, newPerson, send, times, whileOpen } from '.
 import { deps, sql } from './helpers.js';
 
 const MINUTE = 60_000;
+/** The press is known to within the time its request is on its way: another device comes later than that. */
+const GAP = 250;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const balanceOf = async (uid: string, id: string) =>
   (await made<{ id: string; balance: string }[]>(uid, 'GET', '/accounts')).find((a) => a.id === id)!
     .balance;
@@ -25,6 +28,9 @@ describe('a balance that waited for a connection, in the database', () => {
       await newAccount(uid, 'West', '500'),
       await newAccount(uid, 'East', '900'),
     ];
+    // The balance the account was opened with is known to the person by the press.
+    const pressed = Date.now();
+    await pause(GAP);
     const answer = await whileOpen(async (tx, meet) => {
       const repos = pgRepos(tx);
       const moved = await createTransfer({
@@ -34,15 +40,25 @@ describe('a balance that waited for a connection, in the database', () => {
         uow: (run) => run(repos),
       })(uid, { fromAccountId: west.id, toAccountId: east.id, amountSent: '50' });
       expect(moved.isOk()).toBe(true);
-      const sent = send(uid, late(east.id));
+      const sent = send(uid, late(east.id, Date.now() - pressed));
       await meet(sent);
+      // It waits longer than what lies between the two: the wait is no part of its age.
+      await pause(2 * GAP);
       return { sent };
     });
     expect(await answer.sent).toMatchObject({
       status: 409,
       json: {
         code: 'balance_moved',
-        moved: [{ accountId: east.id, balance: '950', together: '350' }],
+        moved: [
+          {
+            accountId: east.id,
+            balance: '950',
+            together: '350',
+            since: [{ kind: 'transfer', edited: false, amount: '50', name: 'West' }],
+            more: 0,
+          },
+        ],
       },
     });
     expect(await balanceOf(uid, east.id)).toBe('950');
@@ -106,5 +122,88 @@ describe('a balance that waited for a connection, in the database', () => {
     expect(after.closedMonth).toBeNull();
     // Its result is worked out from the Inflows; what was frozen at the close stays.
     expect(await frozen()).toEqual(asClosed);
+  });
+
+  /** The rows as the database has them: `updated_at` is its own, and no memory repository can show that. */
+  it('sees a Transfer that was changed since, offers no sum, and knows its own change', async () => {
+    const uid = await newPerson('t183');
+    const [west, east] = [
+      await newAccount(uid, 'West', '500'),
+      await newAccount(uid, 'East', '900'),
+    ];
+    const transfer = await made<{ id: string }>(uid, 'POST', '/transfers', {
+      fromAccountId: west.id,
+      toAccountId: east.id,
+      amountSent: '50',
+    });
+    const pressed = Date.now();
+    await pause(GAP);
+    await made(uid, 'PATCH', `/transfers/${transfer.id}`, {
+      amountSent: '70',
+      amountReceived: '70',
+    });
+    const balance = (more: object) =>
+      send(uid, {
+        what: 'balance',
+        method: 'POST',
+        path: `/accounts/${east.id}/balances`,
+        body: { amount: '300', written: { ago: Date.now() - pressed, ...more } },
+      });
+    const asked = {
+      status: 409,
+      json: {
+        code: 'balance_moved',
+        moved: [
+          {
+            balance: '970',
+            together: null,
+            since: [{ kind: 'transfer', edited: true, amount: '70', name: 'West' }],
+          },
+        ],
+      },
+    };
+    expect(await balance({})).toMatchObject(asked);
+    // The same device has changed it to something else: this is not what it left there.
+    const other = { edits: [{ id: transfer.id, moves: { [east.id]: '60' } }] };
+    expect(await balance(other)).toMatchObject(asked);
+    expect(await balanceOf(uid, east.id)).toBe('970');
+    const own = { edits: [{ id: transfer.id, moves: { [east.id]: '70' } }] };
+    expect((await balance(own)).status).toBe(201);
+    expect(await balanceOf(uid, east.id)).toBe('300');
+  });
+
+  it('asks about an Inflow of an earlier day that came later', async () => {
+    const uid = await newPerson('t183');
+    const source = await made<{ id: string }>(uid, 'POST', '/income-sources', {
+      name: 'Wages',
+      grossAmount: '1000',
+      currency: 'USD',
+      activeFrom: '2026-01-01',
+    });
+    const east = await newAccount(uid, 'East', '900');
+    const pressed = Date.now();
+    await pause(GAP);
+    const day = new Date(pressed - 3 * 86_400_000).toISOString().slice(0, 10);
+    await made(uid, 'POST', '/inflows', {
+      incomeSourceId: source.id,
+      amount: '50',
+      receivedOn: day,
+      accountId: east.id,
+    });
+    const answer = await send(uid, late(east.id, Date.now() - pressed));
+    expect(answer).toMatchObject({
+      status: 409,
+      json: {
+        moved: [
+          {
+            balance: '950',
+            together: '350',
+            since: [
+              { kind: 'inflow', edited: false, amount: '50', name: 'Wages', receivedOn: day },
+            ],
+          },
+        ],
+      },
+    });
   });
 });

@@ -110,10 +110,11 @@ const closesOf = async (repos: Pick<Repos, 'snapshots'>, userId: string): Promis
 
 export const createInflow =
   (deps: InflowDeps) =>
-  (userId: string, input: CreateInflowInput): Promise<Result<CreatedInflowDto, InflowFailure>> =>
+  (userId: string, input: CreateInflowInput): Promise<Result<CreatedInflowDto, InflowFailure>> => {
+    /* Counted back from the moment it has come in: it may wait for the locks below. */
+    const written = writtenAt(deps.clock, input.written);
     // Every check runs before the first write: an `err` returned from a unit of work does not roll it back.
-    deps.uow(async (repos) => {
-      const written = writtenAt(deps.clock, input.written);
+    return deps.uow(async (repos) => {
       const then = clockAt(written.at);
       let target: CreditTarget | null = null;
       if (input.accountId) {
@@ -169,3 +170,4 @@ export const createInflow =
         closedMonth: closedMonth && monthKey(closedMonth),
       });
     });
+  };
