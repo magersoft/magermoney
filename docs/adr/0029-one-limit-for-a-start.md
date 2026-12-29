@@ -57,6 +57,25 @@ longer than any one of them.
     It loses nothing: no form is mounted during a start, and the queue is in
     IndexedDB.
 
+## Before the document arrives (TASK-203)
+
+The clock in the page cannot help if the worker fails to serve the page
+itself. On a cold start WebKit can reject a cache lookup. A rejected
+lookup escapes Workbox's usual network fallback for a missing entry.
+
+The active worker opens the named precache for the requested file, using
+the current manifest's revision. If the read fails, misses or takes more
+than 1.5 s, it tries once more after 50 ms, then gives the network 5 s.
+For navigation the file is always the public `/index.html`. For scripts
+and styles the same rule applies only to files in the manifest. A late
+read cannot write anything. Neither network nor recovery responses are
+added to the precache (ADRs 0021 and 0028).
+
+If even the document is unavailable, the worker returns a self-contained
+503 page with a link back to the same address. It uses the browser language
+because the app has not started. A missing script never receives this HTML.
+Once the document arrives its own clock and recovery controls still apply.
+
 ## Why ten seconds
 
 Chromium, a production build, time to the first heading. Measured on 2026-12-28
