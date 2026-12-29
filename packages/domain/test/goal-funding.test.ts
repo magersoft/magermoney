@@ -6,6 +6,10 @@ import {
   Money,
   RateTable,
   allocateGoals,
+  goalProgress,
+  goalReached,
+  goalOutlook,
+  type Account,
   liveTarget,
   type GoalClaim,
 } from '../src/index.js';
@@ -129,4 +133,117 @@ it('uses the active plan and annual take-home amount, never an old value', () =>
   expect(liveTarget(expenses, { ...input, budgets: [] })).toBe('empty');
   for (const rule of [expenses, income])
     expect(liveTarget(rule, { ...input, display: currency('GEL') })).toBe('rate');
+});
+
+it('protects the next claimant for every choice of account ids', () => {
+  fc.assert(
+    fc.property(fc.uuid(), fc.uuid(), (x, y) => {
+      fc.pre(x !== y);
+      const shares = allocateGoals(
+        ['a', 'b', 'c'].map((id, i) => claim(id, money(100), i)),
+        [pot(x, money(100), 'a', 'b'), pot(y, money(100), 'a', 'c')],
+        table,
+      );
+      expect(shares.get('b')!.get(x)).toEqual(money(100));
+    }),
+  );
+});
+it('reaches the target with surplus at arbitrary exchange rates without inventing overfunding', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 1, max: 999999 }),
+      fc.integer({ min: 1, max: 99999 }),
+      (rate, amount) => {
+        const rates = new RateTable(
+          today,
+          [
+            {
+              base: 'EUR',
+              quote: 'USD',
+              value: new Decimal(rate).div(10000),
+              date: today,
+              source: 'api',
+            },
+          ],
+          registry,
+        );
+        const a = claim('a', money(amount));
+        const split = allocateGoals(
+          [a, claim('b', money(1), 1)],
+          [pot('s', money('10000000000', 'EUR'), 'a', 'b')],
+          rates,
+        );
+        const parts = split.get('a')!;
+        const goal = {
+          ...a,
+          target: money(amount),
+          name: 'A',
+          icon: null,
+          color: null,
+          targetDate: null,
+          achievedAt: null,
+          archivedAt: null,
+        };
+        const progress = goalProgress(
+          goal,
+          [{ id: 's', balance: parts.get('s')!, archived: false } as Account],
+          rates,
+          [],
+          parts.rounding,
+        );
+        expect(goalReached(progress)).toBe(true);
+        expect(goalOutlook(goal, progress, 1, null, today)).toEqual({
+          kind: 'reached',
+          over: money(0),
+        });
+      },
+    ),
+  );
+});
+it('keeps annual amounts exact and distinguishes future and separate sources', () => {
+  const yearly = {
+    ...common,
+    period: 'yearly' as const,
+    amount: money(100),
+    categoryId: 'c',
+    billingDay: null,
+    billingMonth: null,
+    isEssential: true,
+  };
+  expect(
+    liveTarget({ kind: 'expenses', months: 12 }, { ...input, budgets: [], expenses: [yearly] }),
+  ).toEqual(money(100));
+  const rule = { kind: 'income' as const, percent: '10', sourceId: 's' };
+  expect(liveTarget(rule, { ...input, sources: [{ ...source, separate: true }] })).toBe('separate');
+  expect(liveTarget(rule, { ...input, sources: [{ ...source, activeFrom: '2027-01-01' }] })).toBe(
+    'future',
+  );
+});
+it('names the earlier blocker but leaves a fully covered middle share at zero', () => {
+  const split = allocateGoals(
+    [claim('a', null), claim('b', money(1), 1), claim('c', money(1), 2)],
+    [pot('x', money(3), 'a', 'b', 'c'), pot('y', money(1), 'b')],
+    table,
+  );
+  expect(split.get('b')!.get('x')).toEqual(money(0));
+  expect(split.get('c')!.blockedBy).toBe('a');
+  expect(
+    liveTarget(
+      { kind: 'expenses', months: 1 },
+      {
+        ...input,
+        expenses: [
+          {
+            ...common,
+            period: 'monthly',
+            amount: money(10),
+            categoryId: 'c',
+            billingDay: null,
+            billingMonth: null,
+            isEssential: true,
+          },
+        ],
+      },
+    ),
+  ).toEqual(money(30));
 });

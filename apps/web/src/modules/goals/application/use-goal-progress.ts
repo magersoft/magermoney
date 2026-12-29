@@ -41,6 +41,7 @@ export function progressOf(
     }),
     table,
     linked.filter((a) => a.balance === null).map((a) => a.id),
+    parts?.rounding,
   );
 }
 

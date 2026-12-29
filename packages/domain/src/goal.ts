@@ -4,6 +4,12 @@ import type { MarkColor } from './mark.js';
 import type { IsoDate } from './rate.js';
 import type { RateTable } from './rate-table.js';
 
+import type Decimal from 'decimal.js';
+
+/** A split never rounds up. The last fraction of one account unit cannot be saved. */
+export const coversTarget = (short: Decimal, unit?: Decimal): boolean =>
+  short.lte(0) || (unit !== undefined && short.lt(unit));
+
 export interface Goal {
   id: string;
   name: string;
@@ -45,6 +51,7 @@ export function goalProgress(
   table: RateTable,
   /** Which of them have no balance yet: an Account carries zero then, and cannot say so itself. */
   unwritten: readonly string[] = [],
+  rounding?: Money,
 ): GoalProgress {
   const currency = goal.target.currency;
   const linked = accounts.filter((a) => !a.archived);
@@ -59,10 +66,12 @@ export function goalProgress(
     funded = funded.add(converted.value)._unsafeUnwrap();
   }
   const short = goal.target.amount.minus(funded.amount);
-  const remaining = Money.of(short.isPositive() ? short : 0, currency);
-  const ratio = goal.target.amount.isZero()
-    ? 1
-    : Math.min(1, funded.amount.div(goal.target.amount).toNumber());
+  const met = coversTarget(short, rounding?.amount);
+  const remaining = Money.of(met ? 0 : short, currency);
+  const ratio =
+    met || goal.target.amount.isZero()
+      ? 1
+      : Math.min(1, funded.amount.div(goal.target.amount).toNumber());
   return {
     funded,
     remaining,
