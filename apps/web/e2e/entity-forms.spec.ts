@@ -712,6 +712,7 @@ test('two quick Backs leave a started form at its address, and the next one asks
   await expect(name).toHaveValue('Alpha');
   await name.fill('Beta');
   const stay = page.getByTestId('form-stay');
+  const open = page.locator('[role="alertdialog"][data-state="open"]');
 
   for (const pause of [0, 2, 5, 10, 20, 50]) {
     await page.evaluate(
@@ -737,8 +738,9 @@ test('two quick Backs leave a started form at its address, and the next one asks
     );
     await expect(page, `after ${pause} ms`).toHaveURL(goal);
     await expect(name).toHaveValue('Beta');
-    /* The second one was an answer, or came too early to be one. */
-    if (await stay.isVisible()) await stay.click();
+    /* The second one was an answer, and the question may be on its way out, or
+       it came too early to be one. */
+    if (await open.isVisible()) await stay.click();
     await expect(stay).toHaveCount(0);
 
     await page.goBack();
