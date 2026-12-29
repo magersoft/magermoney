@@ -32,7 +32,7 @@ import {
 
 import { formatDay, formatMonthName, type DateLocale } from '@/shared/dates/format';
 import { groupExpenses } from '../application/expense-groups';
-import { chargeFrom, scheduleExpenses, type DatedExpense } from '../application/expense-schedule';
+import { chargeFrom, expenseDate } from '../application/expense-schedule';
 import {
   EXPENSE_CATEGORIES_KEY,
   useExpenseCategories,
@@ -168,13 +168,6 @@ function foldAll() {
   folded.value = new Set(collapsed.value ? [] : groups.value.map((g) => g.id));
 }
 
-const schedule = computed(() =>
-  scheduleExpenses(
-    groups.value.flatMap((g) => g.rows),
-    [],
-    { today: today.value, month: month.value },
-  ),
-);
 const ended = computed(() => model.value?.ended ?? []);
 const endedShown = computed(() => (showEnded.value ? ended.value : []));
 const laterOpen = computed(() => isNow.value || showUpcoming.value);
@@ -201,22 +194,15 @@ function backToNow() {
 }
 
 const day = (date: string) => formatDay(date, uiLocale.value);
-const captions = computed(() => {
-  const notes = new Map<Expense, string>();
-  const plan = schedule.value;
-  for (const { date, rows } of plan.days) for (const r of rows) notes.set(r.expense, day(date));
-  for (const { expense, next } of plan.yearly) if (next) notes.set(expense, day(next));
-  for (const { expense, next } of plan.first)
-    if (next) notes.set(expense, t('expenses.firstCharge', { date: day(next) }));
-  for (const { expense } of plan.done)
-    if (expense.activeTo) notes.set(expense, t('expenses.until', { date: day(expense.activeTo) }));
-  return notes;
-});
+function caption(expense: Expense) {
+  const note = expenseDate(expense, today.value, month.value);
+  return note ? t('expenses.' + note.kind, { date: day(note.date) }) : undefined;
+}
 /**
  * When it enters the total, and when it is first charged, which may be weeks
  * apart. By a month gone by it starts later, and by today it may have started.
  */
-const starts = ({ expense: { activeFrom }, next }: DatedExpense) =>
+const starts = ({ expense: { activeFrom }, next }: { expense: Expense; next: string | null }) =>
   next === activeFrom
     ? [
         t(next > today.value ? 'expenses.startsCharged' : 'expenses.startedCharged', {
@@ -271,7 +257,7 @@ const STEP =
 
     <div
       v-else-if="model"
-      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+      class="month-layout grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
     >
       <!-- The answers. Beside the list they stay where they are while it scrolls. -->
       <div class="month-summary flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
@@ -391,7 +377,10 @@ const STEP =
           </Button>
         </div>
       </div>
-      <div class="flex min-w-0 flex-col gap-2" :class="tools?.selecting && 'pb-[50dvh]'">
+      <div
+        class="month-groups flex min-w-0 flex-col gap-2"
+        :class="tools?.selecting && 'pb-[60dvh]'"
+      >
         <ExpenseTools
           ref="tools"
           :categories="categories"
@@ -470,7 +459,7 @@ const STEP =
                   :checked="tools?.selected.has(expense.id) ?? false"
                   :display="current"
                   :about="[
-                    captions.get(expense),
+                    caption(expense),
                     expense.isEssential ? t('expenses.essential') : undefined,
                   ]"
                   @toggle="tools?.toggle(expense.id)"
@@ -574,6 +563,13 @@ const STEP =
    type gets the whole width back. */
 @media (max-height: 710px) {
   @container plan (min-width: 21rem) and (max-width: 46rem) {
+    .month-layout,
+    .month-groups {
+      row-gap: 0;
+    }
+    .month-groups :deep([data-slot='transaction-row']) {
+      padding-block: 0.25rem;
+    }
     .month-summary {
       display: grid;
       grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);

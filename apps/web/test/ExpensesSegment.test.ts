@@ -329,10 +329,10 @@ describe('ExpensesSegment', () => {
       await flushPromises();
       expect(text(w, 'expenses-planned')).toContain('800,00');
       expect(text(w, 'expenses-later')).toContain('Gym');
-      expect(under(w, A)).toContain('5 марта');
+      expect(under(w, A)).toBe('Списание 5 марта');
       await w.get('[data-testid="expenses-month-next"]').trigger('click');
       expect(text(w, 'expenses-planned')).toContain('855,00');
-      expect(under(w, B)).toContain('2 апреля');
+      expect(under(w, B)).toBe('Списание 2 апреля');
     });
 
     it('tells the dates of another month by today, not by that month', async () => {

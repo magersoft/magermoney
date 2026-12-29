@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, useTemplateRef } from 'vue';
+import { XIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import type { ExpenseCategoryDto, ExpenseDto, MoveExpenses } from '@magermoney/contracts';
 import { Button, InputRow, Portal, SelectRow, revealFirst, amountsHidden } from '@magermoney/ui';
@@ -26,6 +27,21 @@ const target = ref(''),
   name = ref('');
 const undo = shallowRef<MoveExpenses>();
 const issue = ref('');
+const selectButton = useTemplateRef<HTMLButtonElement>('selectButton');
+const undoButton = useTemplateRef<HTMLButtonElement>('undoButton');
+const doneButton = useTemplateRef<HTMLButtonElement>('doneButton');
+const refused = computed(() => issue.value === 'expenses.categories.undoChanged');
+function restoreFocus() {
+  void nextTick(() => {
+    const button = undoButton.value ?? doneButton.value ?? selectButton.value;
+    if (button?.isConnected) button.focus();
+  });
+}
+function closePanel() {
+  undo.value = undefined;
+  reset();
+  restoreFocus();
+}
 const move = useMoveExpenses();
 const hold = useWriteHold('expense', () => true);
 const { held } = hold;
@@ -106,8 +122,15 @@ async function submit(reverse = false) {
           })),
         };
     reset();
+    restoreFocus();
   } catch (e) {
     if (hold.leftWith(e)) return;
+    if (reverse && e instanceof ApiError && ['record_changed', 'record_gone'].includes(e.code)) {
+      undo.value = undefined;
+      issue.value = 'expenses.categories.undoChanged';
+      restoreFocus();
+      return;
+    }
     issue.value =
       e instanceof ApiError && e.code === 'record_changed'
         ? 'expenses.categories.again'
@@ -143,6 +166,7 @@ const action =
       </button>
       <button
         v-if="expenses.length && !manage"
+        ref="selectButton"
         type="button"
         :class="action"
         :disabled="held"
@@ -155,35 +179,45 @@ const action =
     <ExpenseCategories v-if="manage" :categories="ordered" :used="used" />
     <!-- The animated tab can establish a containing block. Stay with the
          viewport, on the same private layer as sheets when the app locks. -->
-    <Portal v-if="selecting || undo">
+    <Portal v-if="selecting || undo || refused">
       <div
-        class="fixed inset-x-3 bottom-[calc(64px+2.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-h-[50dvh] max-w-md overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-card md:bottom-4"
+        class="@container fixed inset-x-[12px] bottom-[calc(70px+1.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-h-[60dvh] max-w-md flex-col overflow-y-auto rounded-xl border border-border bg-surface p-[12px] shadow-card md:bottom-4"
         data-testid="move-panel"
       >
-        <form v-if="selecting" class="flex flex-col gap-2" @submit.prevent="submit()">
-          <SelectRow
-            v-model="target"
-            data-testid="move-target"
-            :label="t('expenses.categories.to')"
-            :options="options"
-            :placeholder="t('expenses.categories.choose')"
-            :disabled="held"
-          />
-          <InputRow
-            v-if="target === 'new'"
-            v-model="name"
-            maxlength="60"
-            :disabled="held"
-            :label="t('expenses.categories.new')"
-            data-testid="move-name"
-          />
-          <div class="flex flex-wrap items-center gap-1">
-            <Button type="button" variant="ghost" class="min-h-11" :disabled="held" @click="reset">
-              {{ t('expenses.form.cancel') }}
+        <form v-if="selecting" class="flex min-h-0 flex-col gap-[8px]" @submit.prevent="submit()">
+          <div class="flex min-h-0 flex-col gap-[8px] overflow-y-auto p-[2px]">
+            <SelectRow
+              v-model="target"
+              data-testid="move-target"
+              :label="t('expenses.categories.to')"
+              :options="options"
+              :placeholder="t('expenses.categories.choose')"
+              :disabled="held"
+            />
+            <InputRow
+              v-if="target === 'new'"
+              v-model="name"
+              maxlength="60"
+              :disabled="held"
+              :label="t('expenses.categories.new')"
+              data-testid="move-name"
+            />
+          </div>
+          <div class="flex shrink-0 items-center gap-[4px]">
+            <Button
+              type="button"
+              variant="ghost"
+              class="min-h-[44px] @max-[16rem]:w-[44px] @max-[16rem]:px-0"
+              :aria-label="t('expenses.form.cancel')"
+              :disabled="held"
+              @click="closePanel"
+            >
+              <XIcon class="@min-[16rem]:hidden" aria-hidden="true" />
+              <span class="@max-[16rem]:hidden">{{ t('expenses.form.cancel') }}</span>
             </Button>
             <Button
               type="submit"
-              class="h-auto min-h-11 flex-1 whitespace-normal"
+              class="h-auto min-h-[44px] min-w-0 flex-1 whitespace-normal @max-[16rem]:px-1 @max-[16rem]:py-1 @max-[16rem]:text-xs"
               data-testid="move-submit"
               :disabled="!ready"
             >
@@ -192,12 +226,15 @@ const action =
           </div>
         </form>
         <div
-          v-else-if="undo"
+          v-else-if="undo || refused"
           class="flex flex-wrap items-center justify-between gap-1 text-sm"
           role="status"
         >
-          {{ t('expenses.categories.moved', { n: undo.items.length }) }}
+          <span v-if="undo">{{ t('expenses.categories.moved', { n: undo.items.length }) }}</span>
+          <span v-else class="flex-1 min-w-[min(100%,12rem)]">{{ t(issue) }}</span>
           <button
+            v-if="undo"
+            ref="undoButton"
             type="button"
             :class="action"
             data-testid="move-undo"
@@ -207,19 +244,17 @@ const action =
             {{ t('expenses.categories.undo') }}
           </button>
           <button
+            ref="doneButton"
             type="button"
-            class="min-h-11"
+            :class="action"
             :disabled="held"
             data-testid="move-done"
-            @click="
-              undo = undefined;
-              issue = '';
-            "
+            @click="closePanel"
           >
             {{ t('expenses.categories.done') }}
           </button>
         </div>
-        <p v-if="issue || !online || changed" role="status" class="text-sm">
+        <p v-if="!refused && (issue || !online || changed)" role="status" class="text-sm">
           {{
             t(
               !online

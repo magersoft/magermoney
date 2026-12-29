@@ -15,6 +15,9 @@ import { expensesApi } from '../infrastructure/expenses-api';
 import { EXPENSE_CATEGORIES_KEY as categories } from './use-expense-categories';
 import { EXPENSES_KEY } from './use-expenses';
 
+/** A reorder sends one versioned edit per changed row. */
+export class PartialOrderError extends Error {}
+
 export function useCategoryMutations() {
   const api = expensesApi(useApi());
   const qc = useQueryClient();
@@ -50,7 +53,11 @@ export function useCategoryMutations() {
     async edit(changes: { seen: ExpenseCategoryDto; input: UpdateExpenseCategoryInput }[]) {
       const results = await Promise.allSettled(changes.map((change) => update.mutateAsync(change)));
       await refresh();
-      for (const result of results) if (result.status === 'rejected') throw result.reason;
+      const failed = results.find((r) => r.status === 'rejected');
+      if (!failed) return;
+      if (results.some((r) => r.status === 'fulfilled'))
+        throw new PartialOrderError('Partial category order', { cause: failed.reason });
+      throw failed.reason;
     },
   };
 }

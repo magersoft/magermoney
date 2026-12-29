@@ -11,7 +11,7 @@ import type { BudgetDto, ExpenseDto, IncomeSourceDto } from '@magermoney/contrac
 import { summariseBudgets } from '../src/modules/budgets/application/budget-summary.js';
 import { toBudget } from '../src/modules/budgets/domain/mappers.js';
 import { groupExpenses } from '../src/modules/expenses/application/expense-groups.js';
-import { scheduleExpenses } from '../src/modules/expenses/application/expense-schedule.js';
+import { chargeFrom, expenseDate } from '../src/modules/expenses/application/expense-schedule.js';
 import { sharesOf } from '../src/modules/expenses/ui/shares.js';
 import { toExpense } from '../src/modules/expenses/domain/mappers.js';
 import { groupIncome } from '../src/modules/income/application/income-groups.js';
@@ -154,28 +154,21 @@ it('the Plan and Home name the same charges as the next ones, and the Plan names
       today,
     });
     const model = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
-    const plan = scheduleExpenses(
-      model.groups.flatMap((g) => g.rows),
-      model.upcoming,
-      { today, month: today },
-    );
+    const active = model.groups.flatMap((g) => g.rows);
+    const shown = [...active, ...model.upcoming];
     const said = `run ${run}, ${today}`;
-    const next = home.filter((e) => e.date === home[0]?.date);
-    if (next.length > 0)
-      expect([plan.days[0]?.date, plan.days[0]?.rows.map((r) => r.expense.id)], said).toEqual([
-        next[0]?.date,
-        next.map((e) => e.refId),
-      ]);
-    begun += next.filter((e) => expenses[Number(e.refId)]!.activeFrom > today).length;
-    const { days, yearly, undated, first, done, later } = plan;
-    const shown = [
-      ...days.flatMap((d) => d.rows),
-      ...yearly,
-      ...undated,
-      ...first,
-      ...done,
-      ...later,
-    ];
+    const dates = new Map(
+      active.map(({ expense: e }) => {
+        const caption = expenseDate(e, today, today);
+        return [e.id, caption?.kind === 'charge' ? caption.date : null];
+      }),
+    );
+    for (const { expense: e } of model.upcoming) dates.set(e.id, chargeFrom(e, e.activeFrom));
+    for (const event of home) {
+      if (event.date !== home[0]?.date) break;
+      expect(dates.get(event.refId), said).toBe(event.date);
+      if (expenses[Number(event.refId)]!.activeFrom > today) begun++;
+    }
     expect(shown.map((r) => r.expense.id).sort(), said).toEqual(
       expenses.filter((e) => !model.ended.some((x) => x.id === e.id)).map((e) => e.id),
     );

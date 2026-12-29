@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ChevronUpIcon, ChevronDownIcon } from '@lucide/vue';
+import { ChevronUpIcon, ChevronDownIcon, PencilIcon } from '@lucide/vue';
 import type { ExpenseCategoryDto } from '@magermoney/contracts';
-import { Button, InputRow, SelectRow, revealFirst } from '@magermoney/ui';
+import { Button, InputRow, SelectRow, revealFirst, focusField } from '@magermoney/ui';
 import { RecordChangedError } from '@/shared/api/edits';
 import { ChangedElsewhere, DeleteQuestion, useDeleteQuestion, useWriteHold } from '@/shared/forms';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { useOnline } from '@/shared/api/online';
-import { useCategoryMutations } from '../application/use-category-mutations';
+import { PartialOrderError, useCategoryMutations } from '../application/use-category-mutations';
 import { MANUAL_ORDER } from '../application/expense-groups';
 
 const props = defineProps<{ categories: ExpenseCategoryDto[]; used: Set<string> }>();
@@ -55,11 +55,23 @@ const suggestions = computed(() =>
     .map((key, i) => ({ name: t('expenses.categories.' + key), icon: ['🏠', '🔁', '🌿'][i]! }))
     .filter((s) => !props.categories.some((c) => c.name.toLowerCase() === s.name.toLowerCase())),
 );
+const manager = useTemplateRef<HTMLElement>('manager');
+function focusWithin(selector: string) {
+  void nextTick(() => {
+    const el = manager.value?.querySelector<HTMLElement>(selector);
+    if (!el?.isConnected) return;
+    focusField(el);
+    el.scrollIntoView({ block: 'center' });
+  });
+}
 function fill(row?: ExpenseCategoryDto) {
+  const prior = editing.value;
   editing.value = row;
   name.value = row?.name ?? '';
   icon.value = row?.icon ?? '';
   issue.value = '';
+  if (row) focusWithin('input');
+  else if (prior) focusWithin('[data-testid="category-edit-' + prior.id + '"]');
 }
 async function run(action: () => Promise<unknown>, deleting = false) {
   if (!online.value || !revealFirst()) return;
@@ -68,12 +80,18 @@ async function run(action: () => Promise<unknown>, deleting = false) {
   if (!release) return;
   issue.value = '';
   try {
-    await action();
+    const result = await action();
     fill();
     draft.value = undefined;
+    if (result && typeof result === 'object' && 'id' in result)
+      focusWithin('[data-testid="category-edit-' + result.id + '"]');
   } catch (error) {
     if (deleting && question.askAgain(error)) return;
     if (hold.leftWith(error)) return;
+    if (error instanceof PartialOrderError) {
+      issue.value = 'expenses.categories.partial';
+      return;
+    }
     if (error instanceof RecordChangedError && editing.value && !deleting) {
       conflict.value = error;
       return;
@@ -112,6 +130,7 @@ function order(auto: boolean) {
 </script>
 <template>
   <section
+    ref="manager"
     class="grid w-full min-w-0 scroll-mt-24 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface p-3 shadow-card"
     data-testid="category-manager"
   >
@@ -155,6 +174,9 @@ function order(auto: boolean) {
           >
             {{ t('expenses.categories.delete') }}
           </Button>
+          <p v-else class="text-sm text-muted-foreground">
+            {{ t('expenses.categories.inUse') }}
+          </p>
         </template>
         <div v-else-if="suggestions.length" class="mt-1">
           <p class="text-xs text-muted-foreground">
@@ -174,6 +196,9 @@ function order(auto: boolean) {
           </button>
         </div>
       </form>
+      <p v-if="issue || !online" role="status" class="text-sm">
+        {{ t(!online ? 'expenses.categories.online' : issue) }}
+      </p>
       <template v-if="!editing">
         <div v-if="draft" class="flex flex-wrap gap-1">
           <Button
@@ -183,7 +208,13 @@ function order(auto: boolean) {
           >
             {{ t('expenses.categories.order') }}
           </Button>
-          <Button variant="ghost" @click="draft = undefined">
+          <Button
+            variant="ghost"
+            @click="
+              draft = undefined;
+              issue = '';
+            "
+          >
             {{ t('expenses.form.cancel') }}
           </Button>
         </div>
@@ -202,15 +233,14 @@ function order(auto: boolean) {
         >
           <button
             type="button"
-            class="min-h-11 min-w-0 flex-1 text-start text-sm wrap-anywhere"
+            class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start text-sm wrap-anywhere"
+            :aria-label="t('expenses.categories.edit', { name: row.name })"
             :disabled="!!draft"
             :data-testid="'category-edit-' + row.id"
-            @click="
-              fill(row);
-              $el.scrollIntoView({ block: 'start' });
-            "
+            @click="fill(row)"
           >
-            {{ row.icon }} {{ row.name }}
+            <PencilIcon aria-hidden="true" class="size-4 shrink-0 text-accent-foreground" />
+            <span>{{ row.icon }} {{ row.name }}</span>
           </button>
           <button
             v-for="by in [-1, 1]"
@@ -228,9 +258,6 @@ function order(auto: boolean) {
         </div>
       </template>
     </fieldset>
-    <p v-if="issue || !online" role="status" class="text-sm">
-      {{ t(!online ? 'expenses.categories.online' : issue) }}
-    </p>
     <ChangedElsewhere
       v-if="conflict"
       :failure="conflict"

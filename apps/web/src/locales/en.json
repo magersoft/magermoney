@@ -768,6 +768,7 @@
     "unconvertible": "Excluded from the total because of missing rates: {names}",
     "emptyMonthBody": "Nothing is charged this month.",
     "emptyNow": "No expense is active now.",
+    "charge": "Charge on {date}",
     "firstCharge": "first charge {date}",
     "startsCharged": "Starts and is charged {date}",
     "startedOn": "Started {date}",
@@ -868,6 +869,10 @@
       "undo": "Undo move",
       "failed": "Couldn’t save changes. Try again.",
       "online": "Connect to change categories.",
+      "edit": "Edit category “{name}”",
+      "inUse": "Move all expenses to another category before deleting this one.",
+      "partial": "Only part of the order was saved. Save the order again.",
+      "undoChanged": "Expenses changed after the move. The move could not be undone.",
       "again": "The list changed. Select the expenses again.",
       "all": "Collapse all",
       "expand": "Expand all"

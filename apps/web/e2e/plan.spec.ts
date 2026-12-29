@@ -447,3 +447,106 @@ test('the ring reaches even the smallest category and opens its folded block in 
   await page.locator('[data-testid^="budget-row-"]').click();
   await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+\/edit$/);
 });
+
+test('keyboard focus follows the category editor, save and a move', async ({ page, person }) => {
+  await fill(person);
+  await openExpenses(page, person);
+  await page.getByTestId('categories').click();
+  const edit = page.locator('[data-testid^="category-edit-"]').filter({ hasText: 'Жильё' });
+  await edit.press('Enter');
+  const field = page.getByTestId('category-name').locator('input');
+  await expect(field).toBeFocused();
+  await expect(page.getByTestId('category-manager')).toContainText('Сначала перенесите');
+  await field.fill('Жильё и свет');
+  await page.getByTestId('category-save').press('Enter');
+  await expect(edit).toHaveAccessibleName('Изменить категорию «Жильё и свет»');
+  await expect(edit).toBeFocused();
+  await page.getByTestId('categories').click();
+  await page.getByTestId('expenses-select').click();
+  await page.getByRole('checkbox', { name: /Музыка/ }).check();
+  await page.getByTestId('move-target').locator('select').selectOption({ label: 'Жильё и свет' });
+  await page.getByTestId('move-submit').press('Enter');
+  await expect(page.getByTestId('move-undo')).toBeFocused();
+  await page.getByTestId('move-undo').press('Enter');
+  await expect(page.getByTestId('expenses-select')).toBeFocused();
+});
+
+test('a refused undo explains the later edit and cannot be submitted again', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await openExpenses(page, person);
+  const read = async () =>
+    (
+      (await (await person.api('GET', '/expenses')).json()) as {
+        id: string;
+        name: string;
+        categoryId: string;
+      }[]
+    ).find((e) => e.name === 'Музыка')!;
+  const before = await read();
+  await page.getByTestId('expenses-select').click();
+  await page.getByRole('checkbox', { name: /Музыка/ }).check();
+  await page.getByTestId('move-target').locator('select').selectOption({ label: 'Жильё' });
+  await page.getByTestId('move-submit').click();
+  await expect(page.getByTestId('move-undo')).toBeVisible();
+  const after = await read();
+  expect(after.categoryId).not.toBe(before.categoryId);
+  await person.api('PATCH', '/expenses/' + before.id, { amount: '19.99' });
+  await page.getByTestId('move-undo').click();
+  await expect(page.getByTestId('move-panel')).toContainText('После переноса');
+  await expect(page.getByTestId('move-undo')).toHaveCount(0);
+  expect((await read()).categoryId).toBe(after.categoryId);
+  await page.getByTestId('move-done').click();
+  await expect(page.getByTestId('move-panel')).toHaveCount(0);
+});
+
+test('move stays within the panel with large type on the shortest phone', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openExpenses(page, person);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await page.getByTestId('expenses-select').click();
+  await page.getByRole('checkbox', { name: /Музыка/ }).press('Space');
+  await page.getByTestId('move-target').locator('select').selectOption('new');
+  const panel = page.getByTestId('move-panel');
+  await panel.evaluate((el) => (el.scrollTop = 0));
+  const submit = page.getByTestId('move-submit');
+  await expect(submit).toBeInViewport({ ratio: 0.99 });
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect((await submit.boundingBox())!.y + (await submit.boundingBox())!.height).toBeLessThan(
+    (await page.getByTestId('nav-pill').boundingBox())!.y,
+  );
+});
+
+test.describe('partial category order', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('says some positions have already changed when one request fails', async ({
+    page,
+    person,
+  }) => {
+    await fill(person);
+    await openExpenses(page, person);
+    let refused = false;
+    await page.route('**/expense-categories/*', async (route) => {
+      if (refused || route.request().method() !== 'PATCH') return route.continue();
+      refused = true;
+      await route.fulfill({ status: 500, json: { code: 'internal_error' } });
+    });
+    await page.getByTestId('categories').click();
+    await page.getByRole('button', { name: 'Ниже Жильё' }).click();
+    await page.getByTestId('category-order').click();
+    await expect(page.getByTestId('category-manager')).toContainText('Порядок сохранился частично');
+    const fixed = async () =>
+      (
+        (await (await person.api('GET', '/expense-categories')).json()) as { sortOrder: number }[]
+      ).filter((c) => c.sortOrder >= 1000000).length;
+    expect(await fixed()).toBe(3);
+    await page.getByTestId('category-order').click();
+    await expect.poll(fixed).toBe(4);
+  });
+});
