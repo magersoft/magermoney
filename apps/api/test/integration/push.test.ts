@@ -174,13 +174,24 @@ it('bounds retries, protects replacement devices, verifies the heartbeat and evi
     expect(await active()).toBe(false);
     await run('02T09:59');
     expect(await active()).toBe(true);
+    for (const pushCronSecret of [undefined, 'only-push']) {
+      const app = createApp(testDeps({ push, pushCronSecret }));
+      const state = await authed(app, 'POST', '/push/state', d, user);
+      expect(await state.json()).toMatchObject({ scheduled: !!pushCronSecret });
+    }
     await sql`update push_schedule set completed_at=now()-interval '46 minutes'`;
     expect(await active()).toBe(false);
     await run('02T13:00');
     await run('02T23:45');
     expect(status).not.toHaveBeenCalled();
     status.mockResolvedValueOnce(500).mockResolvedValueOnce(429).mockResolvedValueOnce(503);
-    for (const minute of ['00', '15', '30', '45']) await run('03T10:' + minute);
+    await run('03T10:00');
+    await run('03T10:09');
+    expect(status).toHaveBeenCalledTimes(1);
+    await run('03T10:10');
+    expect(status).toHaveBeenCalledTimes(2);
+    await run('03T10:20');
+    await run('03T10:45');
     expect(status).toHaveBeenCalledTimes(3);
     expect(await reportError.mock.calls[0]![0]).toEqual({
       route: '/jobs/push',
@@ -214,6 +225,26 @@ it('bounds retries, protects replacement devices, verifies the heartbeat and evi
     await Promise.all(Array.from({ length: 10 }, () => push.save(device())));
     expect((await push.state(d)).current).toBeNull();
     expect(await sql`select id from push_subscriptions where user_id=${user}`).toHaveLength(10);
+  } finally {
+    await sql`delete from auth.users where id=${user}`;
+  }
+});
+
+it('marks a finished scan even when a broken device was its only failure', async () => {
+  const user = randomUUID();
+  await sql`insert into auth.users(id) values (${user})`;
+  try {
+    await sql`insert into push_subscriptions(id, user_id, endpoint, p256dh, auth, revoke_hash, preferences)
+      values (gen_random_uuid(), ${user}, 'https://web.push.apple.com/broken', '', '', '',
+      '{"zone":"Invalid/Zone","hour":10,"locale":"ru","expenses":true,"payday":true,"balances":true,"details":false}')`;
+    await sql`delete from push_schedule`;
+    const push = pushService(
+      sql,
+      { ...generateVAPIDKeys(), subject: 'https://example.org', origin: 'https://example.org' },
+      async () => 500,
+    );
+    expect(await push.run(testDeps())).toEqual({ sent: 0, failed: 1 });
+    expect(await sql`select completed_at from push_schedule`).toHaveLength(1);
   } finally {
     await sql`delete from auth.users where id=${user}`;
   }

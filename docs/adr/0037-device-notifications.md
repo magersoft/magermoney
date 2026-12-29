@@ -78,7 +78,8 @@ and the waiting policy of ADR 0021. No credential lives in the worker.
   with a six-second transport timeout each. Interleave owners to avoid
   making everybody else wait for one person's ten devices.
 - A completed scan records one database timestamp in push_schedule, also
-  on quiet days. A run with attempts and no success leaves it unchanged.
+  on quiet days. Count device failures separately, even if every delivery fails.
+  An interrupted scan or failed subscription query leaves the timestamp unchanged.
   Settings reports scheduled reminders as paused if the secret is missing
   or no such scan completed within 45 minutes (three intervals). This says
   nothing about receipt on any individual phone. Tests remain available.

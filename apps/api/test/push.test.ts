@@ -2,6 +2,8 @@ import { it, expect } from 'vitest';
 import { testDeps } from './helpers/deps.js';
 import { localTime, reminder } from '../src/modules/push/application/reminder.js';
 import { UID } from './helpers/http.js';
+import { pushService } from '../src/modules/push/infrastructure/service.js';
+import type { Sql } from '../src/shared/db/client.js';
 import { createApp } from '../src/app.js';
 it.each([
   ['2026-03-29T00:59Z', 'Europe/Lisbon', '2026-03-29', 0],
@@ -239,5 +241,83 @@ it('matches the outstanding parts when two paydays coincide at month end', async
   await record();
   expect((await read())?.body).toContain('250');
   await record();
+  expect(await read()).toBeNull();
+});
+
+it.each(['subscriptions', 'clock'])(
+  'leaves the timestamp alone when a scan stops at %s',
+  async (step) => {
+    const error = new Error('scan interrupted');
+    const query = vi.fn().mockResolvedValue([]);
+    if (step === 'subscriptions') query.mockRejectedValueOnce(error);
+    const deps = testDeps();
+    if (step === 'clock')
+      vi.spyOn(deps.clock, 'now').mockImplementation(() => {
+        throw error;
+      });
+    const push = pushService(query as unknown as Sql, {
+      ...generateVAPIDKeys(),
+      subject: 'https://example.org',
+      origin: 'https://example.org',
+    });
+    await expect(push.run(deps)).rejects.toBe(error);
+    expect(query).toHaveBeenCalledOnce();
+    expect(query.mock.calls[0]![0].join('')).toMatch(/from push_subscriptions/i);
+  },
+);
+
+it('matches receipts to earlier paydays only inside the period after the last close', async () => {
+  const deps = testDeps();
+  const source = await deps.repos.incomeSources.insert(UID, {
+    activeFrom: '2025-01-01',
+    activeTo: null,
+    currency: 'EUR',
+    name: 'Field',
+    grossAmount: '500',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [13, 15],
+    isPrimary: true,
+    defaultAccountId: null,
+  });
+  await deps.repos.inflows.insert(UID, {
+    incomeSourceId: source.id,
+    accountId: null,
+    amount: '250',
+    currency: 'EUR',
+    receivedOn: '2026-02-13',
+    creditedAmount: null,
+    realisedRateToUsd: null,
+    note: null,
+  });
+  const read = () =>
+    reminder(
+      deps,
+      UID,
+      {
+        locale: 'ru',
+        hour: 10,
+        zone: 'UTC',
+        payday: true,
+        balances: false,
+        expenses: false,
+        details: false,
+      },
+      '2026-02-15',
+      null,
+    );
+  const close = (month: string, takenOn: string) =>
+    deps.repos.snapshots.insertClosed(UID, {
+      month,
+      takenOn,
+      plannedOutgoUsd: null,
+      comment: null,
+      balances: [],
+      rates: [],
+    });
+  expect(await read()).toBeNull();
+  await close('2026-01', '2026-01-31');
+  expect((await read())?.path).toBe('/plan/income/' + source.id + '?record=1');
+  await close('2026-02', '2026-02-13');
   expect(await read()).toBeNull();
 });

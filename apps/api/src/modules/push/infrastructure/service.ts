@@ -155,9 +155,8 @@ export function pushService(sql: Sql, config: Config, transport = post) {
             error: null,
           }),
         );
-      // Quiet days count. A run in which every attempted delivery failed does not.
-      if (!failed || sent)
-        await sql`insert into push_schedule(completed_at) values(clock_timestamp())
+      // A completed scan proves the scheduler ran, regardless of per-device failures.
+      await sql`insert into push_schedule(completed_at) values(clock_timestamp())
         on conflict(singleton) do update set completed_at=excluded.completed_at`;
       return { failed, sent };
     },
