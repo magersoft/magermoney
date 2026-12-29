@@ -6,7 +6,7 @@ import type {
   NewExpenseCategory,
 } from '../application/category-repository.js';
 
-const COLS = 'id, user_id, name, icon, sort_order';
+const COLS = 'id, xmin::text as version, user_id, name, icon, sort_order';
 const isPgError = (e: unknown, code: string): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: string }).code === code;
 

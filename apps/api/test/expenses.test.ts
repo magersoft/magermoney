@@ -18,6 +18,31 @@ const rent = {
 };
 
 describe('expense categories', () => {
+  it('refuses a stale rename and deletion of a category changed in another tab', async () => {
+    const app = mk();
+    const seen = await (await authed(app, 'POST', '/expense-categories', { name: 'One' })).json();
+    expect(seen.version).toBeTypeOf('string');
+    const path = '/expense-categories/' + seen.id;
+    const headers = { 'record-version': seen.version };
+    const updated = await (
+      await authed(app, 'PATCH', path, { name: 'Two' }, undefined, headers)
+    ).json();
+    expect(updated.version).not.toBe(seen.version);
+    for (const method of ['PATCH', 'DELETE'] as const) {
+      const response = await authed(
+        app,
+        method,
+        path,
+        method === 'PATCH' ? { name: 'Three' } : undefined,
+        undefined,
+        headers,
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'record_changed', current: updated });
+    }
+    expect(await (await authed(app, 'GET', '/expense-categories')).json()).toEqual([updated]);
+  });
+
   it('creates, lists in sort order, renames and hides them from other users', async () => {
     const app = mk();
     const a = await authed(app, 'POST', '/expense-categories', {

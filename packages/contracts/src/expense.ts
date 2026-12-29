@@ -14,6 +14,7 @@ export const ExpensePeriodSchema = z.enum(EXPENSE_PERIODS);
 export const ExpenseCategoryDtoSchema = z
   .object({
     id: z.uuid(),
+    ...versioned,
     name: z.string(),
     icon: z.string().nullable(),
     sortOrder: z.number().int(),
