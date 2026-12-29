@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-28T17:14:01Z'
-updated_date: '2026-12-28T23:48:46Z'
+updated_date: '2026-12-29T00:49:46Z'
 labels:
   - web
   - design
@@ -127,4 +127,8 @@ ordinal: 157000
 Сделать при слиянии с TASK-175: /tmp/task-180-merge/not-entered.patch и тест changed-field-words.test.ts, иначе вопрос об удалении счёта покажет firstBalance.
 
 Отчёт: /tmp/task-home-2/fixes-2.md. Снимки: /tmp/task-home-2/app/index.html.
+
+Main с TASK-175 влита в ветку, в main не слито. Правка про firstBalance и тест на подписи полей уже в ветке (коммит слияния 61da217d), отдельно делать не нужно.
+
+Полный e2e на итоговом дереве: WebKit без падений, в Chromium три отказа из-за паузы виртуальной машины Docker, эти файлы затем прошли целиком. Linux на трёх ядрах с повтором по пять раз без падений. Запас старта с выдуманным ключом 1 521 Б.
 <!-- SECTION:NOTES:END -->
