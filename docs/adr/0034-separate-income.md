@@ -47,7 +47,10 @@ The only schema change is a non-null boolean defaulting to false. An old insert
 can omit it. A patch that omits it preserves it. A cached source that predates
 the flag is personal. No queued request needs a new field.
 
-Deploy the column first, then the API, then the UI. Older clients still count
-all receipts. Refresh them before using separate income. An old server cannot
-enforce the credit rule, so keep the new API in place if rolling the UI back.
+Release the migration alone and verify the column exists before deploying
+the API and then the UI. If an old API saves a source without the requested
+flag, the form opens that source and warns that its income counts in the plan.
+Older clients still count all receipts. Refresh them before using separate
+income. An old server cannot enforce the credit rule, so keep the new API
+in place if rolling the UI back.
 No snapshot, queued write or previous receipt is migrated.
