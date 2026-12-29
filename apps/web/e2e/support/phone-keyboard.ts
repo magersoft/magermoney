@@ -9,7 +9,7 @@ export async function pageStands(page: Page) {
   await page.waitForFunction(
     () =>
       parseFloat(document.documentElement.style.getPropertyValue('--top-bar')) ===
-        document.querySelector('header')!.offsetHeight &&
+        document.querySelector('header')?.offsetHeight &&
       !document.getAnimations().some((move) => move instanceof CSSTransition),
   );
 }
