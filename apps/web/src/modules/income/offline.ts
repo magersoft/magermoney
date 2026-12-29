@@ -10,6 +10,7 @@ export {
   DELETE_INFLOW_KEY,
   registerIncomeMutations,
   UPDATE_INFLOW_KEY,
+  PAYDAY_KEY,
   type CreateInflowVars,
   type DeleteInflowVars,
   type UpdateInflowVars,

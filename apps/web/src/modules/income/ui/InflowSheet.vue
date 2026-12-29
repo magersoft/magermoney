@@ -65,6 +65,7 @@ import {
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { inflowChanges } from '../application/inflow-changes';
 import { useAmountCurrency, type AmountSaid } from '../application/use-amount-currency';
+import { paydayOptions } from '../application/payday';
 import { useExpectedPayout } from '../application/use-expected-payout';
 import { useIncomeSources } from '../application/use-income-sources';
 import {
@@ -130,7 +131,7 @@ const uiLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { toast } = useToast();
 const online = useOnline();
-const { dtos: sources } = useIncomeSources();
+const { dtos: sources, sources: schedules } = useIncomeSources();
 const { accounts } = useAccounts();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
@@ -261,6 +262,27 @@ const payout = useExpectedPayout(() =>
     ? { sourceId: chosenSource.value.id, on: receivedOn.value }
     : undefined,
 );
+const advance = ref('');
+const options = computed(() => {
+  if (
+    !props.open ||
+    props.inflow ||
+    !chosenSource.value?.version ||
+    !receivedOn.value ||
+    dateUnfinished.value
+  )
+    return [];
+  const choices = paydayOptions(
+    schedules.value.find((s) => s.id === source.value),
+    receivedOn.value,
+    uiLocale.value,
+  );
+  return choices[0] && choices[0].value > receivedOn.value ? choices : [];
+});
+watch([source, receivedOn, () => props.open, () => chosenSource.value?.version], () => {
+  advance.value = '';
+});
+const through = computed(() => options.value.find((o) => o.value === advance.value)?.through);
 const accountOptions = computed(() => [
   { value: NO_ACCOUNT, label: t('inflows.noAccount') },
   ...activeAccounts.value.map((a) => ({
@@ -637,6 +659,9 @@ async function submit() {
       const incomeSourceId = await resolveSourceId();
       const made = await create({
         incomeSourceId,
+        ...(through.value && chosenSource.value?.version
+          ? { payday: { date: through.value, version: chosenSource.value.version } }
+          : {}),
         amount: amount.value,
         // Said, not left to the source: a parked write may find it in another currency.
         currency: currencyCode.value,
@@ -811,6 +836,20 @@ function openSaved() {
         data-testid="inflow-date"
         @invalid-change="dateUnfinished = $event"
         @update:model-value="pickDate"
+      />
+
+      <SelectRow
+        v-if="options.length > 1"
+        :model-value="advance || options[0]!.value"
+        :options="options"
+        :label="t('income.when')"
+        :hint="
+          through
+            ? t('income.willMark', { date: formatDayAndMonth(through, uiLocale) })
+            : t('income.earlyHint')
+        "
+        data-testid="inflow-next-payday"
+        @update:model-value="advance = $event"
       />
 
       <SelectRow

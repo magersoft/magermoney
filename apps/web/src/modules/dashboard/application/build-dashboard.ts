@@ -5,7 +5,7 @@ import {
   earlyPayAccounts,
   isActiveOn,
   mondayOf,
-  nextPayday,
+  paydayChoice,
   occurrencesBetween,
   payoutsBetween,
   planPeriod,
@@ -76,7 +76,7 @@ export interface CalendarDay {
   events: UpcomingEvent[];
 }
 
-/** The primary source's next payout. */
+/** The primary schedule or the nearest available personal payout. */
 export interface Payday {
   date: IsoDate;
   days: number;
@@ -141,9 +141,9 @@ const isUndated = (e: Expense) =>
   e.billingDay === null || (e.period === 'yearly' && e.billingMonth === null);
 
 function paydayOf(sources: readonly IncomeSource[], today: IsoDate): Payday | null {
-  const source = sources.find((s) => s.isPrimary);
-  const date = nextPayday(sources, today);
-  if (!source || !date) return null;
+  const choice = paydayChoice(sources, today);
+  if (!choice) return null;
+  const { source, date } = choice;
   const days = daysBetween(today, date);
   const amount = payoutsBetween(source, date, date)
     .map((p) => p.amount)

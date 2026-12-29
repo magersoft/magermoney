@@ -163,9 +163,21 @@ describe('buildDashboard', () => {
     expect(payday!.waited).toBe(0.5);
   });
 
-  it('has no pay day without a primary source with pay days', () => {
+  it('uses the earliest active source unless a scheduled primary takes precedence', () => {
     expect(buildDashboard(input({ sources: [source({ payDays: [] })] }))!.payday).toBeNull();
-    expect(buildDashboard(input({ sources: [source({ isPrimary: false })] }))!.payday).toBeNull();
+    const early = source({ id: 'side', name: 'Side', isPrimary: false, payDays: [2] });
+    const paid = source({ paidThrough: '2027-01-20' });
+    const home = buildDashboard(input({ sources: [paid, early] }))!;
+    expect(home.payday).toMatchObject({ name: 'Job', date: '2027-02-05' });
+    expect(
+      home.calendar
+        .flatMap((d) => d.events)
+        .filter((e) => e.kind === 'payout')
+        .map((e) => e.name),
+    ).toEqual(['Side']);
+    expect(
+      buildDashboard(input({ sources: [{ ...paid, isPrimary: false }, early] }))!.payday,
+    ).toMatchObject({ name: 'Side', date: '2027-01-02' });
   });
 
   it('lays out five whole weeks from the Monday of this one', () => {

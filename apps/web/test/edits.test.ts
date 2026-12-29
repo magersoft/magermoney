@@ -591,3 +591,12 @@ it('asks before marking a source separate over a new primary designation', async
   const e = await failure(sendEdit(editOver('income-sources/1', seen, input), input, api.write));
   expect(e).toBeInstanceOf(RecordChangedError);
 });
+
+it('does not rebase a payday cutoff onto a different schedule', async () => {
+  const api = server({ payDays: [7, 22], paidThrough: null });
+  const seen = api.read();
+  api.changes({ payDays: [5, 22] });
+  const input = { paidThrough: '2027-01-22' };
+  const e = await failure(sendEdit(editOver('income-sources/2', seen, input), input, api.write));
+  expect(e).toBeInstanceOf(RecordChangedError);
+});

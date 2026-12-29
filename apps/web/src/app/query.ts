@@ -92,7 +92,7 @@ export const queryClient: QueryClient = new QueryClient({
       if (!(error instanceof ApiError)) return;
       if (error.code === 'CURRENCY_NOT_CONNECTED')
         void queryClient.invalidateQueries({ queryKey: CURRENCIES_KEY });
-      else if (error.code !== 'separate_income') return;
+      else if (error.code !== 'separate_income' && error.code !== 'payday_changed') return;
       void queryClient.invalidateQueries({ queryKey: INCOME_SOURCES_KEY });
     },
   }),

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/vue-query';
 import { ACCOUNTS_KEY, balancesKey, JOURNAL_SCOPE } from '@/modules/accounts/offline';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
+import { INCOME_SOURCES_KEY } from './use-income-sources';
 import { INFLOWS_KEY } from './use-inflows';
 
 /**
@@ -20,9 +21,11 @@ import { INFLOWS_KEY } from './use-inflows';
 export const invalidateAfterInflow = (
   qc: QueryClient,
   accountIds: readonly string[],
+  payday = false,
 ): Promise<unknown> =>
   invalidateWhenDrained(qc, JOURNAL_SCOPE.id, [
     INFLOWS_KEY,
+    ...(payday ? [INCOME_SOURCES_KEY] : []),
     ...(accountIds.length > 0 ? [ACCOUNTS_KEY] : []),
     ...accountIds.map((id) => balancesKey(id)),
   ]);

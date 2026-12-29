@@ -15,14 +15,24 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
 import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon } from '@lucide/vue';
-import { AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
-import { formatNearDay, formatNearDayShort, type DateLocale } from '@/shared/dates/format';
+import { isActiveOn, type IncomeSource } from '@magermoney/domain';
+import type { IncomeSourceDto } from '@magermoney/contracts';
+import { paydayOptions, usePaydayMark } from '@/modules/income';
+import { Button, SelectRow, AmountLockup, HeroAmount, type AmountLocale } from '@magermoney/ui';
+import {
+  formatDay,
+  formatNearDay,
+  formatNearDayShort,
+  type DateLocale,
+} from '@/shared/dates/format';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { wholeLockup } from '@/shared/money/whole';
 import type { CalendarDay, Payday } from '../application/build-dashboard';
 import { chargeIcon } from './charge-icon';
 
-const { payday, days, undated, hasOutgo, categories } = defineProps<{
+const { payday, days, undated, hasOutgo, categories, sources, sourceRows } = defineProps<{
+  sources: IncomeSource[];
+  sourceRows: IncomeSourceDto[];
   payday: Payday | null;
   days: CalendarDay[];
   undated: number;
@@ -45,6 +55,33 @@ const day = computed(
     days.find((d) => d.date === picked.value) ??
     days.find((d) => d.events.length > 0) ??
     days.find((d) => d.date === today.value)!,
+);
+const { mark, marking } = usePaydayMark();
+const schedules = computed(() =>
+  sources.filter((s) => !s.separate && s.payDays.length && isActiveOn(s, today.value)),
+);
+const primaryLink = computed(
+  () => schedules.value.length > 1 && !schedules.value.some((s) => s.isPrimary),
+);
+const payments = computed(() =>
+  sourceRows.flatMap((row) => {
+    if (row.separate || !day.value.events.some((e) => e.kind === 'payout' && e.refId === row.id))
+      return [];
+    const options = paydayOptions(
+      sources.find((s) => s.id === row.id),
+      today.value,
+      dateLocale.value,
+    );
+    return options.length ? [{ row, options }] : [];
+  }),
+);
+const received = computed(() =>
+  sourceRows.filter(
+    (s) =>
+      !s.separate &&
+      s.paidThrough &&
+      (s.paidThrough >= today.value || s.paidThrough === day.value.date),
+  ),
 );
 const needsCode = computed(() =>
   sharedSymbols(
@@ -146,8 +183,12 @@ defineExpose({
       <template v-else>
         <span class="flex min-w-0 flex-[1_1_min-content] items-center gap-2">
           <span class="flex min-w-0 flex-1 flex-col break-words">
-            <span class="text-base font-medium">{{ t('dashboard.payday.none') }}</span>
-            <span class="text-sm text-muted-foreground">{{ t('dashboard.payday.setup') }}</span>
+            <span class="text-base font-medium">{{
+              schedules.length ? t('income.noneAhead') : t('dashboard.payday.none')
+            }}</span>
+            <span class="text-sm text-muted-foreground">{{
+              schedules.length ? t('income.schedule') : t('dashboard.payday.setup')
+            }}</span>
           </span>
           <ChevronRightIcon
             aria-hidden="true"
@@ -156,6 +197,14 @@ defineExpose({
         </span>
       </template>
     </component>
+    <RouterLink
+      v-if="primaryLink"
+      to="/plan?tab=income"
+      class="inline-flex min-h-11 items-center text-sm text-accent-foreground underline-offset-4 hover:underline"
+      data-testid="payday-primary"
+    >
+      {{ t('income.pickPrimary') }}
+    </RouterLink>
 
     <div
       ref="grid"
@@ -236,6 +285,51 @@ defineExpose({
           :locale="amountLocale"
         />
       </p>
+    </div>
+
+    <div v-for="{ row, options } in payments" :key="row.id" class="border-t border-border pt-1">
+      <p v-if="payments.length > 1" class="text-sm break-words">
+        {{ row.name }}
+      </p>
+      <SelectRow
+        v-if="options.length > 1"
+        :model-value="options[0]!.value"
+        :options="options"
+        :label="t('income.when')"
+        :disabled="marking"
+        data-testid="next-payday"
+        @update:model-value="(date) => mark(row, options.find((o) => o.value === date)?.through)"
+      />
+      <Button
+        v-if="day.date === options[0]!.value"
+        variant="ghost"
+        :disabled="marking"
+        data-testid="payday-mark"
+        @click="
+          picked = day.date;
+          mark(row, day.date);
+        "
+      >
+        {{ t('income.received') }}
+      </Button>
+    </div>
+    <div
+      v-for="row in received"
+      :key="'paid-' + row.id"
+      class="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"
+    >
+      <span class="break-words"
+        >{{ row.name }} ·
+        {{ t('income.paidThrough', { date: formatDay(row.paidThrough!, dateLocale) }) }}</span
+      >
+      <Button
+        variant="ghost"
+        :disabled="marking"
+        data-testid="payday-undo"
+        @click="mark(row, null)"
+      >
+        {{ t('income.undoPay') }}
+      </Button>
     </div>
 
     <RouterLink

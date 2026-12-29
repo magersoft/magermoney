@@ -712,7 +712,7 @@
     },
     "empty": {
       "title": "No income sources yet",
-      "body": "Add an income source to your plan. To see the days until payday, choose a primary source and set its pay days."
+      "body": "Add an income source to your plan. Set its pay days to see the countdown."
     },
     "source": {
       "edit": "Edit",
@@ -758,7 +758,19 @@
       "notSeparate": "The server didn’t confirm separate tracking. This income is currently included in your plan.",
       "separateHint": "Shown in Income and yearly results. Excluded from the plan, Free and savings. Changes also apply to closed months."
     },
-    "separate": "Separate"
+    "separate": "Separate",
+    "when": "When is the next payment?",
+    "received": "Already received",
+    "through": "Paid through",
+    "paidThrough": "Paid through {date}",
+    "paymentOn": "Payment on {date}",
+    "undoPay": "Undo mark",
+    "earlyHint": "If this payment came early, choose the next date.",
+    "willMark": "Payments through {date} will be marked as received.",
+    "scheduleReset": "Changing pay days clears the received mark.",
+    "pickPrimary": "Choose a primary source for the countdown",
+    "noneAhead": "No upcoming payments",
+    "schedule": "View income sources"
   },
   "expenses": {
     "title": "Expenses",
@@ -1510,7 +1522,8 @@
     "deleteChanged": "Not deleted: this was already changed somewhere else.",
     "accountArchivedMeanwhile": "The account is archived. Restore it from the archive to record a balance.",
     "separateIncome": "Separate income can’t be primary or credited to an account. Choose another source for deposits.",
-    "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately."
+    "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately.",
+    "paydayChanged": "The schedule changed. Check the pay date and try again."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",

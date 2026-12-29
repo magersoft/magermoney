@@ -58,6 +58,28 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('can assign an early receipt to multiple upcoming days without changing its actual date', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const s = { ...sourceDto, version: 'v1' };
+    const { wrapper } = await mountAt(InflowSheet, '/', api(calls, [s]), {
+      props: { open: true, sourceId: SOURCE_ID, day: '2026-03-28' },
+    });
+    try {
+      await flushPromises();
+      const select = row('inflow-next-payday');
+      expect(select.element).toHaveProperty('value', '2026-04-10');
+      await select.setValue('2026-05-10');
+      await amount().setValue('99');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(postBodies(calls, '/inflows')).toMatchObject([
+        { receivedOn: '2026-03-28', payday: { date: '2026-04-25', version: 'v1' } },
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it.each([true, false])(
     'the plus records a separate receipt with a personal source present: %s',
     async (hasOwn) => {

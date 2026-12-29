@@ -13,6 +13,38 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 });
 
 describe('IncomeSourcePage', () => {
+  it('sets the next pay date and can later undo it on the source', async () => {
+    const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
+    const patches: unknown[] = [];
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      '/plan/income/' + s.id,
+      apiOf((path, init) => {
+        if (path === '/income-sources') return json([s]);
+        if (init?.method === 'PATCH') {
+          const patch = JSON.parse(String(init.body));
+          patches.push(patch);
+          Object.assign(s, patch);
+          return json(s);
+        }
+      }),
+    );
+    try {
+      await flushPromises();
+      const select = wrapper.get('[data-testid="next-payday"] select');
+      const dates = select.findAll('option').map((o) => o.attributes('value'));
+      expect(dates.length).toBeGreaterThanOrEqual(3);
+      await select.setValue(dates[2]);
+      await flushPromises();
+      expect(patches).toEqual([{ paidThrough: dates[1] }]);
+      await wrapper.get('[data-testid="payday-undo"]').trigger('click');
+      await flushPromises();
+      await vi.waitFor(() => expect(patches[1]).toEqual({ paidThrough: null }));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("shows the source and asks the API for this source's inflows only", async () => {
     const paths: string[] = [];
     const receipt = { ...inflowDto, receivedOn: '2019-12-01' };
