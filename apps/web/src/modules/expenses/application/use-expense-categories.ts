@@ -6,8 +6,14 @@ import { expensesApi } from '../infrastructure/expenses-api';
 
 export const EXPENSE_CATEGORIES_KEY = ['expense-categories'] as const;
 
-export function useExpenseCategories(): { categories: ComputedRef<ExpenseCategoryDto[]> } {
+export function useExpenseCategories(): {
+  categories: ComputedRef<ExpenseCategoryDto[]>;
+  loaded: ComputedRef<boolean>;
+} {
   const api = expensesApi(useApi());
   const query = useQuery({ queryKey: EXPENSE_CATEGORIES_KEY, queryFn: api.categories });
-  return { categories: computed(() => query.data.value ?? []) };
+  return {
+    loaded: computed(() => query.data.value !== undefined),
+    categories: computed(() => query.data.value ?? []),
+  };
 }

@@ -36,6 +36,10 @@ export interface QueueWatchdog {
   onStall?: () => void;
 }
 
+class QueueTimeoutError extends Error {
+  override name = 'QueueTimeoutError';
+}
+
 /** Give events queued behind the timer one short window per step.
  * Only progress can grant another window. */
 export async function withinQueueDeadline<T>(
@@ -45,7 +49,7 @@ export async function withinQueueDeadline<T>(
   const retryAfter = 2000;
   let expire!: () => void;
   const deadline = new Promise<never>((_, reject) => {
-    expire = () => reject(new Error('Queue unavailable'));
+    expire = () => reject(new QueueTimeoutError('Queue unavailable'));
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;

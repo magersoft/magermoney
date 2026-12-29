@@ -44,7 +44,7 @@ const { state, retry, retrying } = useReadRegion({
 });
 const names = computed(() =>
   (plan.value?.unconvertible ?? [])
-    .filter((r) => r.kind !== of)
+    .filter((r) => r.kind !== of && !(of === 'expense' && r.kind === 'budget'))
     .map((r) => r.name)
     .join(', '),
 );
@@ -70,7 +70,7 @@ const since = computed(() => {
       @retry="retry"
     />
     <template v-else-if="plan">
-      <RemainderRule :plan="plan" test-prefix="plan-remainder" />
+      <RemainderRule :outgo-shown="of === 'expense'" :plan="plan" test-prefix="plan-remainder" />
       <RateNote v-for="group in remainingRates" :key="group.date" v-bind="group" />
       <p
         v-if="since !== null"

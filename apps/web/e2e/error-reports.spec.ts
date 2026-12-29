@@ -352,3 +352,35 @@ for (const manner of [null, 'silent', 'drops', 'refuses', 'limits'] as const)
     expect(await kept(page)).not.toContain(MARK);
     await service.close();
   });
+
+test('a failed cache read and the screen it opens report the storage error name alone', async ({
+  page,
+  context,
+}) => {
+  const service = await errorService(context);
+  try {
+    await page.addInitScript((mark) => {
+      Object.defineProperty(window, 'indexedDB', { value: indexedDB });
+      const open = indexedDB.open.bind(indexedDB);
+      indexedDB.open = (name, version) => {
+        if (name === 'keyval-store') throw new DOMException(mark, 'AbortError');
+        return open(name, version);
+      };
+    }, MARK);
+    await page.goto('/sign-in');
+    await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+    await expect.poll(() => service.events().length, TOLD).toBe(2);
+    expect(service.text()).not.toContain(MARK);
+    const events = service.events() as Event[];
+    expect(events.map((event) => event.exception.values[0]!.type).sort()).toEqual([
+      'AbortError',
+      'CacheUnavailable',
+    ]);
+    for (const event of events) {
+      expect(event.tags.cache_error).toBe('AbortError');
+      expect(event.transaction).toBeUndefined();
+    }
+  } finally {
+    await service.close();
+  }
+});

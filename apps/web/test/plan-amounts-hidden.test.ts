@@ -168,13 +168,18 @@ const width = (px: number) =>
 const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = [
   ['the income', PlanPage, '/plan', () => disclose('income-ended-toggle')],
   ['the expenses', PlanPage, '/plan?tab=expenses', () => disclose('expenses-ended-toggle')],
-  ['the expenses on a phone', PlanPage, '/plan?tab=expenses', () => press('expenses-filter'), 390],
+  [
+    'the expenses on a phone',
+    PlanPage,
+    '/plan?tab=expenses',
+    () => press(`expenses-fold-${FUN}`),
+    390,
+  ],
   [
     'the expenses of one category',
     PlanPage,
     '/plan?tab=expenses',
     async () => {
-      await press('expenses-filter');
       await press(`expenses-share-${FUN}`);
     },
     390,

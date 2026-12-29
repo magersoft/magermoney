@@ -198,12 +198,9 @@ export function persistOptions(
         try {
           return await tab.restoreClient();
         } catch (error) {
-          tab.shared.protectSnapshot();
+          tab.shared.protectSnapshot(error);
           caught(error, 'Could not restore the device cache');
-          console.error(
-            'Could not restore the device cache',
-            error instanceof Error ? error.name : 'unknown',
-          );
+          console.error('Could not restore the device cache');
           return undefined;
         }
       },
@@ -238,7 +235,9 @@ export async function saveNow(
   await tab.flush();
 }
 
-export class CacheUnavailable extends Error {}
+export class CacheUnavailable extends Error {
+  override name = 'CacheUnavailable';
+}
 
 let cacheRestoredResolve!: () => void;
 /**
@@ -251,7 +250,8 @@ export const cacheRestored = new Promise<void>((resolve) => {
 }).then(() => {
   // Before the first claim nothing can have saved yet. A protected snapshot
   // must not activate session replay or let forms promise an offline save.
-  if (!persister.shared.lastSaveSucceeded()) throw new CacheUnavailable('Device cache unavailable');
+  if (!persister.shared.lastSaveSucceeded())
+    throw new CacheUnavailable('Device cache unavailable', persister.shared.restoreFailure());
 });
 
 /**
@@ -261,10 +261,10 @@ export const cacheRestored = new Promise<void>((resolve) => {
 export function clientPersister(client: QueryClient): [() => void, Promise<void>] {
   const [unsubscribe, restored] = persistQueryClient(persistOptions(client));
   const ready = restored
-    .catch(() => {
+    .catch((error: unknown) => {
       // Hydration runs after restoreClient and may have populated only part
       // of the live cache. Do not publish that partial state.
-      persister.shared.protectSnapshot();
+      persister.shared.protectSnapshot(error);
     })
     .then(cacheRestoredResolve);
   return [unsubscribe, ready];

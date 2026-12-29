@@ -22,7 +22,11 @@ import {
 import type { Money, MonthPlan } from '@magermoney/domain';
 import { formatDay, type DateLocale } from '../dates/format';
 
-const { plan, testPrefix } = defineProps<{ plan: MonthPlan; testPrefix: string }>();
+const { plan, testPrefix, outgoShown } = defineProps<{
+  plan: MonthPlan;
+  testPrefix: string;
+  outgoShown?: boolean;
+}>();
 
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -80,6 +84,7 @@ const lockup = (m: Money) => ({
     />
     <p
       class="min-h-[2lh] text-[min(var(--text-sm),7.5vw)] text-muted-foreground @sm:min-h-0"
+      :class="outgoShown && !noIncome ? 'sr-only' : ''"
       :data-testid="`${testPrefix}-caption`"
     >
       <template v-if="noIncome">

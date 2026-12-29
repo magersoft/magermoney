@@ -133,7 +133,7 @@ test('the plan of a month is the same with the dollar on the list and off it', a
   await same(`/results/${EARLIER[1]!.key}`, '[data-testid=month-plan]', /1\s200,00/);
   await same('/goals?tab=results', '[data-testid=results-month]', capital(EARLIER[1]!.name));
   await same('/', '[data-testid=dash-saved-amount]', /\d/);
-  await same('/plan?tab=expenses', '#plan-panel', /821,45/);
+  await same('/plan?tab=expenses', '[data-testid=expenses-planned]', /999,77/);
   await same('/plan?tab=budgets', '#plan-panel', /178,32/);
 
   // The close: 821.45 + 178.32, to the cent, through dollars and back.

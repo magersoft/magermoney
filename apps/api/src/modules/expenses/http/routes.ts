@@ -4,6 +4,7 @@ import {
   ExpenseCategoryInputSchema,
   ExpenseDtoSchema,
   ExpenseInputSchema,
+  MoveExpensesSchema,
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
   UpdateExpenseCategoryInputSchema,
@@ -14,7 +15,7 @@ import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
 import { deleteOnce, editOnce, readsAs } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
-import { ERRORS, fail } from '../../accounts/http/routes.js';
+import { ERRORS } from '../../accounts/http/routes.js';
 import {
   createCategory,
   deleteCategory,
@@ -22,7 +23,8 @@ import {
   updateCategory,
 } from '../application/categories.js';
 import { deleteExpense } from '../application/delete-expense.js';
-import { toExpenseDto } from '../application/dto.js';
+import { toCategoryDto, toExpenseDto } from '../application/dto.js';
+import { moveExpenses } from '../application/move-expenses.js';
 import { listExpenses } from '../application/list-expenses.js';
 import { createExpense, updateExpense, type ExpenseDeps } from '../application/save-expense.js';
 
@@ -75,30 +77,47 @@ export function expenseRoutes(deps: AppDeps) {
       method: 'patch',
       path: '/expense-categories/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema, body: body(UpdateExpenseCategoryInputSchema) },
+      request: {
+        headers: RecordVersionHeaderSchema,
+        params: IdParamSchema,
+        body: body(UpdateExpenseCategoryInputSchema),
+      },
       responses: { 200: json(ExpenseCategoryDtoSchema, 'Updated'), ...ERRORS },
     }),
-    async (c) =>
-      (
-        await updateCategory(deps.repos)(c.var.userId, c.req.valid('param').id, c.req.valid('json'))
-      ).match(
-        (dto) => c.json(dto, 200),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      return editOnce(c, deps, {
+        record: `expense-categories/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.expenseCategories.findById(c.var.userId, id);
+          return row && toCategoryDto(row);
+        },
+        asks: input,
+        run: (tx) => updateCategory(tx.repos)(c.var.userId, id, input),
+      });
+    },
   );
   r.openapi(
     createRoute({
       method: 'delete',
       path: '/expense-categories/{id}',
       security: [{ bearer: [] }],
-      request: { params: IdParamSchema },
+      request: { headers: RecordVersionHeaderSchema, params: IdParamSchema },
       responses: { 204: { description: 'Deleted' }, ...ERRORS },
     }),
-    async (c) =>
-      (await deleteCategory(deps.repos)(c.var.userId, c.req.valid('param').id)).match(
-        () => c.body(null, 204),
-        (e) => fail(c, e),
-      ),
+    async (c) => {
+      const { id } = c.req.valid('param');
+
+      return deleteOnce(c, deps, {
+        record: `expense-categories/${id}`,
+        read: async ({ repos }) => {
+          const row = await repos.expenseCategories.findById(c.var.userId, id);
+          return row && toCategoryDto(row);
+        },
+        run: (tx) => deleteCategory(tx.repos)(c.var.userId, id),
+      });
+    },
   );
 
   r.openapi(
@@ -123,6 +142,23 @@ export function expenseRoutes(deps: AppDeps) {
       return createOnce(c, deps, input, (tx) =>
         createExpense({ ...uc, ...tx })(c.var.userId, input),
       );
+    },
+  );
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/expenses/move',
+      security: [{ bearer: [] }],
+      request: { headers: IdempotencyKeyHeaderSchema, body: body(MoveExpensesSchema) },
+      responses: {
+        201: json(z.array(ExpenseDtoSchema), 'Moved expenses'),
+        ...ERRORS,
+        ...ONCE_ERRORS,
+      },
+    }),
+    async (c) => {
+      const input = c.req.valid('json');
+      return createOnce(c, deps, input, (tx) => moveExpenses(tx, c.var.userId, input));
     },
   );
   r.openapi(

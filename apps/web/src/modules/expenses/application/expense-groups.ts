@@ -5,6 +5,7 @@ import {
   isActiveWithin,
   lastOfMonth,
   monthlyAmount,
+  type Budget,
   type CurrencyRegistry,
   type Expense,
   type IsoDate,
@@ -20,6 +21,7 @@ export interface ExpenseRowModel {
 export interface ExpenseGroup {
   category: ExpenseCategoryDto;
   rows: ExpenseRowModel[];
+  limits: Budget[];
   /** Monthly total of the group in the display currency. */
   total: Money;
   /** At least one of its expenses has a rate. Without any the total is a zero nobody counted. */
@@ -33,14 +35,20 @@ export interface ExpenseGroups {
   ended: Expense[];
   /** Not started by then, the nearest first. In no total. */
   upcoming: ExpenseRowModel[];
-  unconvertible: Expense[];
+  unconvertible: (Expense | Budget)[];
 }
 
+/** Older servers numbered new categories by list length. Only an explicit
+ * reorder opts into fixed ranks. Other categories follow these, by cost. */
+export const MANUAL_ORDER = 1_000_000;
+export const fixedRank = (category: ExpenseCategoryDto) =>
+  category.sortOrder >= MANUAL_ORDER ? category.sortOrder : Infinity;
+
 const UNKNOWN: ExpenseCategoryDto = {
-  id: '',
+  id: 'unknown',
   name: '—',
   icon: null,
-  sortOrder: Number.MAX_SAFE_INTEGER,
+  sortOrder: 0,
 };
 
 /**
@@ -62,6 +70,7 @@ export function groupExpenses(
   display: string,
   today: IsoDate,
   month: IsoDate = today,
+  { budgets = [], hidden = false }: { budgets?: readonly Budget[]; hidden?: boolean } = {},
 ): ExpenseGroups | undefined {
   const currency = registry.get(display);
   if (!table || currency.isErr()) return undefined;
@@ -74,30 +83,67 @@ export function groupExpenses(
   const byCategory = new Map<string, ExpenseGroup>();
   let planned = zero;
   let essential = zero;
-  const unconvertible: Expense[] = [];
+  const unconvertible: (Expense | Budget)[] = [];
 
-  for (const expense of [...current].sort((a, b) => a.name.localeCompare(b.name))) {
-    const category = categories.find((c) => c.id === expense.categoryId) ?? UNKNOWN;
-    const group = byCategory.get(category.id) ?? { category, rows: [], total: zero, priced: false };
+  const costs = new Map<Expense | Budget, Money>();
+  function count(group: ExpenseGroup, item: Expense | Budget, amount: Money) {
+    const converted = table!.convert(amount, display);
+    if (converted.isErr()) {
+      unconvertible.push(item);
+      return;
+    }
+    const cost = converted.value;
+    costs.set(item, cost);
+    group.priced = true;
+    group.total = group.total.add(cost)._unsafeUnwrap();
+    planned = planned.add(cost)._unsafeUnwrap();
+    if ('isEssential' in item && item.isEssential) essential = essential.add(cost)._unsafeUnwrap();
+  }
+  function groupOf(category: ExpenseCategoryDto): ExpenseGroup {
+    const existing = byCategory.get(category.id);
+    if (existing) return existing;
+    const group = { category, rows: [], limits: [], total: zero, priced: false };
+    byCategory.set(category.id, group);
+    return group;
+  }
+  for (const expense of current) {
+    const group = groupOf(categories.find((c) => c.id === expense.categoryId) ?? UNKNOWN);
     const monthly = monthlyAmount(expense);
     group.rows.push({ expense, monthly });
-    const converted = table.convert(monthly, display);
-    if (converted.isErr()) unconvertible.push(expense);
-    else {
-      group.priced = true;
-      group.total = group.total.add(converted.value)._unsafeUnwrap();
-      planned = planned.add(converted.value)._unsafeUnwrap();
-      if (expense.isEssential) essential = essential.add(converted.value)._unsafeUnwrap();
-    }
-    byCategory.set(category.id, group);
+    count(group, expense, monthly);
   }
-
+  for (const budget of budgets) {
+    if (!isActiveWithin(budget, from, to)) continue;
+    const group = groupOf({ ...UNKNOWN, id: 'limits' });
+    group.limits.push(budget);
+    count(group, budget, budget.monthlyLimit);
+  }
+  const byCost = (a: Expense | Budget, b: Expense | Budget) => {
+    const left = costs.get(a),
+      right = costs.get(b);
+    return (
+      (!hidden &&
+        (left && right
+          ? right.amount.comparedTo(left.amount)
+          : Number(!!right) - Number(!!left))) ||
+      a.name.localeCompare(b.name)
+    );
+  };
+  const groups = [...byCategory.values()];
+  for (const group of groups) {
+    group.rows.sort((a, b) => byCost(a.expense, b.expense));
+    group.limits.sort(byCost);
+  }
+  groups.sort(
+    (a, b) =>
+      fixedRank(a.category) - fixedRank(b.category) ||
+      (hidden
+        ? a.category.sortOrder - b.category.sortOrder
+        : b.total.amount.comparedTo(a.total.amount)) ||
+      a.category.name.localeCompare(b.category.name),
+  );
   return {
-    groups: [...byCategory.values()].sort(
-      (a, b) =>
-        a.category.sortOrder - b.category.sortOrder ||
-        a.category.name.localeCompare(b.category.name),
-    ),
+    groups,
     planned,
     essential,
     ended: all.filter((e) => e.activeTo !== null && e.activeTo < from),

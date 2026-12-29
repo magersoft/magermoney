@@ -119,6 +119,35 @@ const saved = (month: number, amount: string | null) => ({
 });
 
 describe('buildDashboard', () => {
+  it('keeps the home plan independent of category display rounding', () => {
+    const table = new RateTable(
+      TODAY,
+      [{ base: 'EUR', quote: 'USD', value: new Decimal('1.0837'), date: TODAY, source: 'api' }],
+      reg,
+    );
+    const expenses = ['9.99', '7.99', '4.99'].map((price, i) =>
+      expense({ id: String(i), categoryId: String(i), amount: m(price) }),
+    );
+    const { progress } = buildDashboard(
+      input({
+        table,
+        expenses,
+        accounts: [],
+        capital: {
+          ...capitalOf([]),
+          total: m('0', 'EUR'),
+          availableUntilPayday: m('0', 'EUR'),
+          groups: [],
+        },
+        budgets: [],
+        snapshots: null,
+        display: 'EUR',
+      }),
+    )!;
+    if (progress.kind !== 'plan') throw new Error('expected the plan alone');
+    expect(progress.plan.round().toString()).toBe('21.2');
+  });
+
   it('sets the plan against what has gone since the close', () => {
     const d = buildDashboard(input())!;
     if (d.progress.kind !== 'fact') throw new Error(`no fact: ${JSON.stringify(d.progress)}`);

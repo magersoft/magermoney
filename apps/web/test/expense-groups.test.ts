@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CurrencyRegistry, Decimal, RateTable } from '@magermoney/domain';
+import { CurrencyRegistry, Decimal, Money, RateTable } from '@magermoney/domain';
 import type { ExpenseCategoryDto, ExpenseDto } from '@magermoney/contracts';
 import { groupExpenses } from '../src/modules/expenses/application/expense-groups.js';
 
@@ -84,7 +84,7 @@ describe('groupExpenses', () => {
     expect(december.planned.round().toString()).toBe('2400');
 
     const june = groupExpenses(dtos, cats, table, reg, 'USD', '2026-09-17', '2026-06-15')!;
-    expect(june.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['gone', 'now']);
+    expect(june.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['now', 'gone']);
     expect(june.ended).toEqual([]);
     expect(june.upcoming.map((r) => r.expense.id)).toEqual(['later']);
   });
@@ -98,7 +98,7 @@ describe('groupExpenses', () => {
       exp({ id: 'last', name: 'Pool', amount: '10', activeTo: '2026-09-17' }),
     ];
     const now = groupExpenses(dtos, cats, table, reg, 'USD', '2026-09-17')!;
-    expect(now.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['last', 'now']);
+    expect(now.groups[0]?.rows.map((r) => r.expense.id)).toEqual(['now', 'last']);
     expect(now.planned.round().toString()).toBe('1212');
     expect(now.upcoming.map((r) => r.expense.id)).toEqual(['soon', 'far']);
     expect(now.ended.map((e) => e.id)).toEqual(['over']);
@@ -134,4 +134,39 @@ describe('groupExpenses', () => {
     expect(groupExpenses([], cats, undefined, reg, 'USD', '2026-09-17')).toBeUndefined();
     expect(groupExpenses([], cats, table, reg, 'XXX', '2026-09-17')).toBeUndefined();
   });
+});
+
+it('ranks categories and their items by converted monthly cost, with limits in the same whole', () => {
+  const items = [
+    exp({ name: 'Alpha', amount: '110', currency: 'USD' }),
+    exp({ name: 'Zulu', amount: '1200', period: 'yearly' }),
+    exp({ categoryId: 'c2', amount: '300' }),
+  ];
+  const budget = {
+    id: 'b',
+    name: 'Food',
+    icon: null,
+    monthlyLimit: Money.of('200', reg.get('USD')._unsafeUnwrap()),
+    activeFrom: '2026-01-01',
+    activeTo: null,
+  };
+  const read = (hidden: boolean, categories = cats) =>
+    groupExpenses(items, categories, table, reg, 'USD', '2026-09-17', '2026-09-01', {
+      budgets: [budget, { ...budget, id: 'later', activeFrom: '2026-09-19' }],
+      hidden,
+    })!;
+  expect(read(false).planned.toString()).toBe('790');
+  expect(read(false).groups.map((g) => g.category.id)).toEqual(['c2', 'c1', 'limits']);
+  expect(read(false).groups[1]?.rows.map((r) => r.expense.name)).toEqual(['Zulu', 'Alpha']);
+  expect(
+    read(true)
+      .groups.find((g) => g.category.id === 'c1')
+      ?.rows.map((r) => r.expense.name),
+  ).toEqual(['Alpha', 'Zulu']);
+  expect(
+    read(
+      false,
+      cats.map((c, i) => ({ ...c, sortOrder: 1000000 + i })),
+    ).groups.map((g) => g.category.id),
+  ).toEqual(['c1', 'c2', 'limits']);
 });
