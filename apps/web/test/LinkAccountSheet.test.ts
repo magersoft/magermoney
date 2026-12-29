@@ -74,6 +74,32 @@ describe('linking accounts from the goal screen', () => {
     wrapper.unmount();
   });
 
+  it('previews each goal total once, including money on its other accounts', async () => {
+    const { wrapper } = await mountGoal(
+      [
+        acc(ACC_A, 'USD', { balance: '3000', goalId: OTHER_GOAL }),
+        acc(ACC_B, 'USD', { balance: '500', goalId: GOAL_ID }),
+      ],
+      [
+        goalDto(OTHER_GOAL, 'Резерв', { targetAmount: '1200' }),
+        goalDto(GOAL_ID, 'Поездка', { sortOrder: 1 }),
+      ],
+    );
+    await flushPromises();
+    await flushPromises();
+    await wrapper.get('[data-testid="goal-link-open"]').trigger('click');
+    await flushPromises();
+    const lines = document.querySelectorAll(
+      '[data-testid="link-account-' + ACC_A + '"] [data-testid="goal-link-preview"]',
+    );
+    const texts = [...lines].map((row) => row.textContent?.replace(/\s/g, ' ').trim());
+    wrapper.unmount();
+    expect(texts).toEqual([
+      'Резерв: было $ 3 000,00, станет $ 1 200,00',
+      'Поездка: было $ 500,00, станет $ 2 300,00',
+    ]);
+  });
+
   it('says that nothing is saved when the account was linked elsewhere meanwhile, and shows where to', async () => {
     let account: object = acc(ACC_A, 'USD', { goalId: null, name: 'Свободный', version: '1' });
     const sent: (string | null)[] = [];

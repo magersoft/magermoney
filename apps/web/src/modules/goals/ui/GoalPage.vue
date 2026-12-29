@@ -257,7 +257,7 @@ async function deleteGoal(record: GoalDto) {
                   :key="line.id"
                   class="text-sm wrap-anywhere tabular-nums"
                   data-testid="goal-share"
-                  >{{ line.text }}</span
+                  >{{ line.name }} · {{ line.text }}</span
                 >
                 <span class="text-muted-foreground text-xs">
                   {{ a.bank }}

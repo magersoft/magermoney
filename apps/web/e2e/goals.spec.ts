@@ -329,7 +329,7 @@ test.describe('with accounts that did not load', () => {
   });
 });
 
-test('shares a balance in priority order, previews both shares and names both goals on the account', async ({
+test('shares a balance in priority order, previews both totals and names both goals on the account', async ({
   page,
   person,
 }) => {
@@ -346,7 +346,7 @@ test('shares a balance in priority order, previews both shares and names both go
   const offer = page.getByTestId('link-account-' + account);
   await expect(offer).toContainText(/Резерв.*1\s?200/);
   await expect(offer).toContainText(/Поездка.*1\s?800/);
-  await expect(offer).toContainText(/Всего было.*3\s?000.*станет.*1\s?200/);
+  await expect(offer).toContainText(/Резерв: было.*3\s?000.*станет.*1\s?200/);
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/accounts/' + account) && r.request().method() === 'PATCH' && r.ok(),
   );

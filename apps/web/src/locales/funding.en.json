@@ -27,11 +27,11 @@
       "separate": "This income is tracked separately. Choose another source.",
       "future": "This income source hasn’t started yet."
     },
-    "changedLinks": "Account links changed. Check the shares and press Create again.",
+    "changedLinks": "Account links changed. Check the totals and press Create goal again.",
     "oldRule": "The server saved a fixed amount only. Choose the calculation again after the update.",
     "oldLink": "The server didn’t save the second link. Try again after the update.",
     "rank": "Priority {n}",
-    "totals": "Total now {was}, after linking {now}",
+    "totals": "now {was}, after linking {now}",
     "knownTarget": "Target {amount}.",
     "checkGoal": "Can’t divide the balance yet. Check the amount and rates for"
   }

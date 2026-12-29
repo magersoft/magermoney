@@ -36,7 +36,7 @@ const { t } = useI18n();
 const { toast } = useToast();
 const accounts = useAccounts();
 const { goals } = useGoals();
-const { shares } = useShares();
+const { shares, previewLinks } = useShares();
 const { update, isPending } = useUpdateAccount();
 const wait = useWriteWait(() => props.open);
 /** «No accounts yet» is said only by a list that was read: a failure is a failure, and can be tried again. */
@@ -60,7 +60,7 @@ const rows = computed(() =>
           .filter((id) => id !== props.goalId)
           .map(nameOfGoal)
           .join(', ') || null,
-      parts: shares(a, props.goalId),
+      parts: links(a).includes(props.goalId) ? shares(a) : previewLinks([a], props.goalId),
     })),
 );
 
@@ -117,9 +117,10 @@ async function toggle(account: AccountDto) {
                 :key="part.id"
                 class="text-muted-foreground text-sm wrap-anywhere tabular-nums"
                 data-testid="goal-link-preview"
-                >{{ part.text
-                }}<span v-if="part.change" class="block">{{ part.change }}</span></span
               >
+                <strong class="text-foreground font-semibold">{{ part.name }}:</strong>
+                {{ part.text }}
+              </span>
               <span v-if="row.takenBy && !row.parts.length" class="text-muted-foreground text-xs">
                 {{ t('goals.takenBy', { name: row.takenBy }) }}
               </span>

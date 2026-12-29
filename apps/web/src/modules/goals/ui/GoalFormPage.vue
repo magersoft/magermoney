@@ -107,7 +107,7 @@ const scale = computed(() => currencies.value.find((c) => c.code === form.curren
 
 const { resolve, sources } = useGoalTarget();
 const registry = useCurrencyRegistry();
-const { shares } = useShares();
+const { previewLinks } = useShares();
 const modes = computed(() =>
   ['fixed', 'expenses', 'income'].map((value) => ({ value, label: t('goals.' + value) })),
 );
@@ -161,9 +161,11 @@ const preview = computed(() => {
     archivedAt: null,
     sortOrder: Number.MAX_SAFE_INTEGER,
   };
-  return accounts.value
-    .filter((a) => form.accountIds.includes(a.id) && links(a).length)
-    .map((a) => ({ account: a, parts: shares(a, goal.id, goal, form.accountIds) }));
+  return previewLinks(
+    accounts.value.filter((a) => form.accountIds.includes(a.id)),
+    goal.id,
+    goal,
+  );
 });
 function says(field: string, record: Record<string, unknown>) {
   if (field !== 'targetRule') return;
@@ -450,14 +452,9 @@ async function submit() {
         <h3 class="font-medium">
           {{ t('goals.split') }}
         </h3>
-        <div v-for="group in preview" :key="group.account.id">
-          <p class="text-muted-foreground">
-            {{ group.account.name }}
-          </p>
-          <p v-for="part in group.parts" :key="part.id" class="tabular-nums">
-            {{ part.text }}<span v-if="part.change" class="block">{{ part.change }}</span>
-          </p>
-        </div>
+        <p v-for="part in preview" :key="part.id" class="tabular-nums">
+          <strong class="font-semibold">{{ part.name }}:</strong> {{ part.text }}
+        </p>
       </div>
     </FormSection>
   </EntityForm>

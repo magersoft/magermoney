@@ -487,7 +487,9 @@ it('shows the changed split and retries with the new links without losing input'
     },
   ];
   await submit();
-  expect(get('goal-accounts').text()).toContain('Привязки изменились');
+  expect(get('goal-accounts').text()).toContain(
+    'Привязки изменились. Проверьте суммы и нажмите «Создать цель» ещё раз.',
+  );
   expect(get('goal-preview').text()).toContain('Машина');
   await submit();
   expect(sent[1]!.body).toMatchObject({
@@ -515,4 +517,21 @@ it('offers only personal sources in the annual take-home picker', async () => {
     .map((o) => o.attributes('value'))
     .filter(Boolean);
   expect(options).toEqual([personal.id]);
+});
+
+it('summarises each goal once when two selected accounts fund the same goal', async () => {
+  accounts = [
+    acc(A, 'EUR', { goalId: OTHER, balance: '3500' }),
+    acc(B, 'EUR', { goalId: OTHER, balance: '3000' }),
+  ] as AccountDto[];
+  await open();
+  await fill();
+  await pick(A, B);
+  const lines = get('goal-preview')
+    .findAll('p')
+    .map((row) => row.text().replace(/\s/g, ' '));
+  expect(lines).toEqual([
+    'Машина: было € 6 500,00, станет € 5 000,00',
+    'Отпуск: было € 0,00, станет € 1 500,00',
+  ]);
 });
