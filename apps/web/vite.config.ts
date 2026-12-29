@@ -1,5 +1,6 @@
 import { chunkFiles } from './chunk-files';
 import { entryBudget } from './entry-budget';
+import { noSchemaDocs } from './no-schema-docs';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -72,6 +73,7 @@ export default defineConfig(({ command }) => {
     },
     plugins: [
       vue(),
+      noSchemaDocs(),
       tailwindcss(),
       Icons({ compiler: 'vue3' }),
       stylesHoldNothing(),
@@ -117,6 +119,8 @@ export default defineConfig(({ command }) => {
       }),
     ],
     define: {
+      // The app calls `createI18n` with `legacy: false`: without the flag the other API comes along.
+      __VUE_I18N_LEGACY_API__: 'false',
       __APP_VERSION__: JSON.stringify(sha || 'local'),
       /** Named in error reports: `production`, `preview`, or `local` outside Vercel. */
       __APP_ENVIRONMENT__: JSON.stringify(process.env.VERCEL_ENV?.trim() || 'local'),
