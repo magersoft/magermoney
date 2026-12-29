@@ -1,10 +1,7 @@
 import { clientsClaim } from 'workbox-core';
-import {
-  cleanupOutdatedCaches,
-  createHandlerBoundToURL,
-  precacheAndRoute,
-} from 'workbox-precaching';
+import { cleanupOutdatedCaches, getCacheKeyForURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { serveShell } from './shell';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -25,14 +22,19 @@ self.addEventListener('message', (event) => {
 // Include the first visit among the clients an update waits for.
 clientsClaim();
 
-// Only the precached shell. Private answers never pass through here.
-precacheAndRoute(self.__WB_MANIFEST);
-// Untested: does nothing until a Workbox upgrade renames the cache (ADR 0021).
-cleanupOutdatedCaches();
-// The dev server precaches nothing, and binding to a missing page would throw.
+// Register before Workbox: its default route would otherwise take '/' as
+// well as the scripts and styles. Never retry a private URL or cache a reply.
 if (import.meta.env.PROD) {
-  registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')));
+  registerRoute(new NavigationRoute(() => serveShell('/index.html', true)));
+  registerRoute(
+    ({ url }) => !!getCacheKeyForURL(url.href),
+    ({ request }) => serveShell(request, false),
+  );
 }
+
+// Keep the usual install, activation and remaining URL variations.
+precacheAndRoute(self.__WB_MANIFEST);
+cleanupOutdatedCaches();
 
 // Declarative Web Push can display the same envelope without a worker (ADR 0037).
 // Older engines require a visible notification on every push, even malformed ones.

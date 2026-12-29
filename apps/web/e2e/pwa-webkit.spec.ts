@@ -255,3 +255,43 @@ test('the first cache lookup of the page, scripts and styles can fail without a 
     site.close();
   }
 });
+
+test('after both shell reads fail offline the recovery link reopens the requested address', async ({
+  browser,
+  environment,
+}) => {
+  const fault = `
+    let left = 2;
+    let armed = false;
+    self.addEventListener('fetch', e => {
+      if(e.request.mode === 'navigate') armed = true;
+    });
+    const match = Cache.prototype.match;
+    Cache.prototype.match = async function (request, options) {
+      if (armed && new URL(request.url || request, location.href).pathname === '/index.html' && left-- > 0)
+        throw new TypeError('Internal error');
+      return match.call(this, request, options);
+    };
+  `;
+  const site = await workerProxy(environment.web, undefined, fault);
+  const context = await browser.newContext({ baseURL: site.origin, locale: 'ru-RU' });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+    site.stop();
+    const response = await page.goto('/accounts?from=test');
+    expect(response?.status()).toBe(503);
+    expect(response?.fromServiceWorker()).toBe(true);
+    await expect(page.getByRole('heading')).toHaveText(
+      /Приложение не открылось|The app didn’t open/,
+    );
+    const retried = page.waitForRequest((request) => request.isNavigationRequest());
+    await page.getByRole('link', { name: /Повторить|Retry/ }).click();
+    expect((await retried).url()).toBe(site.origin + '/accounts?from=test');
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  } finally {
+    await context.close();
+    site.close();
+  }
+});
