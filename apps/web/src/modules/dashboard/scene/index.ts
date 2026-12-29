@@ -84,6 +84,12 @@ export class VesselScene {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
+      /*
+       * What is drawn last is what is seen. Without this WebKit on Linux shows
+       * the frame before it, and a scene that sleeps owes no other: the old
+       * level would stand in the glass after the amounts have been hidden.
+       */
+      preserveDrawingBuffer: true,
       premultipliedAlpha: true,
       powerPreference: 'low-power',
       failIfMajorPerformanceCaveat: true,

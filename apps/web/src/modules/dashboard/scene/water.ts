@@ -79,6 +79,8 @@ export class Water {
       jet.target = 0;
     this.ripple(seconds);
     const moving = springs.some((s) => !s.resting);
+    /* Woken with nothing to do, it is the same picture again, the light in it too. */
+    if (moving || this.stir > 0) this.time += seconds * Math.min(1.4, 0.25 + this.stir * 0.5);
     if (!moving && this.stir < 0.12) this.calm();
     return moving || this.stir > 0;
   }
@@ -105,7 +107,6 @@ export class Water {
       wave[i] = Math.max(-HIGHEST, Math.min(HIGHEST, wave[i]!));
       this.stir = Math.max(this.stir, Math.abs(wave[i]!), Math.abs(speed[i]!) * 0.12);
     }
-    this.time += seconds * Math.min(1.4, 0.25 + this.stir * 0.5);
   }
 
   private calm(): void {

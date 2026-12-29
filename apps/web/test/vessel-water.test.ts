@@ -120,6 +120,13 @@ describe('the water in the glass', () => {
     expect(flat(water)).toBe(true);
   });
 
+  it('keeps the light where it was when it is woken with nothing to do', () => {
+    const water = new Water();
+    water.rest(FULL);
+    for (let i = 0; i < 5; i += 1) expect(water.step(0.016)).toBe(false);
+    expect(water.time).toBe(0);
+  });
+
   it('survives slow frames and splashes at both walls', () => {
     const water = new Water();
     water.pour(FULL);
