@@ -431,6 +431,20 @@ describe('DashboardPage', () => {
     expect(panel.find('select').exists()).toBe(false);
     expect(w.find(dot).exists()).toBe(false);
   });
+  it('keeps the saved date when a hidden selection stops for permission', async () => {
+    const ask = vi.fn();
+    const hidden = amountsSwitch(true, ask);
+    try {
+      const w = await open({ ...month, sources: [sourceDto] });
+      const panel = await openPaydays(w);
+      await selectNext(panel, '2026-10-10');
+      expect(ask).toHaveBeenCalledOnce();
+      expect(panel.get('select').element.value).toBe('2026-09-25');
+      expect(panel.find('[data-testid="payday-record"]').exists()).toBe(false);
+    } finally {
+      hidden.value = false;
+    }
+  });
   it('describes a missing payment only on the pencil when the vessel is silent', async () => {
     const w = await open({
       ...month,
@@ -450,7 +464,7 @@ describe('DashboardPage', () => {
     const panel = await openPaydays(w);
     expect(panel.get('[data-testid="payday-undo"]').text()).toBe('Отменить отметку');
   });
-  it('offers the next date by the countdown and keeps a missing receipt unresolved until a decision', async () => {
+  it('opens the picker from the sheet and keeps a missing receipt unresolved until a decision', async () => {
     const w = await open({
       ...month,
       sources: [{ ...sourceDto, version: 'v1', payDays: [15, 25] }],
@@ -480,6 +494,7 @@ describe('DashboardPage', () => {
     const panel = await openPaydays(w);
     await selectNext(panel, '2026-10-25');
     await flushPromises();
+    expect(norm(panel.get('[data-testid="payday-choice"]').text())).toContain('25 октября');
     expect(norm(panel.get('[role="group"] p').text())).toContain('25 сентября и 15 октября');
     expect(panel.get('[data-testid="payday-included"]').text()).toBe('Они уже входят в записанное');
   });

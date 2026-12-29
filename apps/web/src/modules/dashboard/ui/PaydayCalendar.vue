@@ -168,7 +168,7 @@ defineExpose({
           ? { 'data-testid': 'dash-payday' }
           : { to: { name: 'plan', query: { tab: 'income' } }, 'data-testid': 'dash-payday-setup' }
       "
-      class="@container/payday pe-9 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="@container/payday pe-9 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span class="payday-dial">
         <span
@@ -188,7 +188,7 @@ defineExpose({
       </span>
       <!-- Under the dial where the amount has no room beside it. -->
       <span v-if="payday" class="flex min-w-0 flex-[1_1_min-content] flex-col">
-        <h2 class="text-base font-medium" data-testid="dash-days">
+        <h2 class="text-base font-medium text-balance" data-testid="dash-days">
           {{
             payday.days === 0
               ? t('dashboard.payday.today')

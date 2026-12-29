@@ -24,13 +24,16 @@ const { mark, marking } = usePaydayMark();
 const options = computed(() =>
   paydayOptions(props.source, today.value, locale.value as DateLocale),
 );
-// A finite schedule may have only one payment left.
+const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
 const datesToChoose = computed(() => {
-  const dates = options.value;
-  return props.chooseNext && dates.length === 1
-    ? [...dates, { value: 'end', label: t('income.noneAhead'), through: dates[0]!.value }]
-    : dates;
+  if (!props.chooseNext) return options.value;
+  const dates = options.value.map((o) => ({ ...o, label: short(o.value) }));
+  // A finite schedule may have only one payment left.
+  if (dates.length === 1)
+    dates.push({ value: 'end', label: t('income.noneAhead'), through: dates[0]!.value });
+  return dates;
 });
+const pickerVersion = ref(0);
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
@@ -45,7 +48,9 @@ const pending = computed(() => {
 });
 // An open sheet still belongs to the date the person tapped.
 const sheet = ref<typeof pending.value>(null);
-const short = (day: string) => formatNearDay(day, locale.value as DateLocale);
+const selected = computed(
+  () => datesToChoose.value.find((o) => o.through === pending.value?.through)?.label,
+);
 const dates = computed(() => {
   const step = pending.value;
   if (!step) return [];
@@ -87,7 +92,12 @@ function settles(receipt: Inflow) {
   return { date: step.through, next: options.value.find((o) => o.through === step.through)?.value };
 }
 function request(through: string | undefined, absent: string[] = []) {
-  if (!through || !ready.value || !props.inflows || !revealFirst()) return;
+  if (!through || !ready.value || !props.inflows) return;
+  if (!revealFirst()) {
+    // The native select already moved. Permission alone cannot change a date.
+    if (props.chooseNext) pickerVersion.value++;
+    return;
+  }
   choice.value = { through, absent };
   if (!pending.value) {
     choice.value = null;
@@ -116,6 +126,13 @@ watch(pending, (step) => {
 <template>
   <div v-if="options.length" class="text-sm" @click.capture="guard">
     <div v-if="pending" class="space-y-1" role="group" :aria-label="t('income.when')">
+      <div
+        v-if="chooseNext"
+        class="mb-2 text-muted-foreground wrap-anywhere"
+        data-testid="payday-choice"
+      >
+        {{ t('dashboard.payday.next') }} <span class="font-medium text-ink">{{ selected }}</span>
+      </div>
       <p class="text-pretty">
         {{
           t(
@@ -164,6 +181,7 @@ watch(pending, (step) => {
     <template v-else>
       <SelectRow
         v-if="datesToChoose.length > 1"
+        :key="pickerVersion"
         :model-value="options[0]!.value"
         :options="datesToChoose"
         :label="t(chooseNext ? 'dashboard.payday.next' : 'income.when')"
