@@ -88,10 +88,17 @@ it('sends replacement encryption keys under the saved revision without a permiss
   });
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ publicKey: 'test', current: { revision, preferences } }))
+    .mockResolvedValueOnce(
+      Response.json({ publicKey: 'test', scheduled: true, current: { revision, preferences } }),
+    )
     .mockResolvedValueOnce(Response.json({ revision: crypto.randomUUID(), preferences }));
   const { connection } = await import('@/shared/notifications/device');
-  await connection({ fetch }, device.owner).load('ru');
+  const api = { fetch };
+  await Promise.all([
+    connection(api, device.owner).load('ru'),
+    connection(api, device.owner).load('ru'),
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(2);
   expect(requestPermission).not.toHaveBeenCalled();
   expect(fetch.mock.calls[1]?.[0]).toBe('/push/save');
   expect(JSON.parse(fetch.mock.calls[1]?.[1].body)).toMatchObject({
@@ -99,4 +106,72 @@ it('sends replacement encryption keys under the saved revision without a permiss
     ...sub.toJSON(),
     revision,
   });
+});
+
+it('does not make the next person wait for the offline cancellation to finish', async () => {
+  const device = {
+    id: crypto.randomUUID(),
+    owner: crypto.randomUUID(),
+    revoke: crypto.randomUUID(),
+  };
+  localStorage.setItem(DEVICE, JSON.stringify(device));
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  vi.stubGlobal('fetch', () => pending);
+  const leaving = disconnect(null);
+  try {
+    const done = await Promise.race([
+      leaving.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 100)),
+    ]);
+    expect(done).toBe(true);
+    expect(localStorage.getItem(DEVICE)).toBeNull();
+    expect(localStorage.getItem('mm:notifications:cancel')).not.toBeNull();
+  } finally {
+    resolve(Response.json({ previous: null }));
+    await leaving;
+  }
+});
+it('cancels the old subscription when the server key is replaced', async () => {
+  const device = {
+    id: crypto.randomUUID(),
+    owner: crypto.randomUUID(),
+    revoke: crypto.randomUUID(),
+  };
+  localStorage.setItem(DEVICE, JSON.stringify(device));
+  const unsubscribe = vi.fn(async () => true);
+  const sub = {
+    options: { applicationServerKey: new Uint8Array([0]).buffer },
+    unsubscribe,
+    toJSON: () => ({}),
+  };
+  vi.stubGlobal('navigator', {
+    serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }),
+    },
+  });
+  vi.stubGlobal('Notification', { permission: 'granted' });
+  const revoke = vi.fn(async () => Response.json({ previous: null }));
+  vi.stubGlobal('fetch', revoke);
+  const prefs = {
+    hour: 10,
+    zone: 'UTC',
+    locale: 'ru',
+    balances: true,
+    expenses: true,
+    payday: true,
+    details: false,
+  };
+  const current = { revision: crypto.randomUUID(), preferences: prefs };
+  const fetch = vi.fn(async (path: string) =>
+    Response.json(
+      path === '/push/state' ? { publicKey: 'different', scheduled: false, current } : current,
+    ),
+  );
+  const { connection } = await import('@/shared/notifications/device');
+  expect(await connection({ fetch }, device.owner).load('ru')).toBeNull();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(revoke).toHaveBeenCalledOnce();
 });

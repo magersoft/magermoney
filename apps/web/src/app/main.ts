@@ -1,5 +1,5 @@
 import { caught, seen, takeCaught } from '@/shared/errors/caught';
-import { createApp, h, type Component } from 'vue';
+import { createApp, h, watch, shallowRef, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { registerSW } from 'virtual:pwa-register';
@@ -127,7 +127,29 @@ window.addEventListener('online', refreshNotifications);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshNotifications();
 });
+// A running window owns its draft. Use its router and leave guard after
+// unlocking. An open sheet takes priority over an incoming action.
+const pendingAction = shallowRef<{ owner: string; path: string }>();
+watch(
+  [pendingAction, privacy.closed, ownerId],
+  ([action, closed, owner]) => {
+    if (!action) return;
+    if (closed && owner === action.owner) return;
+    pendingAction.value = undefined;
+    if (owner === action.owner && !document.querySelector('[role=dialog],[role=alertdialog]'))
+      void router.push(action.path).catch(() => undefined);
+  },
+  { flush: 'post' },
+);
 navigator.serviceWorker?.addEventListener('message', (e) => {
+  const owner = ownerId();
+  if (
+    e.data?.type === 'push-action' &&
+    owner &&
+    typeof e.data.path === 'string' &&
+    /^\/(?![\/\\])/.test(e.data.path)
+  )
+    pendingAction.value = { owner, path: e.data.path };
   if (e.data === 'refresh-subscription') refreshNotifications();
 });
 app.provide(OWNER_KEY, ownerId);

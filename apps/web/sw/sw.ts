@@ -54,7 +54,18 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.navigate ?? '/', self.location.origin);
-  if (url.origin === self.location.origin) event.waitUntil(self.clients.openWindow(url.href));
+  if (url.origin !== self.location.origin || url.pathname.startsWith('//')) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window' });
+      const client = windows.find(
+        (w) => new URL(w.url).origin === self.location.origin && w.frameType !== 'nested',
+      );
+      if (!client) return self.clients.openWindow(url.href);
+      await client.focus();
+      client.postMessage({ type: 'push-action', path: url.pathname + url.search });
+    })(),
+  );
 });
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(

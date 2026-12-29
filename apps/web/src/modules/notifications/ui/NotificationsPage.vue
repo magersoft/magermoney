@@ -13,7 +13,7 @@ import {
 } from '@magermoney/ui';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { usePageTitle } from '@/shared/layout/page-bar';
-import { connection, disconnect, problem } from '@/shared/notifications/device';
+import { connection, disconnect, problem, PushUnavailable } from '@/shared/notifications/device';
 import type { Preferences } from '@magermoney/contracts/push';
 import ru from '@/locales/notifications.ru.json';
 import en from '@/locales/notifications.en.json';
@@ -21,7 +21,10 @@ import en from '@/locales/notifications.en.json';
 const { t, locale } = useI18n({ useScope: 'local', messages: { ru, en } });
 usePageTitle(() => t('notifications.heading'));
 const client = connection(useApi(), useOwnerId()()!);
-const issue = ref<ReturnType<typeof problem> | 'failed' | 'dismissed' | 'testFailed'>(problem());
+const issue = ref<
+  ReturnType<typeof problem> | 'failed' | 'dismissed' | 'testFailed' | 'unavailable'
+>(problem());
+const scheduled = ref<boolean>();
 const busy = ref(false);
 const sent = ref(false);
 const current = ref<Preferences | null>(null);
@@ -32,7 +35,7 @@ const rows = computed(() =>
     : (['enabled'] as const),
 );
 const row =
-  'flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm font-medium wrap-anywhere';
+  'flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm font-medium @max-[14rem]:flex-col @max-[14rem]:items-start @max-[14rem]:gap-1 @max-[14rem]:px-2';
 const hourLabel = (hour: number) => String(hour).padStart(2, '0') + ':00';
 async function act(work: () => Promise<void>) {
   if (busy.value) return;
@@ -40,8 +43,8 @@ async function act(work: () => Promise<void>) {
   sent.value = false;
   try {
     await work();
-  } catch {
-    issue.value = problem() ?? 'failed';
+  } catch (error) {
+    issue.value = error instanceof PushUnavailable ? 'unavailable' : (problem() ?? 'failed');
   } finally {
     busy.value = false;
   }
@@ -52,6 +55,7 @@ function check() {
   if (!issue.value)
     void act(async () => {
       current.value = await client.load(language());
+      scheduled.value = client.scheduled;
     });
 }
 function toggle(key: (typeof rows.value)[number]) {
@@ -109,7 +113,7 @@ onUnmounted(() => {
         {{ t('notifications.' + issue) }}
       </p>
       <Button
-        v-if="issue !== 'install' && issue !== 'unsupported'"
+        v-if="issue !== 'install' && issue !== 'unsupported' && issue !== 'unavailable'"
         variant="outline"
         :disabled="busy"
         @click="check"
@@ -121,7 +125,7 @@ onUnmounted(() => {
       <div
         v-for="group in current ? ['device', 'reasons', 'privacy'] : ['device']"
         :key="group"
-        class="flex flex-col gap-2"
+        class="@container flex flex-col gap-2"
       >
         <h2 class="text-base font-medium">
           {{ t('notifications.' + group) }}
@@ -140,7 +144,7 @@ onUnmounted(() => {
             <span :id="'push-' + key">{{ t('notifications.' + key) }}</span>
             <Switch
               :model-value="key === 'enabled' ? !!current : !!current?.[key]"
-              :disabled="busy"
+              :aria-disabled="busy"
               :aria-labelledby="'push-' + key"
               :data-testid="'push-' + key"
               @click.stop
@@ -169,7 +173,15 @@ onUnmounted(() => {
             </Select>
           </li>
         </RowGroup>
-        <p class="text-sm text-muted-foreground">
+        <p
+          v-if="group === 'device' && scheduled === false"
+          role="status"
+          data-testid="push-paused"
+          class="text-sm"
+        >
+          {{ t('notifications.paused') }}
+        </p>
+        <p v-else-if="group !== 'device' || scheduled" class="text-sm text-muted-foreground">
           {{
             t(
               group === 'device'
@@ -184,7 +196,7 @@ onUnmounted(() => {
       <div v-if="current" class="flex flex-col gap-2">
         <Button
           variant="outline"
-          class="min-h-11"
+          class="min-h-11 h-auto whitespace-normal"
           :disabled="busy"
           data-testid="push-test"
           @click="test"

@@ -46,9 +46,18 @@ function stored() {
   const value = localStorage.getItem(DEVICE);
   return value ? PushDevice.parse(JSON.parse(value)) : null;
 }
-export async function flushCancellation() {
+let cancelling: { raw: string; pending: Promise<boolean> } | undefined;
+export function flushCancellation() {
   const raw = localStorage.getItem(CANCEL);
-  if (!raw) return true;
+  if (!raw) return Promise.resolve(true);
+  if (cancelling?.raw === raw) return cancelling.pending;
+  const pending = cancel(raw).finally(() => {
+    if (cancelling?.pending === pending) cancelling = undefined;
+  });
+  cancelling = { raw, pending };
+  return pending;
+}
+async function cancel(raw: string) {
   try {
     const response = await fetch(import.meta.env.VITE_API_URL + '/push/revoke', {
       method: 'POST',
@@ -80,7 +89,9 @@ export async function disconnect(nextOwner?: string | null) {
   const sub = await registration?.pushManager?.getSubscription();
   if (sub) await sub.unsubscribe();
   for (const n of (await registration?.getNotifications?.()) ?? []) n.close();
-  return remote;
+  // The account transition must wait for local cleanup only. keepalive and
+  // the persisted cancellation cover a slow server or a page that goes away.
+  return nextOwner === undefined ? remote : true;
 }
 function fresh(owner: string): Device {
   return { id: crypto.randomUUID(), owner, revoke: crypto.randomUUID() };
@@ -99,10 +110,22 @@ async function signature(sub: PushSubscription, revision: string) {
     ),
   );
 }
+export class PushUnavailable extends Error {}
+type Snapshot = {
+  device: Device;
+  current: State | null;
+  publicKey: string;
+  scheduled: boolean;
+  preferences: Preferences | null;
+};
+// Visibility and network recovery reach both the shell and the settings page.
+// They must share a single read-and-repair, including its new revision.
+const loading = new WeakMap<ApiClient, Map<string, Promise<Snapshot>>>();
 export function connection(api: ApiClient, owner: string) {
   let device = fresh(owner);
   let current: State | null = null;
   let publicKey = '';
+  let scheduled = false;
   const post = (path: string, data: object) =>
     api.fetch('/push/' + path, { method: 'POST', owner, body: JSON.stringify(data) });
   async function save(sub: PushSubscription, preferences: Preferences) {
@@ -133,11 +156,38 @@ export function connection(api: ApiClient, owner: string) {
     return current.preferences;
   }
   async function load(locale: Preferences['locale']) {
+    const key = owner + ':' + locale;
+    const entries = loading.get(api) ?? new Map<string, Promise<Snapshot>>();
+    loading.set(api, entries);
+    let work = entries.get(key);
+    if (!work) {
+      work = read(locale)
+        .then((preferences) => ({ device, current, publicKey, scheduled, preferences }))
+        .finally(() => entries.delete(key));
+      entries.set(key, work);
+    }
+    const result = await work;
+    ({ device, current, publicKey, scheduled } = result);
+    return result.preferences;
+  }
+  async function read(locale: Preferences['locale']) {
     const existing = stored();
     if (existing && existing.owner !== owner) await disconnect();
     if (!(await flushCancellation())) throw new Error('Cancellation pending');
     device = stored() ?? fresh(owner);
-    const config = await parse(await post('state', device), PushConfig);
+    const response = await post('state', device);
+    if (
+      response.status === 503 &&
+      (
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      )?.code === 'NOT_CONFIGURED'
+    )
+      throw new PushUnavailable();
+    const config = await parse(response, PushConfig);
+    scheduled = config.scheduled;
     publicKey = config.publicKey;
     current = config.current;
     if (!stored() || stored()?.id !== device.id) return null;
@@ -197,6 +247,9 @@ export function connection(api: ApiClient, owner: string) {
   }
   return {
     load,
+    get scheduled() {
+      return scheduled;
+    },
     enable,
     async change(preferences: Preferences) {
       const sub = await (

@@ -18,10 +18,12 @@
     "offline": "Connect to the internet to set up notifications.",
     "denied": "Notifications are blocked. Allow notifications for Magermoney in your device or browser settings.",
     "unsupported": "This browser doesn’t support notifications. Update it or try another browser. On iPhone, you need iOS 16.4 or later.",
-    "install": "In Safari, tap Share and choose Add to Home Screen. Open Magermoney from there. You need iOS 16.4 or later.",
+    "install": "On iPhone, you need iOS 16.4 or later. In Safari, tap Share → Add to Home Screen. Turn on Open as Web App if shown. Tap Add and open Magermoney from the Home Screen.",
     "failed": "Couldn’t check your notification settings. Try again.",
-    "dismissed": "Permission wasn’t granted. Turn notifications on again and choose Allow.",
+    "dismissed": "Permission wasn’t granted. Tap Try again, turn on notifications and choose Allow.",
     "retry": "Try again",
-    "testFailed": "Couldn’t send a test notification. Try again in 30 seconds."
+    "testFailed": "Couldn’t send a test notification. Try again in 30 seconds.",
+    "paused": "Scheduled reminders aren’t running yet. You can still set up notifications and send a test.",
+    "unavailable": "Notifications aren’t available yet. Delivery hasn’t been set up on the server."
   }
 }

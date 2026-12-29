@@ -97,14 +97,17 @@ const accountName = (accountId: string | null) =>
 const question = useDeleteQuestion<IncomeSourceDto>();
 const sheetOpen = ref(false);
 const editing = ref<InflowDto | undefined>();
-let requested = route.query.record === '1';
 watch(
-  dto,
-  (value) => {
-    if (!value || !requested) return;
-    requested = false;
-    void router.replace({ path: route.path });
-    if (revealFirst()) openSheet();
+  [dto, () => route.query.record],
+  async ([value, record]) => {
+    if (!value || record !== '1') return;
+    const path = route.path;
+    // Navigation dismisses the reveal prompt, so ask only once the query is gone.
+    if ((await router.replace({ path })) || route.path !== path) return;
+    const show = () => {
+      if (route.path === path) openSheet();
+    };
+    if (revealFirst(show)) show();
   },
   { immediate: true },
 );
