@@ -1,5 +1,5 @@
 import { addDays, daysBetween, firstOfMonth, parseIso, toIso, type YearMonth } from './calendar.js';
-import { payoutsBetween, type IncomeSource, type Payout } from './income-source.js';
+import { scheduledPayouts, type IncomeSource, type Payout } from './income-source.js';
 import type { Inflow } from './inflow.js';
 import type { IsoDate } from './rate.js';
 
@@ -19,7 +19,7 @@ function matchPay(payouts: readonly Payout[], inflows: readonly Inflow[]) {
   const unpaid = payouts.filter((payout) => {
     const earliest = addDays(payout.date, -PAYOUT_EARLY_DAYS);
     const i = free.findIndex((f) => f.receivedOn >= earliest);
-    if (i === -1) return true;
+    if (i === -1) return !payout.marked;
     free.splice(i, 1);
     return false;
   });
@@ -40,7 +40,7 @@ export function payoutsWithoutInflow(input: {
 }): Payout[] {
   const { source, inflows, from, to, today } = input;
   const own = inflows.filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today);
-  return matchPay(payoutsBetween(source, from, to), own).unpaid;
+  return matchPay(scheduledPayouts(source, from, to), own).unpaid;
 }
 
 /** How far before a period the Inflows matter: the pay day before it, and pay ahead of that. */
@@ -67,11 +67,11 @@ export function owedPayouts(input: {
 }): { payout: Payout; maybe: string[] }[] {
   const { source, from, to, today } = input;
   const own = input.inflows.filter((f) => f.incomeSourceId === source.id && f.receivedOn <= today);
-  const { unpaid, free } = matchPay(payoutsBetween(source, from, to), own);
-  const spare = matchPay(payoutsBetween(source, addDays(from, -31), to), own).free;
+  const { unpaid, free } = matchPay(scheduledPayouts(source, from, to), own);
+  const spare = matchPay(scheduledPayouts(source, addDays(from, -31), to), own).free;
   return unpaid.flatMap((payout) => {
     const { date, amount } = payout;
-    const last = payoutsBetween(source, addDays(date, -62), addDays(date, -1)).at(-1);
+    const last = scheduledPayouts(source, addDays(date, -62), addDays(date, -1)).at(-1);
     const middle = addDays(date, last ? -daysBetween(last.date, date) / 2 : -15);
     const near = free.filter((f) => f.receivedOn > middle);
     const isPay = (f: Inflow) =>

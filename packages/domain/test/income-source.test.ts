@@ -114,8 +114,34 @@ describe('nextPayday and daysToPayday', () => {
   it('rolls into the next month', () => {
     expect(nextPayday([source()], '2026-09-26')).toBe('2026-10-10');
   });
-  it('is null without a primary source, without pay days, or once the source has ended', () => {
-    expect(nextPayday([other], '2026-09-17')).toBeNull();
+  it('falls back to the earliest active personal schedule, including today', () => {
+    const second = source({ isPrimary: false });
+    expect(nextPayday([other], '2026-09-17')).toBe('2026-10-01');
+    expect(nextPayday([other, second], '2026-09-17')).toBe('2026-09-25');
+    expect(nextPayday([second, other], '2026-09-17')).toBe('2026-09-25');
+    for (const skip of [
+      { separate: true },
+      { activeFrom: '2026-09-20' },
+      { activeTo: '2026-09-18' },
+      { payDays: [] },
+    ])
+      expect(nextPayday([source(skip), other], '2026-09-17')).toBe('2026-10-01');
+  });
+  it.each([true, false])(
+    'skips all pay dates through the last received one, primary=%s',
+    (isPrimary) => {
+      const s = source({ isPrimary, paidThrough: '2027-01-25' });
+      expect(nextPayday([s], '2026-12-29')).toBe('2027-02-10');
+      expect(nextPayday([s], '2026-11-06')).toBe('2027-02-10');
+      expect(nextPayday([{ ...s, paidThrough: null }], '2026-12-29')).toBe('2027-01-10');
+      expect(nextPayday([s], '2027-02-26')).toBe('2027-03-10');
+      expect(dates(s, '2026-12-30', '2027-01-31')).toEqual([]);
+      expect(
+        dates({ ...s, payDays: [30, 31], paidThrough: '2027-02-28' }, '2027-02-01', '2027-02-28'),
+      ).toEqual([]);
+    },
+  );
+  it('is null without pay days or once the source has ended', () => {
     expect(daysToPayday([], '2026-09-17')).toBeNull();
     expect(nextPayday([source({ payDays: [] })], '2026-09-17')).toBeNull();
     expect(nextPayday([source({ activeTo: '2026-09-20' })], '2026-09-21')).toBeNull();

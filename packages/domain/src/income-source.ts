@@ -15,6 +15,8 @@ export interface IncomeSource extends ActivePeriod {
   commissionRate: Decimal;
   /** Days of the month, 1..31. Empty = irregular: planned per month, never on the calendar. */
   payDays: number[];
+  /** Every scheduled payment through this date has already arrived. */
+  paidThrough?: IsoDate | null;
   isPrimary: boolean;
   /** Recorded for annual history only. Absent in older lists. */
   separate?: boolean;
@@ -22,6 +24,7 @@ export interface IncomeSource extends ActivePeriod {
 }
 
 export interface Payout {
+  marked?: true;
   date: IsoDate;
   amount: Money;
 }
@@ -46,7 +49,7 @@ export function netMonthly(
  * beyond the month's length falls on its last day, and two pay days that land
  * on the same date stay two payouts. Dates outside the active period are dropped.
  */
-export function payoutsBetween(s: IncomeSource, from: IsoDate, to: IsoDate): Payout[] {
+export function scheduledPayouts(s: IncomeSource, from: IsoDate, to: IsoDate): Payout[] {
   if (s.separate || s.payDays.length === 0) return [];
   const days = [...s.payDays].sort((a, b) => a - b);
   const net = netMonthly(s);
@@ -60,21 +63,43 @@ export function payoutsBetween(s: IncomeSource, from: IsoDate, to: IsoDate): Pay
     days.forEach((day, i) => {
       const date = clampDay(year, month, day);
       if (date < from || date > to || !isActiveOn(s, date)) return;
-      payouts.push({ date, amount: i === days.length - 1 ? lastPart : part });
+      const payout: Payout = { date, amount: i === days.length - 1 ? lastPart : part };
+      if (s.paidThrough && date <= s.paidThrough) payout.marked = true;
+      payouts.push(payout);
     });
   }
   return payouts;
 }
 
-/** The primary source's first payout dated today or later; null without a primary source, pay days or an active period ahead. */
-export function nextPayday(sources: readonly IncomeSource[], today: IsoDate): IsoDate | null {
-  const primary = sources.find((s) => s.isPrimary);
-  if (!primary) return null;
-  const [next] = payoutsBetween(primary, today, addDays(today, PAYDAY_LOOKAHEAD_DAYS));
-  return next ? next.date : null;
+/** Only outstanding dates appear on the calendar. Receipt matching still needs the full schedule. */
+export function payoutsBetween(s: IncomeSource, from: IsoDate, to: IsoDate): Payout[] {
+  return scheduledPayouts(s, from, to).filter((p) => !p.marked);
 }
 
-/** Whole days until the primary source pays next; 0 when payday is today. */
+/** A primary without an upcoming pay day cannot set the countdown. Ties keep list order. */
+export function paydayChoice(
+  sources: readonly IncomeSource[],
+  today: IsoDate,
+  due = (s: IncomeSource, to: IsoDate) =>
+    payoutsBetween(s, s.paidThrough && s.paidThrough > today ? s.paidThrough : today, to)[0]?.date,
+) {
+  let nearest: { source: IncomeSource; date: IsoDate } | null = null;
+  for (const source of sources) {
+    if (!isActiveOn(source, today) || source.separate || !source.payDays.length) continue;
+    const start = source.paidThrough && source.paidThrough > today ? source.paidThrough : today;
+    const date = due(source, addDays(start, PAYDAY_LOOKAHEAD_DAYS));
+    if (!date) continue;
+    if (source.isPrimary) return { source, date };
+    if (!nearest || date < nearest.date) nearest = { source, date };
+  }
+  return nearest;
+}
+
+export function nextPayday(sources: readonly IncomeSource[], today: IsoDate): IsoDate | null {
+  return paydayChoice(sources, today)?.date ?? null;
+}
+
+/** Whole days until payday; 0 when payday is today. */
 export function daysToPayday(sources: readonly IncomeSource[], today: IsoDate): number | null {
   const next = nextPayday(sources, today);
   return next === null ? null : daysBetween(today, next);
