@@ -104,7 +104,7 @@ const narrow = computed(() =>
 const titled = computed(() =>
   action?.form
     ? {
-        row: 'max-md:@max-[22rem]/bar:flex',
+        row: 'max-md:@max-[22rem]/bar:flex max-md:@max-[13rem]/bar:px-[16px]',
         beside: 'max-md:@max-[22rem]/bar:hidden',
         under: '@max-[22rem]/bar:block',
       }
@@ -118,12 +118,13 @@ const titled = computed(() =>
 /*
  * «Edit» opens a form whose «Save» comes to the same place, and a saved form gives
  * way to «Edit». The second tap of two was meant for neither.
+ * The whole bar hears them: while a save is in flight its button hears nothing, and
+ * the tap after that would look like the first one. The way back is its own.
  */
-const guardTap = doubleTapGuard(() => route.path);
-function press(event: MouseEvent) {
-  guardTap(event);
-  if (!event.defaultPrevented) action?.onSelect?.();
-}
+const guardTap = doubleTapGuard((event) =>
+  (event.target as Element).closest('[data-testid="nav-back"], a') ? null : route.path,
+);
+onMounted(() => bar.value?.addEventListener('click', guardTap, true));
 </script>
 
 <template>
@@ -148,12 +149,15 @@ function press(event: MouseEvent) {
         size="sm"
         type="button"
         class="col-start-1 -ms-2 min-h-11 shrink-0 gap-0.5 justify-self-start rounded-full ps-1 pe-3 text-[0.9375rem] font-medium text-accent-foreground hover:bg-accent/10 hover:text-accent-foreground"
-        :class="wayBack === 'phone' ? 'md:hidden' : ''"
+        :class="[
+          wayBack === 'phone' && 'md:hidden',
+          action?.form && 'max-md:@max-[13rem]/bar:pe-1',
+        ]"
         data-testid="nav-back"
         @click="goBack"
       >
         <ChevronLeftIcon :size="22" aria-hidden="true" />
-        <span :class="action?.form && 'max-md:@max-[11rem]/bar:sr-only'">{{
+        <span :class="action?.form && 'max-md:@max-[13rem]/bar:sr-only'">{{
           t('action.back')
         }}</span>
       </Button>
@@ -232,7 +236,7 @@ function press(event: MouseEvent) {
         :aria-busy="action.pending ? 'true' : undefined"
         :aria-describedby="action.describedBy"
         :data-testid="action.testid ?? 'page-action'"
-        @click="press"
+        @click="action.onSelect?.()"
       >
         <span
           v-if="action.pending"

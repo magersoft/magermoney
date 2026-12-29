@@ -146,7 +146,9 @@ test('a goal whose answer was lost is not called unsaved, and the repeat leaves 
   await SCREENS[0]!.fill(page);
   const answers = await loseAnswers(page, environment.api, '/goals');
   await page.getByTestId('form-submit').click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
+  await expect(page.getByTestId('form-words').getByRole('alert')).toHaveText(MAYBE, {
+    timeout: ANSWERED,
+  });
   expect(answers.lost()).toBeGreaterThan(0);
   expect(await count(person, '/goals')).toBe(1);
 
@@ -191,7 +193,9 @@ test('a goal changed after a lost answer is asked about, not written twice by it
   const answers = await loseAnswers(page, environment.api, '/goals');
   const save = page.getByTestId('form-submit');
   await save.click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
+  await expect(page.getByTestId('form-words').getByRole('alert')).toHaveText(MAYBE, {
+    timeout: ANSWERED,
+  });
   answers.hear();
   await field(page, 'goal-target').fill('600');
 
@@ -387,7 +391,9 @@ test('a goal of the first run whose answer was lost is written once', async ({
   await page.waitForTimeout(400);
   const answers = await loseAnswers(page, environment.api, '/goals');
   await page.getByTestId('form-submit').click();
-  await expect(page.locator('form [role="alert"]')).toHaveText(MAYBE, { timeout: ANSWERED });
+  await expect(page.getByTestId('form-words').getByRole('alert')).toHaveText(MAYBE, {
+    timeout: ANSWERED,
+  });
   answers.hear();
   await page.getByTestId('form-submit').click();
   await expect(page).toHaveURL(/\/start\/goal$/);

@@ -175,7 +175,9 @@ describe('the form of an entity', () => {
       alert.element.compareDocumentPosition(wrapper.get('[data-testid="delete"]').element) &
         Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
-    expect(wrapper.get('[data-testid="form-words"]').classes()).toContain('sticky');
+    expect(wrapper.get('[data-testid="form-words"]').classes()).toContain(
+      '@min-[16rem]/form:sticky',
+    );
     expect(document.activeElement).toBe(submit().element);
   });
 

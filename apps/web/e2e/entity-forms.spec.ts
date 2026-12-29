@@ -68,8 +68,10 @@ const forms = [
     create: '/goals/new',
     name: 'goal-name',
     missing: 2,
+    /* How the sum is set comes between them. */
     async fill(page: Page) {
       await page.keyboard.type('Alpha');
+      await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await page.keyboard.type('12,5');
     },
@@ -490,7 +492,6 @@ for (const text of ['plain', 'twice as large'] as const) {
       await expect(field(page, name)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const submit = page.getByTestId('form-submit');
-      await submit.scrollIntoViewIfNeeded();
       await submit.click();
       await expect(field(page, name), create).toBeFocused();
       const place = () =>
@@ -806,9 +807,8 @@ test('every form fits a small phone with text twice as large', async ({ page, pe
       )
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
     expect(cut, path).toBe(0);
-    /* The buttons under the form too: their words must stay inside them. */
-    const last = page.getByTestId('form-submit');
-    await last.scrollIntoViewIfNeeded();
-    await expect(last).toBeInViewport({ ratio: 1 });
+    /* The button is in the bar, whole, wherever the page has been scrolled to. */
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.getByTestId('form-submit'), path).toBeInViewport({ ratio: 1 });
   }
 });

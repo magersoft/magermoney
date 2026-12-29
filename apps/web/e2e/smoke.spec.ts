@@ -99,7 +99,7 @@ test('sign in, see home, switch currency', async ({ page, person }) => {
   await page.getByRole('combobox', { name: 'Название или код' }).fill('USD');
   await page.getByRole('option', { name: 'Доллар США' }).click();
   await expect(sourceCurrency).toContainText('USD');
-  await source.getByTestId('form-submit').click();
+  await page.getByTestId('form-submit').click();
   // A saved source opens its own screen. `/plan` alone would already match the
   // form's URL and let the next `goto` cut the save off.
   await expect(page).toHaveURL(/\/plan\/income\/[0-9a-f-]{36}$/);

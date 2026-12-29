@@ -1,0 +1,257 @@
+import type { Page, Route } from '@playwright/test';
+import { expect, test, type Person } from './fixtures/local';
+import { withKeyboard } from './support/phone-keyboard';
+
+/**
+ * What a form is sent with stands in the bar (TASK-194), in Chromium and WebKit:
+ * whether it is in sight and under a finger from any place of the form, and
+ * whether what it has to say is too. Only a browser knows where things stand.
+ */
+
+const FORMS = [
+  '/accounts/new',
+  '/plan/income/new',
+  '/plan/expenses/new',
+  '/plan/budgets/new',
+  '/goals/new',
+  '/assets/new',
+];
+const WIDTHS = [390, 320] as const;
+
+test.use({
+  hasTouch: true,
+  isMobile: true,
+  viewport: { width: 390, height: 844 },
+  serviceWorkers: 'block',
+});
+
+const save = (page: Page) => page.getByRole('banner').getByTestId('form-submit');
+const words = (page: Page) => page.getByTestId('form-words');
+const nameOf = (page: Page) => page.locator('[data-testid="source-name"] input');
+
+async function sourceOf(person: Person): Promise<string> {
+  const made = await person.api('POST', '/income-sources', {
+    name: 'Work',
+    grossAmount: '3000',
+    currency: 'USD',
+    taxRate: '0',
+    commissionRate: '0',
+    payDays: [12],
+    isPrimary: true,
+    activeFrom: '2026-01-01',
+  });
+  return `/plan/income/${((await made.json()) as { id: string }).id}`;
+}
+async function enter(page: Page, person: Person, path: string) {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(path);
+}
+/** Answers every save with what the test says, and counts them. */
+async function onSave(page: Page, answer: (route: Route) => Promise<void>) {
+  const sent = { times: 0 };
+  await page.route(/\/income-sources\//, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    sent.times += 1;
+    await answer(route);
+  });
+  return sent;
+}
+const refuse = (route: Route) =>
+  route.fulfill({ status: 500, body: '{}', headers: { 'access-control-allow-origin': '*' } });
+const scrollTo = (page: Page, y: number) => page.evaluate((y) => window.scrollTo(0, y), y);
+/** In sight, and with nothing lying over it: what is found by each corner is itself. */
+const clear = (page: Page) =>
+  words(page).evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return [
+      [left + 30, top + 4],
+      [right - 30, top + 4],
+      [left + 30, bottom - 4],
+      [right - 30, bottom - 4],
+    ].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)));
+  });
+
+test('every form is sent from the bar, wherever it has been scrolled to', async ({
+  page,
+  person,
+}) => {
+  await enter(page, person, '/');
+  for (const path of FORMS) {
+    await page.goto(path);
+    await expect(save(page)).toHaveAccessibleName(/^Создать \S+/);
+    await expect(save(page)).toHaveText('Создать');
+    // It is the form's own button, and the only one.
+    const form = await page.locator('main form').getAttribute('id');
+    await expect(save(page)).toHaveAttribute('form', form!);
+    await expect(page.locator('[type="submit"]')).toHaveCount(1);
+    for (const text of ['100%', '200%'])
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 568 });
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+        const at = `${path} ${width} ${text}`;
+        for (const y of [0, 300, 99_999]) {
+          await scrollTo(page, y);
+          await expect(save(page), at).toBeInViewport({ ratio: 1 });
+          const box = (await save(page).boundingBox())!;
+          expect(box.width, at).toBeGreaterThanOrEqual(43.5);
+          expect(box.height, at).toBeGreaterThanOrEqual(43.5);
+          expect(box.x + box.width, at).toBeLessThanOrEqual(width + 0.5);
+        }
+      }
+  }
+});
+
+test('a tap from the end of a form shows the first wrong field and sends nothing', async ({
+  page,
+  person,
+}) => {
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  const sent = await onSave(page, refuse);
+  await nameOf(page).fill('');
+  await scrollTo(page, 99_999);
+  await expect(nameOf(page)).not.toBeInViewport();
+  await save(page).tap();
+  await expect(page.getByTestId('source-name')).toBeInViewport({ ratio: 1 });
+  await expect(nameOf(page)).toHaveAttribute('aria-invalid', 'true');
+  // By touch the keyboard comes from a tap on a field and from nothing else.
+  await expect(nameOf(page)).not.toBeFocused();
+  const under = await page.locator('header').first().boundingBox();
+  const field = await page.getByTestId('source-name').boundingBox();
+  expect(field!.y).toBeGreaterThanOrEqual(under!.y + under!.height);
+  expect(sent.times).toBe(0);
+});
+
+test('while it saves the button waits in its place, and a refusal is seen from anywhere', async ({
+  page,
+  person,
+  context,
+}) => {
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const sent = await onSave(page, async (route) => {
+    await held;
+    await refuse(route);
+  });
+  await nameOf(page).fill('Work 2');
+  await nameOf(page).blur();
+  const places = () =>
+    page.locator('main form [data-field-shell]').evaluateAll((all) =>
+      all.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join();
+      }),
+    );
+  await scrollTo(page, 200);
+  const before = { button: await save(page).boundingBox(), fields: await places() };
+  expect(before.fields.length).toBeGreaterThan(3);
+
+  const { x, y, width, height } = before.button!;
+  // By its place: a tap on the element itself may scroll the page first.
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await expect(page.getByTestId('page-action-pending')).toBeVisible();
+  expect(await save(page).boundingBox()).toEqual(before.button);
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  answer();
+
+  await expect(words(page).getByRole('alert')).toContainText('Сервер не ответил');
+  expect(sent.times).toBe(1);
+  expect(await save(page).boundingBox()).toEqual(before.button);
+  expect(await places()).toEqual(before.fields);
+  for (const y of [0, 200, 99_999]) {
+    await scrollTo(page, y);
+    await expect(words(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => clear(page)).toBe(true);
+  }
+  await context.setOffline(true);
+  await scrollTo(page, 0);
+  await expect(page.getByTestId('form-offline')).toBeInViewport({ ratio: 1 });
+  await expect(save(page)).toBeDisabled();
+  await expect(save(page)).toHaveAccessibleDescription(/^Нет связи/);
+  await context.setOffline(false);
+  await expect(save(page)).toBeEnabled();
+});
+
+/* Words over half of the screen would be worse than words at the end of the form. */
+test('with large text a refusal does not cover the form: the form goes to it', async ({
+  page,
+  person,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  await onSave(page, refuse);
+  await nameOf(page).fill('Work 2');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await save(page).tap();
+  await expect(words(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => clear(page)).toBe(true);
+  await scrollTo(page, 0);
+  await expect(words(page)).not.toBeInViewport();
+});
+
+test('over a keyboard the bar and what it says stay in what is left of the screen', async ({
+  page,
+  person,
+}) => {
+  const [KEYS, MOVED] = [336, 90];
+  await withKeyboard(page, KEYS, MOVED);
+  await enter(page, person, `${await sourceOf(person)}/edit`);
+  const sent = await onSave(page, refuse);
+  await nameOf(page).tap();
+  await nameOf(page).fill('Work 2');
+  const top = () =>
+    page
+      .locator('header')
+      .first()
+      .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await expect.poll(top).toBe(MOVED);
+  // «Enter» of the keyboard is the same button.
+  await nameOf(page).press('Enter');
+  await expect(words(page).getByRole('alert')).toBeVisible();
+  await expect(nameOf(page)).toBeFocused();
+  expect(sent.times).toBe(1);
+  expect(await top()).toBe(MOVED);
+  const box = (await words(page).boundingBox())!;
+  expect(box.y).toBeGreaterThan(MOVED);
+  expect(box.y + box.height).toBeLessThanOrEqual(844 - KEYS + MOVED);
+  await nameOf(page).blur();
+  await expect.poll(top).toBe(0);
+});
+
+test('a double tap on «Изменить» opens the form and does not send it', async ({ page, person }) => {
+  /* The two taps are one gesture however slow the machine is: between them the page's time stands. */
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => (window as { stands?: number }).stands ?? now();
+  });
+  const time = (stands: boolean) =>
+    page.evaluate((on) => {
+      Object.assign(window, { stands: on ? performance.now() : undefined });
+    }, stands);
+  const { id } = await person.createAccount('Everyday');
+  await enter(page, person, `/accounts/${id}`);
+  let sent = 0;
+  await page.route(/\/accounts\//, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    sent += 1;
+    await refuse(route);
+  });
+  const { x, y, width, height } = (await page.getByTestId('account-edit').boundingBox())!;
+  const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2);
+  await time(true);
+  await tap();
+  await expect(save(page)).toBeVisible();
+  await expect(page.locator('[data-testid="form-name"] input')).toHaveValue('Everyday');
+  await tap();
+  await time(false);
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/edit$/);
+  expect(sent).toBe(0);
+  await expect(page.getByTestId('page-action-pending')).toHaveCount(0);
+  await page.locator('[data-testid="form-name"] input').fill('Everyday 2');
+  await tap();
+  await expect.poll(() => sent).toBe(1);
+});

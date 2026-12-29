@@ -116,17 +116,15 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   await press(page, 'form-country', 'button');
   await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
   await page.getByRole('option', { name: 'Португалия' }).click();
-  // The mouse goes by the place alone, so the button is brought clear of the tab bar.
-  await page.getByTestId('form-submit').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const submit = (await page.getByTestId('form-submit').boundingBox())!;
-  // An impatient finger, until the list has come up, and once more on what stands in it.
+  // An impatient finger, until the list has come up and a little longer. Where «Создать» was,
+  // «Закончить» is now, and it would end the whole run.
   const row = page.getByTestId('first-run-accounts-list').getByRole('link');
-  while (!(await row.isVisible())) {
+  for (let after = 0; after < 5; after += Number(await row.isVisible())) {
     await page.mouse.click(submit.x + submit.width / 2, submit.y + submit.height / 2);
     await page.waitForTimeout(40);
   }
-  const { x, y, width, height } = (await row.boundingBox())!;
-  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(page.getByTestId('first-run-skip')).toBeVisible();
   await page.waitForTimeout(600);
   await expect(page).toHaveURL(at('accounts'));
   expect((await accountsOf(person)).map((a) => a.name)).toEqual(['Карта']);

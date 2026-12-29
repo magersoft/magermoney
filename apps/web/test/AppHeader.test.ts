@@ -426,6 +426,35 @@ describe('the top bar', () => {
       expect(button.attributes('disabled')).toBeDefined();
     });
 
+    /* The held button hears nothing: a tap on it is a tap on the bar. */
+    it('takes a tap for the next screen’s action only when the taps have stopped', async () => {
+      vi.useFakeTimers({ toFake: ['performance'] });
+      try {
+        const next = vi.fn();
+        const { shell, router } = await mountShell('/accounts/new', {
+          default: acting(() => ({ label: 'Finish', ariaLabel: 'Finish', onSelect: next })),
+        });
+        const tap = (selector: string) =>
+          shell
+            .get(selector)
+            .element.dispatchEvent(
+              new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }),
+            );
+        tap('header > div');
+        await router.push('/accounts');
+        for (let i = 0; i < 3; i++) {
+          vi.advanceTimersByTime(200);
+          tap('[data-testid="page-action"]');
+        }
+        expect(next).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(400);
+        tap('[data-testid="page-action"]');
+        expect(next).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     /* On a small phone the name of the screen goes under the bar and the word stays a word. */
     it('lets the title give way before the word', async () => {
       const { shell } = await opened();

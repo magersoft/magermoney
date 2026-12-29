@@ -21,7 +21,9 @@
  * with no connection (Q-6), stands at the end of the form and is held at the foot of
  * what can be seen, over the pill or the keyboard, for as long as the end is further
  * down. So it is in sight from any place of the form, and no field moves when it
- * comes. What is typed stays where it is.
+ * comes. What is typed stays where it is. In a text so large that the words would
+ * cover the fields they are not held: a refusal is brought into view instead, and
+ * that there is no connection the shell says for every screen.
  *
  * So it does when the record is deleted from another device: the form cannot be
  * saved any more, but what was written in it is not taken away in mid-word.
@@ -155,9 +157,19 @@ usePageAction(() =>
 
 /* A field brought into view stops short of the words at the foot (`styles/index.css`). */
 const words = useTemplateRef<HTMLElement>('words');
-const { height } = useElementSize(words, undefined, { box: 'border-box' });
+const { width, height } = useElementSize(words, undefined, { box: 'border-box' });
 const root = document.documentElement;
-watch(height, (px) => root.style.setProperty('--form-word', `${Math.ceil(px)}px`));
+const loose = () => !!words.value && getComputedStyle(words.value).position === 'static';
+watch([width, height], ([, px]) =>
+  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(px)}px`),
+);
+watch(
+  () => props.error,
+  (error) => {
+    if (error && loose()) words.value?.scrollIntoView({ block: 'nearest' });
+  },
+  { flush: 'post' },
+);
 onScopeDispose(() => root.style.removeProperty('--form-word'));
 
 /** A date half written is known only to its control, so the fields are asked first. */
@@ -208,7 +220,9 @@ watch(
       return;
     }
     await nextTick();
-    if (pressed.value && document.activeElement === document.body) button?.focus();
+    /* It is always in sight, and a browser that brings it there would move the form instead. */
+    if (pressed.value && document.activeElement === document.body)
+      button?.focus({ preventScroll: true });
   },
   { flush: 'sync' },
 );
@@ -242,7 +256,7 @@ watch(
       @retry="emit('retry')"
     />
 
-    <div v-else class="flex flex-col gap-6">
+    <div v-else class="@container/form flex flex-col gap-6">
       <!-- `novalidate`: the browser stops at the first field and speaks its own language. -->
       <form
         :id="formId"
@@ -264,10 +278,12 @@ watch(
       <!--
         Last of all, so that its coming moves nothing, a «Delete» under the finger
         included. The live line is there from the start, to be heard as it fills in.
+        No transition: with less motion every change is one of a tick, and the words
+        would be measured before their padding has come.
       -->
       <div
         ref="words"
-        class="sticky bottom-[calc(var(--page-foot)+8px)] z-10 flex flex-col gap-2 text-sm"
+        class="z-10 flex flex-col gap-2 text-sm transition-none @min-[16rem]/form:sticky @min-[16rem]/form:bottom-[calc(var(--page-foot)+8px)]"
         :class="
           (props.error || reason) &&
           'bg-surface-raised shadow-card border-line rounded-xl border px-3 py-2.5'

@@ -101,6 +101,8 @@ for (const locale of ['ru', 'en'])
       '/accounts/new',
       `/accounts/${account}`,
       `/accounts/${account}/edit`,
+      `/assets/${asset}/edit`,
+      `/plan/income/${source}/edit`,
       '/transfers',
       '/plan',
       '/plan/income/new',
