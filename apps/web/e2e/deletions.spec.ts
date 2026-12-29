@@ -472,3 +472,35 @@ test('with an API that has no versions a deletion goes out as it used to', async
   await expect.poll(made.left).toBe(undefined);
   expect(headers).toEqual([undefined]);
 });
+
+for (const locale of ['ru', 'en'])
+  test(`an old essential flag never asks for another confirmation in ${locale}`, async ({
+    page,
+    person,
+  }) => {
+    await person.api('GET', '/me');
+    await person.api('PATCH', '/me', { locale });
+    const expense = SUBJECTS.find((s) => s.id === 'expense-delete')!;
+    const made = await expense.make(person);
+    const path = '/expenses/' + made.at.split('/').at(-2);
+    await enter(page, person);
+    await page.goto(made.at);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    const sent = deletions(page);
+    await ask(page, expense, made);
+    await person.api('PATCH', path, { isEssential: true, amount: '777' });
+    await confirm(page, expense);
+    await expect(page.getByTestId('delete-changed')).toBeVisible();
+    await expect(page.getByTestId('delete-record')).toContainText('777');
+    await expect(page.getByTestId('delete-was')).toHaveCount(1);
+    await expect(page.getByTestId('delete-was')).toContainText('200');
+    await expect(page.getByTestId('expense-delete-question')).not.toContainText('isEssential');
+    expect(sent).toEqual([409]);
+
+    // The question now names the new amount. The old client touches only its flag.
+    await person.api('PATCH', path, { isEssential: false });
+    await confirm(page, expense);
+    await expect(page.getByTestId('expense-delete-question')).toHaveCount(0);
+    await expect.poll(made.left).toBeUndefined();
+    expect(sent).toEqual([409, 409, 204]);
+  });

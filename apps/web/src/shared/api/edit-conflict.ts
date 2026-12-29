@@ -139,6 +139,7 @@ const NOT_ENTERED = new Set([
   'version',
   'versionWithAmount',
   'sortOrder',
+  'isEssential', // Only older clients can change this flag (ADR 0038).
   'balanceRecordedAt',
   'balanceDeclaredAt',
   'firstBalance',
