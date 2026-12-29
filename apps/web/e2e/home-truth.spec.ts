@@ -368,13 +368,60 @@ async function paydays(page: Page) {
   const button = page.getByRole('button', { name: 'Настроить выплаты' });
   await expect(button).toBeVisible();
   const box = await button.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  // Layout coordinates are fractional even for a whole 44 px target.
+  expect(box!.width).toBeGreaterThanOrEqual(43.9);
+  expect(box!.height).toBeGreaterThanOrEqual(43.9);
   await button.click();
   const panel = page.getByRole('dialog', { name: 'Выплаты', exact: true });
   await expect(panel).toBeVisible();
   return panel;
 }
+test('the payday date stays whole below the pencil at double text size', async ({
+  page,
+  person,
+}) => {
+  await person.createAccount('Daily');
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    grossAmount: '60',
+    currency: 'USD',
+    payDays: [10],
+    activeFrom: today(),
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await open(page, person);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const date = page.getByTestId('dash-payday').locator('time');
+  await expect(date).toBeVisible();
+  expect(
+    await date.evaluate(async (el) => {
+      await document.fonts.ready;
+      const rects = el.getClientRects();
+      const card = el.closest('section')!.getBoundingClientRect();
+      return rects.length === 1 && rects[0]!.right <= card.right;
+    }),
+  ).toBe(true);
+});
+
+test.describe('the calendar pencil by touch', () => {
+  test.use({ hasTouch: true });
+  test('a double tap leaves the payments sheet open', async ({ page, person }) => {
+    await person.createAccount('Daily');
+    await open(page, person);
+    const pencil = page.getByTestId('payday-settings');
+    await pencil.scrollIntoViewIfNeeded();
+    const box = (await pencil.boundingBox())!;
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await tap();
+    const panel = page.getByTestId('paydays-sheet');
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute('data-state', 'open');
+    await panel.getByRole('link').click();
+    await expect(page).toHaveURL(/plan.*income/);
+  });
+});
+
 test('the pencil is available with amounts hidden and without a payment schedule', async ({
   page,
   person,
@@ -618,11 +665,41 @@ test('a final early receipt and its mark travel together from the offline sheet'
     expect(await through()).toBeNull();
     expect(await count()).toBe(0);
   });
+  await expect(panel).toBeHidden();
+  await paydays(page);
   await expect.poll(through).toBe(last);
   expect(await count()).toBe(1);
   await page.getByTestId('payday-undo').click();
   await expect.poll(through).toBeNull();
   expect(await count()).toBe(1);
+});
+
+test('undo is reachable while the next payday question is open', async ({ page, person }) => {
+  await person.createAccount('Daily');
+  const past = inDays(-4);
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    currency: 'USD',
+    grossAmount: '60',
+    payDays: [past.getDate()],
+    activeFrom: today(past),
+  });
+  const count = async () => (await (await person.api('GET', '/inflows')).json()).length;
+  await open(page, person);
+  const panel = await paydays(page);
+  await panel.getByRole('combobox').selectOption({ index: 1 });
+  await panel.getByTestId('payday-record').press('Enter');
+  await page.locator('[data-slot="quick-action-amount"] input').fill('60');
+  await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(page.getByTestId('inflow-form')).toBeHidden();
+  await expect(panel.getByTestId('payday-included')).toBeVisible();
+  expect(await count()).toBe(1);
+  const undo = page.getByRole('button', { name: 'Отменить', exact: true });
+  await undo.focus();
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect.poll(count).toBe(0);
+  await expect(panel.getByTestId('payday-absent')).toBeVisible();
 });
 
 test('a late receipt leaves the advance open and undo takes back only the advance and its mark', async ({
@@ -677,7 +754,7 @@ test('a late receipt leaves the advance open and undo takes back only the advanc
   await page.getByTestId('inflow-account').locator('select').selectOption({ value: '' });
   await save();
   await expect.poll(through).toBe(today(future));
-  await panel.locator('[data-slot="sheet-close"]').click();
+  await expect(panel).toBeHidden();
   await page.getByRole('button', { name: 'Отменить', exact: true }).click();
   await expect.poll(through).toBeNull();
   expect(await count()).toBe(1);

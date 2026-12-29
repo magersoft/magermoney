@@ -65,6 +65,9 @@ const dated = (dto: AccountDto, registry: CurrencyRegistry): DatedAccount => {
 
 /** The home screen has no data of its own (CONTEXT.md, Dashboard): it composes what the other modules already hold. */
 export function useDashboard(): {
+  /** The calendar and its questions share this read. Mounting a second observer
+   * after a failure would restart it and put Home back into loading mid-render. */
+  snapshots: ReturnType<typeof useSnapshots>;
   receipts: ComputedRef<Inflow[]>;
   model: ComputedRef<DashboardModel | undefined>;
   /** What the screen can show: the numbers, a skeleton, or why neither is coming. */
@@ -213,6 +216,7 @@ export function useDashboard(): {
 
   return {
     model,
+    snapshots,
     receipts,
     ...useReadRegion({ ready: () => model.value !== undefined, failed: () => isError.value }),
     // No figure, sign or balance determines what the person sees under the mask.

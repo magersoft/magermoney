@@ -5,6 +5,7 @@ import { beforeMark, type IncomeSource, type Inflow } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { Button, SelectRow, amountsHidden, revealFirst } from '@magermoney/ui';
 import { useSnapshots } from '@/modules/snapshots';
+import type { Recorded } from '@/shared/forms';
 import { useToday } from '@/shared/dates/today';
 import { formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
@@ -16,10 +17,12 @@ const props = defineProps<{
   row: IncomeSourceDto;
   inflows: Inflow[] | undefined;
   chooseNext?: boolean;
+  snapshots?: ReturnType<typeof useSnapshots>;
+  report?: (receipt: Recorded, more: boolean) => boolean;
 }>();
 const { t, locale } = useI18n();
 const today = useToday();
-const snapshots = useSnapshots();
+const snapshots = props.snapshots ?? useSnapshots();
 const { mark, marking } = usePaydayMark();
 const options = computed(() =>
   paydayOptions(props.source, today.value, locale.value as DateLocale),
@@ -114,6 +117,10 @@ function answer() {
     void mark(props.row, step.through);
   }
 }
+// The receipt can answer the last question even without a new cutoff.
+function reportReceipt(receipt: Recorded) {
+  return props.report?.(receipt, !!pending.value) ?? false;
+}
 function recorded() {
   if (sheet.value?.question.kind === 'confirm') choice.value = null;
   sheet.value = null;
@@ -206,6 +213,7 @@ watch(pending, (step) => {
       v-if="sheet"
       :open="true"
       :source-id="row.id"
+      :report="reportReceipt"
       :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
       :settling="sheet.question.kind === 'missing' ? settles : undefined"
       :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"

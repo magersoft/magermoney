@@ -10,7 +10,7 @@
  * Expenses without a day cannot be in the grid. They are counted, with the way
  * to give them one, because the list looks complete without them.
  */
-import { computed, ref, useId, useTemplateRef } from 'vue';
+import { computed, onScopeDispose, ref, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
@@ -18,7 +18,7 @@ import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon, PencilIcon } from '@l
 import { beforeMark, type Inflow, type IncomeSource } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { PaydayActions, usePaydayMark } from '@/modules/income';
-import { useSnapshots } from '@/modules/snapshots';
+import type { useSnapshots } from '@/modules/snapshots';
 import {
   amountsHidden,
   Button,
@@ -35,6 +35,8 @@ import {
   formatNearDayShort,
   type DateLocale,
 } from '@/shared/dates/format';
+import { RecordedLine, useRecordedInPlace, useWriteHold, type Recorded } from '@/shared/forms';
+import { usePressBegan } from '@/shared/layout/double-tap';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { wholeLockup } from '@/shared/money/whole';
 import type { CalendarDay, Payday } from '../application/build-dashboard';
@@ -44,6 +46,7 @@ const {
   payday,
   inflows,
   missingInVessel,
+  snapshots,
   days,
   undated,
   hasOutgo,
@@ -52,7 +55,8 @@ const {
   sourceRows,
 } = defineProps<{
   inflows: Inflow[];
-  missingInVessel: boolean;
+  snapshots: ReturnType<typeof useSnapshots>;
+  missingInVessel: readonly string[];
   sources: IncomeSource[];
   sourceRows: IncomeSourceDto[];
   payday: Payday | null;
@@ -91,15 +95,46 @@ const choices = computed(() =>
   }),
 );
 const open = ref(false);
+// A second tap in the same gesture lands on the backdrop or on the new sheet.
+const pressBegan = usePressBegan(() => true);
+let openedAt = -Infinity;
+function showPayments(event: MouseEvent) {
+  openedAt = event.detail ? pressBegan() : -Infinity;
+  hold.opened();
+  open.value = true;
+}
+function guard(event: Event) {
+  if (pressBegan() !== openedAt) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+// Keep Undo inside the focus trap while there is another question. On close,
+// RecordedLine hands the latest receipt to the usual toast (including Undo).
+const hold = useWriteHold('inflow', () => open.value);
+const lastReceipt = useRecordedInPlace(() => open.value, hold.told);
+const report = computed(() => {
+  const here = hold.here();
+  const active = open.value;
+  return (receipt: Recorded, more: boolean) => {
+    // A reply from a previous opening belongs in a toast of its own.
+    if (!active || !open.value || !here()) return false;
+    lastReceipt.tell(receipt);
+    if (!more) open.value = false;
+    return true;
+  };
+});
+onScopeDispose(() => {
+  open.value = false;
+});
 const description = useId();
-const snapshots = useSnapshots();
 // Only a past gap earns a dot. An advance that would require confirmation
 // is not a missing receipt. Keep the same close boundary as the question.
 const missing = computed(() => {
-  if (missingInVessel || amountsHidden() || !snapshots.isLoaded.value) return false;
+  if (amountsHidden() || !snapshots.isLoaded.value) return false;
   const last = snapshots.snapshots.value.at(-1);
   return schedules.value.some(
     (source) =>
+      !missingInVessel.includes(source.id) &&
       beforeMark({
         source,
         inflows,
@@ -168,7 +203,7 @@ defineExpose({
           ? { 'data-testid': 'dash-payday' }
           : { to: { name: 'plan', query: { tab: 'income' } }, 'data-testid': 'dash-payday-setup' }
       "
-      class="@container/payday pe-9 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+      class="@container/payday flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span class="payday-dial">
         <span
@@ -187,8 +222,14 @@ defineExpose({
         <CalendarPlusIcon v-else aria-hidden="true" class="size-6 text-accent-foreground" />
       </span>
       <!-- Under the dial where the amount has no room beside it. -->
-      <span v-if="payday" class="flex min-w-0 flex-[1_1_min-content] flex-col">
-        <h2 class="text-base font-medium text-balance" data-testid="dash-days">
+      <span
+        v-if="payday"
+        class="flex min-w-0 flex-[1_1_min-content] flex-col @max-[11rem]/payday:basis-full"
+      >
+        <h2
+          class="text-base font-medium text-balance @min-[11rem]/payday:pe-9"
+          data-testid="dash-days"
+        >
           {{
             payday.days === 0
               ? t('dashboard.payday.today')
@@ -202,12 +243,16 @@ defineExpose({
           v-bind="wholeLockup(payday.amount)"
           :locale="amountLocale"
         />
-        <span class="text-sm break-words text-muted-foreground"
-          >{{ formatNearDay(payday.date, dateLocale) }}, {{ payday.name }}</span
-        >
+        <span class="text-sm text-muted-foreground">
+          <time :datetime="payday.date">{{ formatNearDay(payday.date, dateLocale) }}</time
+          >,
+          <span class="break-words">{{ payday.name }}</span>
+        </span>
       </span>
       <template v-else>
-        <span class="flex min-w-0 flex-[1_1_min-content] items-center gap-2">
+        <span
+          class="flex min-w-0 flex-[1_1_min-content] items-center gap-2 @min-[11rem]/payday:pe-9 @max-[11rem]/payday:basis-full"
+        >
           <span class="flex min-w-0 flex-1 flex-col break-words">
             <span class="text-base font-medium">{{
               schedules.length ? t('income.noneAhead') : t('dashboard.payday.none')
@@ -228,7 +273,7 @@ defineExpose({
       aria-haspopup="dialog"
       :aria-expanded="open"
       data-testid="payday-settings"
-      @click="open = true"
+      @click="showPayments"
     >
       <PencilIcon aria-hidden="true" class="size-5" />
       <span
@@ -247,6 +292,8 @@ defineExpose({
         class="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 rounded-t-2xl"
         data-testid="paydays-sheet"
         :close-label="t('sheet.close')"
+        @pointer-down-outside="guard"
+        @click.capture="guard"
       >
         <SheetTitle class="ps-4 pe-14 pt-5 pb-3 text-lg font-medium wrap-anywhere">
           {{ t('dashboard.payday.title') }}
@@ -269,7 +316,14 @@ defineExpose({
               <span class="min-w-0 wrap-anywhere">{{ row.name }}</span>
               <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
             </RouterLink>
-            <PaydayActions :row="row" :source="source" :inflows="inflows" choose-next />
+            <PaydayActions
+              :row="row"
+              :source="source"
+              :inflows="inflows"
+              :report="report"
+              :snapshots="snapshots"
+              choose-next
+            />
             <div
               v-if="row.paidThrough"
               class="flex flex-wrap items-center justify-between gap-x-2 pt-1 text-muted-foreground"
@@ -301,6 +355,13 @@ defineExpose({
             </RouterLink>
           </div>
         </div>
+        <RecordedLine
+          v-if="lastReceipt.last.value"
+          class="mx-4 max-h-[35dvh] overflow-y-auto"
+          :line="lastReceipt"
+          :disabled="lastReceipt.undoing.value"
+          @undo="lastReceipt.undo()"
+        />
       </SheetContent>
     </Sheet>
 

@@ -458,6 +458,80 @@ describe('DashboardPage', () => {
     const panel = await openPaydays(w);
     expect(panel.find('[data-testid="payday-record"]').exists()).toBe(false);
   });
+  it('does not disclose a missing payment while amounts are hidden', async () => {
+    const hidden = amountsSwitch(true, vi.fn());
+    try {
+      const w = await open({ ...month, snapshots: [], sources: [{ ...sourceDto, payDays: [15] }] });
+      expect(w.find(dot).exists()).toBe(false);
+      expect(w.get(settings).attributes('aria-describedby')).toBeUndefined();
+      hidden.value = false;
+      await flushPromises();
+      expect(w.find(dot).exists()).toBe(true);
+    } finally {
+      hidden.value = false;
+    }
+  });
+  it('signals a second missing source even when the vessel names the first', async () => {
+    // The balance already includes one pay day, but predates the other.
+    const w = await open({
+      ...month,
+      accounts: [{ ...account, balanceRecordedAt: '2026-09-14T08:00:00.000Z' }],
+      sources: [
+        { ...sourceDto, payDays: [12], defaultAccountId: ACCOUNT },
+        { ...euroSourceDto, payDays: [16], defaultAccountId: ACCOUNT },
+      ],
+    });
+    expect(at(w, 'vessel-as-of')).toContain('Job');
+    expect(at(w, 'vessel-as-of')).not.toContain('Freelance');
+    expect(w.get(dot).text()).toContain('Есть выплата');
+  });
+  it('does not signal a future confirmation or a payment on the closing day', async () => {
+    const w = await open({ ...month, sources: [sourceDto] });
+    expect(w.find(dot).exists()).toBe(false);
+    const panel = await openPaydays(w);
+    await selectNext(panel, '2026-10-10');
+    expect(panel.get('[data-testid="payday-included"]').text()).toBe('Она уже входит в записанное');
+  });
+  it('waits for the close before signalling a gap', async () => {
+    const w = mountPage(
+      { ...month, sources: [{ ...sourceDto, payDays: [15] }] },
+      '/snapshots',
+      appClient(),
+    );
+    await settle();
+    expect(w.get(settings).attributes('aria-describedby')).toBeUndefined();
+    expect(w.find(dot).exists()).toBe(false);
+    const panel = await openPaydays(w);
+    expect(panel.get('select').attributes('disabled')).toBeDefined();
+    await settle();
+    expect(w.get(settings).attributes('aria-expanded')).toBe('true');
+  });
+  it('closes the sheet on the way to a source', async () => {
+    const w = await open({ ...month, sources: [sourceDto] });
+    const panel = await openPaydays(w);
+    await panel.get('a').trigger('click');
+    await flushPromises();
+    expect(w.get(settings).attributes('aria-expanded')).toBe('false');
+  });
+  it('offers the end of the schedule after the only remaining payment', async () => {
+    const w = await open({ ...month, sources: [{ ...sourceDto, activeTo: '2026-09-25' }] });
+    const panel = await openPaydays(w);
+    expect(panel.findAll('option').map((o) => norm(o.text()))).toEqual([
+      '25 сентября',
+      'Ближайших выплат нет',
+    ]);
+    await selectNext(panel, 'end');
+    expect(panel.get('[data-testid="payday-choice"]').text()).toContain('Ближайших выплат нет');
+  });
+  it('explains why the marked final payment leaves no choice', async () => {
+    const w = await open({
+      ...month,
+      sources: [{ ...sourceDto, activeTo: '2026-09-25', paidThrough: '2026-09-25' }],
+    });
+    const panel = await openPaydays(w);
+    expect(panel.text()).toContain('Ближайших выплат нет');
+    expect(panel.find('select').exists()).toBe(false);
+  });
   it('keeps undo on Home when the marked day has no calendar event', async () => {
     const w = await open({ ...month, sources: [{ ...sourceDto, paidThrough: '2026-09-25' }] });
     expect(w.find('[data-testid="payday-undo"]').exists()).toBe(false);

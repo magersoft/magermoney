@@ -15,7 +15,7 @@ import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@mag
 import { OldBalances, useAccounts } from '@/modules/accounts';
 import { useAssets } from '@/modules/assets';
 import { useExpenseCategories, useExpenses } from '@/modules/expenses';
-import { useIncomeSources } from '@/modules/income';
+import { useIncomeSources, useUnsavedInflow } from '@/modules/income';
 import { RateNote, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
@@ -33,7 +33,8 @@ import VesselEmptyCard from './VesselEmptyCard.vue';
 import { useToday } from '@/shared/dates/today';
 
 const { t } = useI18n();
-const { model, receipts, empty, state, rateDate, reminder, retry, retrying } = useDashboard();
+const { model, snapshots, receipts, empty, state, rateDate, reminder, retry, retrying } =
+  useDashboard();
 const today = useToday();
 
 /** What the reasons under the vessel are told with. */
@@ -62,6 +63,14 @@ const categoryOf = computed(() => {
 const why = computed(() =>
   model.value?.progress.kind === 'plan' ? model.value.progress.why.code : null,
 );
+const unsaved = useUnsavedInflow();
+const missingInVessel = computed(() => {
+  const progress = model.value?.progress;
+  // With an unsent receipt the vessel talks about the queue and names no source.
+  return progress?.kind === 'plan' && progress.why.code === 'missing-inflow' && !unsaved.value
+    ? progress.why.sources
+    : [];
+});
 const closeInVessel = computed(() => why.value === 'no-close' || why.value === 'late-close');
 const calendar = useTemplateRef<InstanceType<typeof PaydayCalendar>>('calendar');
 
@@ -203,7 +212,8 @@ async function refreshHome() {
             <PaydayCalendar
               ref="calendar"
               :payday="model.payday"
-              :missing-in-vessel="why === 'missing-inflow'"
+              :missing-in-vessel="missingInVessel"
+              :snapshots="snapshots"
               :inflows="receipts"
               :sources="sources"
               :source-rows="sourceRows"
