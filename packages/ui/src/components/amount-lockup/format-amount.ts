@@ -187,13 +187,13 @@ export function lockupLabel(parts: AmountLockupParts): string {
  * figure of Golos Text is 0.6 em, a grouping space a quarter, and the fraction
  * is all of it at 0.6, a dot of the mask 0.4; a code, before or after, is small capitals. What `HeroAmount` fits a figure to its screen by.
  */
-export function amountEms(parts: AmountLockupParts): number {
+export function amountEms(parts: AmountLockupParts, small = 0.6): number {
   const width = (text: string) =>
     [...text].reduce(
       (sum, c) => sum + (/\d/.test(c) ? 0.6 : /[.,\s]/.test(c) ? 0.27 : c === '•' ? 0.42 : 0.68),
       0,
     );
-  const code = (text: string) => text.length * 0.42;
+  const code = (text: string) => text.length * 0.7 * small;
   const lead = parts.lead.kind === 'code' ? code(parts.lead.text) : width(parts.lead.text);
   const trail = parts.code ? 0.15 + code(parts.code) : 0;
   return (
@@ -201,7 +201,7 @@ export function amountEms(parts: AmountLockupParts): number {
     lead +
     0.15 +
     width(parts.integer) +
-    0.6 * width(parts.fraction ?? '') +
+    small * width(parts.fraction ?? '') +
     trail
   );
 }

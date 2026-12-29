@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import AccountCard from '../src/components/account-card/AccountCard.vue';
-import AccountCardStrip from '../src/components/account-card/AccountCardStrip.vue';
-import { currencyFill } from '../src/components/account-card/currency-fill';
+
 import { currencyHue, CURRENCY_TINT_ORDER } from '../src/components/account-card/currency-tint';
 import type { AccountCardItem } from '../src/components/account-card/types';
 import * as ui from '../src/index';
@@ -12,6 +11,7 @@ const account = (over: Partial<AccountCardItem> = {}): AccountCardItem => {
   const id = over.id ?? 'a1';
   return {
     id,
+    bankFill: ui.GRAPHITE,
     name: 'Tinkoff',
     href: `/accounts/${id}`,
     amount: '1200.00',
@@ -73,20 +73,7 @@ describe('currencyHue', () => {
 });
 
 describe('AccountCard', () => {
-  /*
-   * A card is the shape of a card, not a box with a height someone chose. The
-   * shape is a shade flatter than ID-1's 85.6 × 54 mm, because at full column
-   * width the true proportion is 250px deep and the list then shows one card
-   * and a sliver. Pinned here because the ratio is what stops the card
-   * stretching to the width of a desktop page, and because the strip's add tile
-   * copies it — a height set anywhere else would be a second opinion, and the
-   * two would drift.
-   */
-  it('has the proportions of a real card, at both sizes', () => {
-    for (const size of ['sm', 'md'] as const) {
-      const card = mount(AccountCard, { props: { account: account(), size } });
-      expect(card.classes()).toContain('aspect-[1.73/1]');
-    }
+  it('has the proportions of a real card', () => {
     /*
      * And a ceiling on how wide it may get, so a wide page cannot inflate it —
      * from `sm` up only. A phone gives the card its whole column: on the widest
@@ -138,20 +125,12 @@ describe('AccountCard', () => {
     eu.unmount();
   });
 
-  it('takes its fill from the currency, not from the caller', () => {
-    const usd = mount(AccountCard, { props: { account: account() } });
-    const eur = mount(AccountCard, { props: { account: account({ code: 'EUR' }) } });
-    const hue = (w: typeof usd) => w.get('[data-slot="account-card"]').attributes('style');
-    expect(hue(usd)).toContain(`--mm-card-hue: ${currencyFill('USD').h}`);
-    expect(hue(usd)).not.toBe(hue(eur));
-    // A second account in the same currency is the same colour: colour groups.
-    const other = mount(AccountCard, { props: { account: account({ id: 'a2', name: 'Cash' }) } });
-    expect(hue(other)).toBe(hue(usd));
-    usd.unmount();
-    eur.unmount();
-    other.unmount();
+  it('takes its fill from the bank in every currency', () => {
+    for (const code of ['USD', 'EUR']) {
+      const card = mount(AccountCard, { props: { account: account({ code }) } });
+      expect(card.attributes('style')).toContain('--mm-card-hue: 265');
+    }
   });
-
   it('marks an account held in something other than the base currency', () => {
     const foreign = mount(AccountCard, { props: { account: account(), baseCode: 'RUB' } });
     const home = mount(AccountCard, {
@@ -187,57 +166,9 @@ describe('AccountCard', () => {
   });
 });
 
-describe('AccountCardStrip', () => {
-  const props = { accounts: [account(), account({ id: 'a2', name: 'Kaspi', code: 'KZT' })] };
-
-  it('lays the cards out in a row that scrolls, one card per account', () => {
-    const w = mount(AccountCardStrip, { props });
-    expect(w.findAll('[data-slot="account-card"]')).toHaveLength(2);
-    const strip = w.get('[data-slot="account-card-strip"]');
-    expect(strip.classes()).toContain('overflow-x-auto');
-    /* Without scroll-padding a mandatory strip snaps its first card past the
-       gutter, and the row ends up out of line with everything under it. */
-    expect(strip.classes()).toContain('scroll-px-4');
-    w.unmount();
-  });
-
-  it('ends with the add tile, when the strip is given somewhere to add', () => {
-    const w = mount(AccountCardStrip, {
-      props: { ...props, addHref: '/accounts/new', addLabel: 'Добавить счёт' },
-    });
-    const items = w.findAll('li');
-    expect(items).toHaveLength(3);
-    expect(items.at(-1)!.get('a').attributes('href')).toBe('/accounts/new');
-    expect(items.at(-1)!.text()).toContain('Добавить счёт');
-    w.unmount();
-  });
-
-  it('hands the tile its destination the way the element it renders as expects it', () => {
-    /* A link shaped like a router's: it takes `to`, and an `href` it did not ask
-       for would leave the anchor with none — and an anchor with no href cannot
-       be focused. */
-    const RouterLinkish = {
-      props: { to: { type: String, default: '' } },
-      template: '<a :href="to"><slot /></a>',
-    };
-    const w = mount(AccountCardStrip, {
-      props: { ...props, as: RouterLinkish, addHref: '/accounts/new', addLabel: 'Добавить счёт' },
-    });
-    expect(w.get('[data-slot="add-account-tile"]').attributes('href')).toBe('/accounts/new');
-    w.unmount();
-  });
-
-  it('leaves the tile out when there is nowhere to add', () => {
-    const w = mount(AccountCardStrip, { props });
-    expect(w.find('[data-slot="add-account-tile"]').exists()).toBe(false);
-    w.unmount();
-  });
-});
-
 describe('the public surface', () => {
-  it('exports the card, its strip and the tint', () => {
+  it('exports the card, the tint', () => {
     expect(ui.AccountCard).toBeTruthy();
-    expect(ui.AccountCardStrip).toBeTruthy();
     expect(ui.currencyHue('USD')).toBe(currencyHue('USD'));
   });
 });

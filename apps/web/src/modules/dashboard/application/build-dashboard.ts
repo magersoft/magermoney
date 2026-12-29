@@ -1,4 +1,5 @@
 import {
+  Decimal,
   addDays,
   assetsTotal,
   daysBetween,
@@ -177,6 +178,14 @@ function calendarOf(input: DashboardInput): CalendarDay[] {
   });
 }
 
+/** The same denominator for individual tiles and the currencies folded together. */
+export function positiveCurrencyTotal(parts: readonly Pick<CurrencyPart, 'value'>[]) {
+  return parts.reduce(
+    (sum, { value }) => (value?.amount.gt(0) ? sum.plus(value.amount) : sum),
+    new Decimal(0),
+  );
+}
+
 function currenciesOf(
   groups: CapitalSummary['groups'],
   table: RateTable,
@@ -197,12 +206,16 @@ function currenciesOf(
       )
       .unwrapOr(null),
   }));
-  const whole = parts.reduce((sum, p) => sum + Math.max(0, p.value?.amount.toNumber() ?? 0), 0);
+  const whole = positiveCurrencyTotal(parts);
   return parts
     .map((p) => ({
       ...p,
       share:
-        !p.value || p.value.isNegative() ? null : whole ? p.value.amount.toNumber() / whole : 0,
+        !p.value || p.value.isNegative()
+          ? null
+          : whole.isZero()
+            ? 0
+            : p.value.amount.div(whole).toNumber(),
     }))
     .sort(
       (a, b) =>

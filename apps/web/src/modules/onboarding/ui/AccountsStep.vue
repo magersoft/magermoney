@@ -2,7 +2,13 @@
 /** Where the money is. What is written down here is drawn at once: the first column of the relief. */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ACCOUNT_KIND_KEYS, ACCOUNTS_KEY, toAccount, useAccounts } from '@/modules/accounts';
+import {
+  bankColours,
+  ACCOUNT_KIND_KEYS,
+  ACCOUNTS_KEY,
+  toAccount,
+  useAccounts,
+} from '@/modules/accounts';
 import { AccountKindMark } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import EntriesStep, { type Entry } from './EntriesStep.vue';
@@ -21,6 +27,7 @@ const entries = computed<Entry[]>(() =>
       amount: a.balance === null ? undefined : toAccount(a, registry.value).balance,
     })),
 );
+const colours = computed(() => bankColours(accounts.value));
 const kindOf = (id: string) => accounts.value.find((a) => a.id === id)!.kind;
 </script>
 
@@ -30,7 +37,7 @@ const kindOf = (id: string) => accounts.value.find((a) => a.id === id)!.kind;
       <FirstColumn v-if="entries.length > 0" />
     </template>
     <template #mark="{ id }">
-      <AccountKindMark :kind="kindOf(id)" />
+      <AccountKindMark :fill="colours.account(id)" :kind="kindOf(id)" />
     </template>
   </EntriesStep>
 </template>

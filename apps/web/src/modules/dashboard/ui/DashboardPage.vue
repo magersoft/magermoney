@@ -22,6 +22,7 @@ import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
 import CapitalTotalBlock from './CapitalTotalBlock.vue';
 import CloseReminderBlock from './CloseReminderBlock.vue';
+import AccountStrip from './AccountStrip.vue';
 import CurrencyTiles from './CurrencyTiles.vue';
 import HomeHeader from './HomeHeader.vue';
 import HomeStart from './HomeStart.vue';
@@ -139,6 +140,7 @@ async function refreshHome() {
           <Skeleton class="h-14 w-72 max-w-full" />
           <Skeleton class="h-10 w-56" />
           <Skeleton class="h-5 w-44" />
+          <AccountStrip loading />
           <Skeleton class="h-[31rem] w-full rounded-2xl" />
         </div>
         <Skeleton class="h-[28rem] w-full rounded-2xl" />
@@ -159,6 +161,7 @@ async function refreshHome() {
             :on-accounts="model.onAccounts"
             :since="model.since"
           />
+          <AccountStrip />
           <div class="flex min-w-0 flex-col gap-1 empty:hidden">
             <CloseReminderBlock
               v-if="reminder?.state === 'ready' && !closeInVessel"
@@ -212,11 +215,8 @@ async function refreshHome() {
           <Motion v-bind="listStagger(2)">
             <SavedMonths :months="model.saved" :has-months="model.has.months" />
           </Motion>
-          <Motion v-bind="listStagger(3)" class="mt-1">
-            <CurrencyTiles
-              :currencies="model.currencies"
-              :archived="model.capital.archived.length > 0"
-            />
+          <Motion v-if="model.currencies.length" v-bind="listStagger(3)" class="mt-1">
+            <CurrencyTiles :currencies="model.currencies" />
           </Motion>
         </div>
       </div>

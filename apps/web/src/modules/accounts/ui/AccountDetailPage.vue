@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bankColours } from '../domain/bank-colours';
 /**
  * One account. Its head is the card grown to the size of the screen, and under
  * it the relief of the last twelve months (`AccountHero`); reading a month there is the
@@ -125,6 +126,7 @@ const { t, locale } = useI18n();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();
+const colours = computed(() => bankColours(accounts.value));
 
 const balanceOpen = ref(false);
 const transferOpen = ref(false);
@@ -424,6 +426,7 @@ async function del(record: AccountDto) {
     <section v-if="account" class="@container flex flex-col gap-6 pb-8">
       <AccountHero
         v-model:month="month"
+        :fill="colours.account(account.id)"
         :account="account"
         :heading="leads ? 'h1' : 'h2'"
         :scale="scale"
