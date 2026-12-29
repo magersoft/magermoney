@@ -39,6 +39,7 @@ import {
 } from '../application/use-expense-categories';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
 import CategoryShares from './CategoryShares.vue';
+import ExpenseTools from './ExpenseTools.vue';
 import ExpenseRow from './ExpenseRow.vue';
 import { useToday } from '@/shared/dates/today';
 
@@ -152,9 +153,17 @@ async function pick(id: string, jump = false) {
     heading?.scrollIntoView?.({ block: 'nearest' });
   }
 }
-const hasAnnual = computed(() =>
-  groups.value.some((g) => g.rows.some((r) => r.expense.period === 'yearly')),
+const tools = useTemplateRef('tools');
+const firstAnnual = computed(() =>
+  groups.value.find(
+    (g) => !folded.value.has(g.id) && g.rows.some((r) => r.expense.period === 'yearly'),
+  ),
 );
+const collapsed = computed(() => groups.value.every((g) => folded.value.has(g.id)));
+function foldAll() {
+  folded.value = new Set(collapsed.value ? [] : groups.value.map((g) => g.id));
+}
+
 const schedule = computed(() =>
   scheduleExpenses(
     groups.value.flatMap((g) => g.rows),
@@ -253,6 +262,7 @@ const STEP =
           {{ t('expenses.add') }}
         </RouterLink>
       </Button>
+      <ExpenseTools :categories="categories" :expenses="dtos" :order="[]" :collapsed="false" />
     </div>
 
     <div
@@ -376,7 +386,15 @@ const STEP =
           </Button>
         </div>
       </div>
-      <div class="flex min-w-0 flex-col gap-3">
+      <div class="flex min-w-0 flex-col gap-2" :class="tools?.selecting && 'pb-[50dvh]'">
+        <ExpenseTools
+          ref="tools"
+          :categories="categories"
+          :expenses="dtos"
+          :order="groups.map((g) => g.id)"
+          :collapsed="collapsed"
+          @fold="foldAll"
+        />
         <p
           v-if="!groups.length"
           class="rounded-xl bg-surface p-4 text-sm"
@@ -442,11 +460,14 @@ const STEP =
               <li v-for="{ expense } in g.rows" :key="expense.id">
                 <ExpenseRow
                   :expense="expense"
+                  :selecting="tools?.selecting ?? false"
+                  :checked="tools?.selected.has(expense.id) ?? false"
                   :display="current"
                   :about="[
                     captions.get(expense),
                     expense.isEssential ? t('expenses.essential') : undefined,
                   ]"
+                  @toggle="tools?.toggle(expense.id)"
                 />
               </li>
               <li v-for="b in g.limits" :key="b.id">
@@ -464,14 +485,7 @@ const STEP =
                 />
               </li>
             </ul>
-            <p
-              v-if="
-                hasAnnual &&
-                g === groups.find((a) => a.rows.some((r) => r.expense.period === 'yearly')) &&
-                !folded.has(g.id)
-              "
-              class="px-2 pb-3 text-xs text-muted-foreground"
-            >
+            <p v-if="g === firstAnnual" class="px-2 pb-3 text-xs text-muted-foreground">
               {{ t('expenses.twelfth') }}
             </p>
           </section>
@@ -500,7 +514,14 @@ const STEP =
             data-testid="expenses-later"
           >
             <li v-for="r in laterShown" :key="r.expense.id">
-              <ExpenseRow :expense="r.expense" :about="starts(r)" :display="current" />
+              <ExpenseRow
+                :expense="r.expense"
+                :selecting="tools?.selecting ?? false"
+                :checked="tools?.selected.has(r.expense.id) ?? false"
+                :about="starts(r)"
+                :display="current"
+                @toggle="tools?.toggle(r.expense.id)"
+              />
             </li>
           </RowGroup>
         </div>
@@ -523,6 +544,8 @@ const STEP =
             <li v-for="e in endedShown" :key="e.id">
               <ExpenseRow
                 :expense="e"
+                :selecting="tools?.selecting ?? false"
+                :checked="tools?.selected.has(e.id) ?? false"
                 :about="[
                   t((e.activeTo ?? '') < today ? 'expenses.endedOn' : 'expenses.endsOn', {
                     date: day(e.activeTo ?? e.activeFrom),
@@ -530,6 +553,7 @@ const STEP =
                 ]"
                 :display="current"
                 class="opacity-70"
+                @toggle="tools?.toggle(e.id)"
               />
             </li>
           </RowGroup>
