@@ -86,6 +86,33 @@ export function owedPayouts(input: {
 }
 
 /**
+ * Check the open interval before moving its cutoff. With no close, ask about
+ * the last pay day only. A receipt on that day covers it, not another advance.
+ */
+export function beforeMark(
+  source: IncomeSource,
+  inflows: readonly Inflow[],
+  today: IsoDate,
+  closedOn?: IsoDate,
+) {
+  const yesterday = addDays(today, -1);
+  const last = scheduledPayouts(source, addDays(today, -32), yesterday).at(-1)?.date;
+  const from = closedOn ? addDays(closedOn, 1) : last;
+  if (from && from <= yesterday) {
+    const missing = owedPayouts({ source, inflows, from, to: yesterday, today }).map(
+      (x) => x.payout.date,
+    );
+    if (missing.length) return { missing };
+  }
+  return inflows.some(
+    (f) =>
+      f.incomeSourceId === source.id && f.receivedOn <= today && (!last || f.receivedOn > last),
+  )
+    ? null
+    : { record: true };
+}
+
+/**
  * Whether the closable month's money has arrived (spec §3, "Close reminder").
  * Nothing when no month can be closed. Otherwise the payouts each active
  * source owes from the 1st to the 10th of today's month are matched, in date

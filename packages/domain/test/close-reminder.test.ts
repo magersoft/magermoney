@@ -6,6 +6,7 @@ import {
   Money,
   PAYOUT_EARLY_DAYS,
   closeReminder,
+  beforeMark,
   type IncomeSource,
   type Inflow,
   type YearMonth,
@@ -41,6 +42,35 @@ const received = (receivedOn: string, incomeSourceId = 'salary'): Inflow => ({
 });
 const remind = (today: string, sources: IncomeSource[], inflows: Inflow[] = []) =>
   closeReminder({ closable: NOVEMBER, sources, inflows, today });
+
+it('requires a decision about missing money before hiding any date', () => {
+  const job = source({ payDays: [10, 25] });
+  const check = (days: string[], today = '2026-12-29', s = job) =>
+    beforeMark(
+      s,
+      days.map((d) => received(d)),
+      today,
+      '2026-12-05',
+    );
+  const first = ['2026-12-10'];
+  expect(check(first)).toEqual({ missing: ['2026-12-25'] });
+  const both = [...first, '2026-12-25'];
+  expect(check(both)).toEqual({ record: true });
+  expect(check([...both, '2026-12-29'])).toBeNull();
+  expect(
+    check([...both, '2026-12-29'], '2027-01-11', { ...job, paidThrough: '2027-01-10' }),
+  ).toEqual({ record: true });
+  expect(beforeMark(job, [], '2026-12-25')).toEqual({ missing: ['2026-12-10'] });
+  expect(beforeMark({ ...job, activeFrom: '2027-01-01' }, [], '2026-12-25')).toEqual({
+    record: true,
+  });
+  expect(
+    beforeMark(job, [received('2026-12-25'), received('2026-12-10')], '2026-12-25'),
+  ).toBeNull();
+  expect(beforeMark(job, [received('2026-12-29', 'other')], '2026-12-29', '2026-12-27')).toEqual({
+    record: true,
+  });
+});
 
 describe('closeReminder', () => {
   it('does not wait for a marked day or move its early receipt to the next day', () => {

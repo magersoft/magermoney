@@ -42,6 +42,11 @@ describe('income sources', () => {
     expect((await patch(marks, s.version)).status).toBe(200);
     expect((await patch({ paidThrough: null }, s.version)).status).toBe(409);
     expect(await (await patch({ name: 'Job', payDays: [25, 10] })).json()).toMatchObject(marks);
+    expect(await (await patch({ activeTo: '2026-09-15' })).json()).toMatchObject(marks);
+    expect(await (await patch({ activeTo: null, activeFrom: '2026-10-01' })).json()).toMatchObject(
+      marks,
+    );
+    expect(await (await patch({ activeFrom: '2026-01-01' })).json()).toMatchObject(marks);
     for (const paidThrough of ['2026-09-12', '2025-09-25'])
       expect((await patch({ paidThrough })).status).toBe(400);
     expect(await (await patch({ payDays: [2, 25], ...marks })).json()).toMatchObject({
@@ -60,6 +65,7 @@ describe('income sources', () => {
         receivedOn: '2026-09-11',
         payday: { date, version: s.version },
       });
+    expect((await receive('2026-09-10')).status).toBe(400);
     expect((await receive('2026-09-14')).status).toBe(400);
     expect((await receive('2026-09-25')).status).toBe(201);
     expect((await receive('2026-10-10')).status).toBe(409);
@@ -67,6 +73,25 @@ describe('income sources', () => {
     expect(await (await authed(app, 'GET', '/income-sources')).json()).toMatchObject([
       { paidThrough: '2026-09-25' },
     ]);
+  });
+  it('replays advances over a rename and a prior receipt but refuses a conflicting cutoff or schedule', async () => {
+    const { app } = setup();
+    const s = await (await create(app, salary)).json();
+    const patch = (input: object) => authed(app, 'PATCH', '/income-sources/' + s.id, input);
+    const receive = (date: string, paidThrough: string | null) =>
+      authed(app, 'POST', '/inflows', {
+        incomeSourceId: s.id,
+        amount: '8',
+        receivedOn: '2026-09-05',
+        payday: { date, payDays: [25, 10], paidThrough },
+      });
+    await patch({ name: 'Studio' });
+    expect((await receive('2026-09-10', null)).status).toBe(201);
+    expect((await receive('2026-09-25', '2026-09-10')).status).toBe(201);
+    expect((await receive('2026-10-10', null)).status).toBe(409);
+    await patch({ payDays: [5, 10] });
+    expect((await receive('2026-10-10', null)).status).toBe(409);
+    expect(await (await authed(app, 'GET', '/inflows')).json()).toHaveLength(2);
   });
   it('creates a source, sorts its pay days, derives the monthly net and lists it', async () => {
     const { app } = setup();

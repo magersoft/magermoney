@@ -85,7 +85,7 @@ export function paydayChoice(
 ) {
   let nearest: { source: IncomeSource; date: IsoDate } | null = null;
   for (const source of sources) {
-    if (!isActiveOn(source, today) || source.separate || !source.payDays.length) continue;
+    if (source.separate || !source.payDays.length) continue;
     const start = source.paidThrough && source.paidThrough > today ? source.paidThrough : today;
     const date = due(source, addDays(start, PAYDAY_LOOKAHEAD_DAYS));
     if (!date) continue;

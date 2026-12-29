@@ -3,6 +3,7 @@ import {
   Decimal,
   Money,
   closedMonthOf,
+  sameValue,
   monthKey,
   parseMonthKey,
   type Close,
@@ -141,8 +142,16 @@ export const createInflow =
       } else if (input.creditedAmount != null) return err(creditedWithoutAccount());
       const marked =
         input.payday && (await repos.incomeSources.hold(userId, input.incomeSourceId, true));
-      if (input.payday && (!marked || marked.version !== input.payday.version))
-        return err(invalidPayday());
+      const seen = input.payday;
+      if (seen) {
+        if (!marked) return err(invalidPayday());
+        const unchanged =
+          'payDays' in seen
+            ? sameValue('payDays', marked.payDays, seen.payDays) &&
+              (marked.paidThrough ?? null) === seen.paidThrough
+            : marked.version === seen.version;
+        if (!unchanged) return err(invalidPayday());
+      }
       const resolved = await resolveInflow(deps, repos, userId, {
         accountId: input.accountId ?? null,
         incomeSourceId: input.incomeSourceId,

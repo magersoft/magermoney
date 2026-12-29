@@ -6,6 +6,7 @@ import {
   daysToPayday,
   netMonthly,
   nextPayday,
+  paydayChoice,
   payoutsBetween,
   perDay,
   type IncomeSource,
@@ -108,6 +109,12 @@ describe('nextPayday and daysToPayday', () => {
     expect(nextPayday([other, source()], '2026-09-17')).toBe('2026-09-25');
     expect(daysToPayday([other, source()], '2026-09-17')).toBe(8);
   });
+  it('includes upcoming jobs and keeps the first schedule on a tie', () => {
+    const job = source({ activeFrom: '2027-01-01' });
+    expect(nextPayday([job], '2026-12-29')).toBe('2027-01-10');
+    const first = { ...job, isPrimary: false };
+    expect(paydayChoice([first, { ...first, id: 'later' }], '2026-12-29')?.source).toBe(first);
+  });
   it('is zero when payday is today', () => {
     expect(daysToPayday([source()], '2026-09-25')).toBe(0);
   });
@@ -121,7 +128,7 @@ describe('nextPayday and daysToPayday', () => {
     expect(nextPayday([second, other], '2026-09-17')).toBe('2026-09-25');
     for (const skip of [
       { separate: true },
-      { activeFrom: '2026-09-20' },
+      { activeFrom: '2026-10-20', isPrimary: false },
       { activeTo: '2026-09-18' },
       { payDays: [] },
     ])

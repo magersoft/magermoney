@@ -5,6 +5,7 @@ import {
   IsoDateSchema,
   PositiveDecimalString,
 } from './common.js';
+import { PayDaysSchema } from './income-source.js';
 import { versioned, VersionSchema } from './edit.js';
 import { MonthKeySchema } from './snapshot.js';
 import { saysWhenWritten } from './written.js';
@@ -62,7 +63,17 @@ export const CreateInflowInputSchema = z
     ...inflowFields,
     accountId: z.uuid().optional(),
     creditedAmount: PositiveDecimalString.optional(),
-    payday: z.object({ date: IsoDateSchema, version: VersionSchema }).optional(),
+    payday: z
+      .union([
+        z.object({
+          date: IsoDateSchema,
+          payDays: PayDaysSchema,
+          paidThrough: IsoDateSchema.nullable(),
+        }),
+        // Writes already parked by a client that only kept the version.
+        z.object({ date: IsoDateSchema, version: VersionSchema }),
+      ])
+      .optional(),
     ...saysWhenWritten,
   })
   .refine((v) => v.creditedAmount === undefined || v.accountId !== undefined, CREDIT_MESSAGE)
