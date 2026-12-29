@@ -214,7 +214,10 @@ describe('deleting a goal', () => {
     it('is asked about again once they have come with the refusal', async () => {
       const { wrapper, told, asked, confirm } = await meanwhile({ loaded: false, late: true });
       expect(asked).toContain(ru.goals.deleteAccountsUnknown);
-      expect(body().get('[role="alertdialog"]').text()).toContain('1 счёт отвяжется от цели');
+      const again = body().get('[role="alertdialog"]');
+      expect(again.text()).toContain('1 счёт отвяжется от цели');
+      /* Nobody has changed the goal: the account was there, and only not known of. */
+      expect(again.find('[data-testid="delete-changed"]').exists()).toBe(false);
       await confirm();
       expect(told).toEqual([[], [ACC_A]]);
       wrapper.unmount();

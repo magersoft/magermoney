@@ -117,14 +117,18 @@ const deleteBody = computed(() => {
 const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }));
 async function deleteGoal(record: GoalDto) {
   const named = linked.value.map((a) => a.id);
+  const known = accounts.isLoaded.value;
   await deletion(() => archive(record, named), {
     done: () => toast.success(t('goals.deleted')),
     failed(e) {
+      const kept = e instanceof RecordChangedError && e.fields.length === 0;
       /* An account it has by now, and the list has not come with it: the same words would be wrong again. */
-      const unseen =
-        e instanceof RecordChangedError &&
-        e.fields.length === 0 &&
-        linked.value.every((a) => named.includes(a.id));
+      const unseen = kept && linked.value.every((a) => named.includes(a.id));
+      /* It has come since: they were told that an account would keep it, and now are told how many do. */
+      if (kept && !unseen && !known) {
+        question.ask(e.now as GoalDto);
+        return () => {};
+      }
       if (!unseen && question.askAgain(e)) return () => {};
       /* The goal is as they saw it, so nobody has changed it: it is the account that kept it. */
       const key = () =>

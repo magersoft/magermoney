@@ -317,7 +317,7 @@ test.describe('with accounts that did not load', () => {
     await page.goto(`/goals/${goal}`);
     await page.getByTestId('goal-delete').click();
     const question = page.getByRole('alertdialog');
-    await expect(question).toContainText('Счета не загрузились');
+    await expect(question).toContainText('они не загружены');
     await expect(question).not.toContainText('Счетов у цели нет');
     await page.getByTestId('goal-delete-confirm').click();
     await expect(page.getByText('привязаны счета, которые не загрузились')).toBeVisible();
