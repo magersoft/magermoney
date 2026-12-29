@@ -4,8 +4,8 @@
  * not a menu to open first, because this choice stands between the person and
  * the thing they open the app for (Q-1).
  *
- * The order is `balanceOrder`'s, taken once: an answer that comes in while the list is open must not move a row
- * under a finger.
+ * The order is `balanceOrder`'s, taken once: an answer that comes in while the
+ * list is open must not move a row under a finger.
  *
  * While amounts are hidden a row does not say when it was updated: an account
  * nobody wrote a balance for would be the one row that says something else.
@@ -160,7 +160,7 @@ function onKeydown(event: KeyboardEvent) {
         <div
           v-if="group.today"
           aria-hidden="true"
-          class="text-muted-foreground px-[8px] pt-2 text-xs font-medium"
+          class="text-muted-foreground px-[8px] pt-2 text-xs font-medium break-words"
         >
           {{ t('accounts.balance.updatedGroup') }}
         </div>

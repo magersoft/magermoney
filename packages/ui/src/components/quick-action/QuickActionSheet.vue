@@ -409,12 +409,13 @@ defineExpose({ resumeAmount, startOver });
                 <span
                   v-if="props.types.length && props.typeLabel"
                   aria-hidden="true"
-                  class="text-base font-medium group-data-tight/sheet:hidden"
+                  class="min-w-0 text-base font-medium break-words hyphens-auto group-data-tight/sheet:hidden"
                   >{{ props.typeLabel }}</span
                 >
                 <button
                   type="button"
                   data-slot="quick-action-close"
+                  :class="props.types.length && 'max-w-[52px]'"
                   :aria-label="props.closeLabel"
                   class="text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-ring -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2"
                   @click="emit('update:open', false)"
@@ -446,7 +447,11 @@ defineExpose({ resumeAmount, startOver });
             </div>
 
             <!-- In the "+" the choice of accounts determines the currency of the amount. -->
-            <div v-if="props.types.length && $slots.accounts" class="flex flex-col gap-2">
+            <div
+              v-if="props.types.length && $slots.accounts"
+              data-slot="quick-action-accounts"
+              class="flex flex-col gap-2"
+            >
               <slot name="accounts" />
             </div>
 

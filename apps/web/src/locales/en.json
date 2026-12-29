@@ -817,7 +817,7 @@
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted.",
       "quickTitle": "New regular expense",
-      "quickLead": "A regular expense repeats every month or year. For dinner and other one-off purchases, update your account balance instead. They’ll count towards the month’s total.",
+      "quickLead": "Regular expenses include rent, phone bills and subscriptions. To count dinner and other one-off purchases, update your account balance.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent",
       "deleteFailed": "Couldn’t delete the expense. Try again."

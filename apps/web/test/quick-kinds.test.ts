@@ -8,8 +8,7 @@ import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 /**
  * What is typed into one kind of the "+" is there again when the person comes
- * back to it, for as long as the sheet is open: the cursor is in the amount from
- * the start, so the number is often typed before the kind is chosen.
+ * back to it, for as long as the sheet is open.
  */
 const USD = '33333333-3333-4333-8333-333333333333';
 const EUR = '44444444-4444-4444-8444-444444444444';
