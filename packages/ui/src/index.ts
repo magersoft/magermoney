@@ -79,6 +79,7 @@ export { default as RouteError } from './components/async-fallback/RouteError.vu
 export { default as AmountLockup } from './components/amount-lockup/AmountLockup.vue';
 export { default as HeroAmount } from './components/amount-lockup/HeroAmount.vue';
 export {
+  amountEms,
   formatAmountLockup,
   resolveCurrencySymbol,
   lockupLabel,

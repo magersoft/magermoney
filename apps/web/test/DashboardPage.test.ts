@@ -1,3 +1,4 @@
+import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
@@ -1371,21 +1372,23 @@ describe('DashboardPage', () => {
     const rows = (w: ReturnType<typeof mountPage>) =>
       w.findAll('[data-testid="dash-account-rows"] a').map((a) => norm(a.text()));
 
+    const cards = (w: ReturnType<typeof mountPage>) => w.findAll('[data-testid="dash-card"]');
     it('lists the starred accounts, and those of the currency that is opened', async () => {
       const w = await open({ ...month, accounts: [account, euro] });
       expect(at(w, 'dash-currency-EUR')).toContain('60 %');
       expect(at(w, 'dash-currency-USD')).toContain('40 %');
-      expect(rows(w)).toHaveLength(1);
-      expect(rows(w)[0]).toContain('Card');
+      expect(cards(w)).toHaveLength(1);
+      expect(rows(w)).toHaveLength(0);
+      expect(cards(w)[0]!.text()).toContain('Card');
       const tile = w.get('[data-testid="dash-currency-EUR"]');
       await tile.trigger('click');
       expect(tile.attributes('aria-expanded')).toBe('true');
       expect(rows(w)[0]).toContain('Euro');
       await tile.trigger('click');
-      expect(rows(w)[0]).toContain('Card');
+      expect(cards(w)[0]!.text()).toContain('Card');
     });
 
-    it('lists them all without a star while they are few, and none when they are many', async () => {
+    it('shows the first six active accounts in order without stars', async () => {
       const plain = (n: number) =>
         Array.from({ length: n }, (_, i) => ({
           ...account,
@@ -1394,9 +1397,92 @@ describe('DashboardPage', () => {
           isPinned: false,
           sortOrder: i,
         }));
-      expect(rows(await open({ ...month, accounts: plain(3) }))).toHaveLength(3);
-      expect(rows(await open({ ...month, accounts: plain(4) }))).toHaveLength(0);
+      expect(cards(await open({ ...month, accounts: plain(3) }))).toHaveLength(3);
+      const w = await open({ ...month, accounts: plain(8).reverse() });
+      expect(cards(w).map((c) => c.attributes('href'))).toEqual(
+        plain(6).map((a) => '/accounts/' + a.id),
+      );
+      expect(w.get('[data-testid="dash-card-all"]').text()).toContain('ещё 2');
+      expect(w.findAll('[data-testid="dash-strip"] a[tabindex="0"]')).toHaveLength(1);
+      await cards(w)[0]!.trigger('keydown', { key: 'End' });
+      expect(w.get('[data-testid="dash-card-all"]').attributes('tabindex')).toBe('0');
     });
+    it('masks the amount and its sizing on the card, including a debt', async () => {
+      const hidden = amountsSwitch(false);
+      const w = await open({
+        ...month,
+        accounts: [
+          {
+            ...account,
+            balance: '-8642391',
+            kind: 'card',
+            cardType: 'credit',
+            cardLast4: '2491',
+            cardNetwork: 'Visa',
+            cardExpires: '2028-08-31',
+            colorway: 'red',
+          },
+        ],
+      });
+      try {
+        const card = cards(w)[0]!;
+        expect(card.text()).toContain('2491');
+        expect(card.text()).not.toMatch(/Visa|08.28/);
+        expect(card.attributes('style')).toContain('--mm-card-hue: 29');
+        expect(leaks(w.element, ['8642391'])).not.toEqual([]);
+        hidden.value = true;
+        await flushPromises();
+        expect(leaks(w.element, ['8642391'])).toEqual([]);
+        expect(w.find('[data-testid="dash-card-all"]').exists()).toBe(false);
+      } finally {
+        hidden.value = false;
+      }
+    });
+
+    it.each([
+      ['5', '5', '10 %'],
+      ['0', '-1', '0 %'],
+      ['-1', '-2', 'долг'],
+      ['-1', null, '–'],
+      [null, null, 'нет курса'],
+      ['0.11', '0.12', '<1 %'],
+    ] as const)(
+      'folds the remaining currencies (%s, %s) and opens them by code under the mask',
+      async (a, b, part) => {
+        const codes = ['USD', 'GBP', 'EUR', 'JPY', 'CAD'];
+        const balances = ['60', '18', '10', a, b];
+        connected = codes.map((code) => ({ ...currencies[0], code }));
+        rateRows = codes
+          .slice(1)
+          .filter((_, i) => balances[i + 1] !== null)
+          .map((base) => ({ ...rates[0], base, value: base === 'EUR' ? '1.2' : '1' }));
+        const hidden = amountsSwitch(false);
+        const w = await open({
+          ...month,
+          accounts: codes.map((currency, i) => ({
+            ...account,
+            id: `2929292${i}-2929-4292-8292-292929292929`,
+            currency,
+            balance: balances[i] ?? '1',
+          })),
+        });
+        try {
+          expect(at(w, 'dash-more')).toContain(part);
+          expect(w.findAll('[data-testid^="dash-currency-"]')).toHaveLength(3);
+          await w.get('[data-testid="dash-more"]').trigger('click');
+          expect(w.findAll('[data-testid^="dash-currency-"]')).toHaveLength(5);
+          await w.get('[data-testid="dash-more"]').trigger('click');
+          hidden.value = true;
+          await flushPromises();
+          expect(at(w, 'dash-more')).toContain('••');
+          expect(
+            w.findAll('[data-testid^="dash-currency-"]').map((x) => x.attributes('data-testid')),
+          ).toEqual(['dash-currency-CAD', 'dash-currency-EUR', 'dash-currency-GBP']);
+        } finally {
+          hidden.value = false;
+        }
+      },
+    );
 
     it('says shares that add up to a hundred', async () => {
       const third = (n: number, currency: string, balance: string) => ({

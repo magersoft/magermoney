@@ -184,6 +184,13 @@
       "plain": "Hi"
     },
     "accounts": {
+      "position": "{n} of {total}",
+      "previous": "Previous account",
+      "next": "Next account",
+      "showAll": "All accounts",
+      "more": "{n} more",
+      "ending": "ending in {digits}",
+      "balance": "balance",
       "all": "All",
       "empty": "Enter the currency and balance of your account to see your total here."
     },
@@ -254,7 +261,9 @@
       "none": "Savings and results appear after the first closed month"
     },
     "where": {
-      "title": "Where it’s kept",
+      "title": "By currency",
+      "more": "{n} more",
+      "less": "Show less",
       "noRate": "no rate"
     }
   },
