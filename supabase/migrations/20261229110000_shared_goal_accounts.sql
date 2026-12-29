@@ -18,6 +18,10 @@ create policy "goal accounts: owner" on public.goal_accounts for all to authenti
 create function public.mirror_account_goal() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  -- Let the original account foreign key reject an invalid legacy edit.
+  if new.goal_id is not null and not exists (
+    select 1 from public.goals where user_id=new.user_id and id=new.goal_id
+  ) then return new; end if;
   if tg_op = 'INSERT' or old.goal_id is distinct from new.goal_id then
     if tg_op = 'UPDATE' then
       delete from public.goal_accounts where user_id = old.user_id
