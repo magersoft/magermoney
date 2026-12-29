@@ -817,7 +817,7 @@
       "amountRequired": "Enter an amount above zero",
       "notFound": "This expense is gone. It was probably deleted.",
       "quickTitle": "New regular expense",
-      "quickLead": "For what repeats: rent, phone, subscriptions. Dinner and other one-off purchases don’t go here: update the account balance, and they count in the month’s result.",
+      "quickLead": "Regular expenses include rent, phone bills and subscriptions. To count dinner and other one-off purchases, update your account balance.",
       "quickCreate": "Create regular expense",
       "nameExample": "For example, rent",
       "deleteFailed": "Couldn’t delete the expense. Try again."
@@ -1108,7 +1108,8 @@
       "amountRequired": "Enter the current balance",
       "account": "Account",
       "pick": "Which account",
-      "pickOrder": "The one you updated last, then the longest untouched. Today’s are at the bottom.",
+      "fieldsReady": "{name} selected. You can now enter a balance, date and note.",
+      "updatedGroup": "Updated today",
       "accountRequired": "Choose an account",
       "pickedGone": "This account is gone. Choose another one.",
       "pickedArchived": "This account is archived. Choose another one.",
@@ -1434,7 +1435,7 @@
   },
   "quick": {
     "open": "Add",
-    "type": "What this is",
+    "type": "Entry type",
     "expenseShort": "Expense",
     "types": {
       "balance": "Balance",

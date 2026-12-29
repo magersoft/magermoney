@@ -51,6 +51,8 @@ for (const [width, lang] of [320, 390, 430].flatMap((w) => LANGS.map((l) => [w, 
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await person.createAccount('Daily');
     await open(page, person, lang);
+    const title = sheetOf(page).locator('[data-slot="quick-action-title"]');
+    await expect(title).toBeFocused();
     const first = await stand(page);
     expect(first).toHaveLength(4);
     expect(new Set(first.map((kind) => kind.y)).size).toBe(1);
@@ -65,6 +67,16 @@ for (const [width, lang] of [320, 390, 430].flatMap((w) => LANGS.map((l) => [w, 
     for (const name of [...KINDS.slice(1), 'balance'] as const) {
       await page.getByTestId(`segment-${name}`).tap();
       await expect(page.getByTestId(`${name}-form`)).toBeVisible();
+      await expect(sheetOf(page)).toHaveAccessibleName(
+        {
+          balance: /остаток|balance/i,
+          transfer: /перевод|transfer/i,
+          inflow: /поступление|inflow/i,
+          expense: /регулярный расход|regular expense/i,
+        }[name],
+      );
+      await expect(page.getByTestId(`segment-${name}`)).toHaveAttribute('aria-checked', 'true');
+      expect((await title.boundingBox())!.width).toBeLessThanOrEqual(1);
       expect(await sheetOf(page).boundingBox(), name).toEqual(sheet);
       expect((await stand(page)).map(({ x, y }) => [x, y])).toEqual(
         first.map(({ x, y }) => [x, y]),

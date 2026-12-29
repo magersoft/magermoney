@@ -553,8 +553,8 @@ describe('QuickActionSheet', () => {
     });
   });
 
-  it('opens with the cursor in the amount, ready for the digits', async () => {
-    const w = await mountSheet({ amount: '' });
+  it('opens a single-purpose sheet with the cursor in the amount', async () => {
+    const w = await mountSheet({ amount: '', types: [] });
     await flushPromises();
     const input = panel()!.querySelector<HTMLInputElement>(
       '[data-slot="quick-action-amount"] input',
