@@ -4,7 +4,7 @@ import { expect, test, type Person } from './fixtures/local';
 /**
  * The phone's top bar on every screen, in Chromium and WebKit: three things
  * share one line and only a browser knows how wide a word is. Nothing may lie
- * over anything else, be cut, or be smaller than a finger, at 320 and 390 CSS
+ * over anything else, be cut, or be smaller than a finger, at 320, 360 and 390 CSS
  * pixels, in both languages, and with the text twice as large.
  */
 
@@ -65,8 +65,31 @@ const faults = (page: Page): Promise<Fault[]> =>
         found.push('the title under the bar is cut');
       if (box.top < edge.bottom) found.push('the title lies under the bar');
     } else if (under && !parts.some((el) => el.tagName === 'H2')) found.push('no title');
-    /* Its buttons, or a title of three lines beside them. More would be taken from every screenful. */
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    if (document.querySelector('[data-testid="form-submit"]')) {
+      const heading = under?.getClientRects().length ? under : bar.querySelector('h2');
+      if (!heading?.getClientRects().length) return [...found, 'no form title'];
+      const size = parseFloat(getComputedStyle(heading).fontSize) / rem;
+      const node = heading.firstChild!;
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      if (size < 15 / 16 || (range.getClientRects().length > 1 && size > 15 / 16))
+        found.push(`unexpected size for a form title: ${size}rem`);
+      if (
+        innerWidth === 390 &&
+        rem === 16 &&
+        heading.textContent === 'Изменить расход' &&
+        size !== 17 / 16
+      )
+        found.push('the expense title stayed small after the window grew');
+      // Every word in the twelve form titles fits on its own at these widths.
+      for (const word of node.textContent!.matchAll(/\S+/gu)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length > 1) found.push(`split word: ${word[0]}`);
+      }
+    }
+    /* Its buttons, or a title of three lines beside them. More would be taken from every screenful. */
     if (edge.height > 5 * rem) found.push(`the bar is ${edge.height} high`);
     return found;
   });
@@ -82,7 +105,7 @@ for (const locale of ['ru', 'en'])
     await person.api('PATCH', '/me', { locale });
     const made = async (path: string, body: unknown): Promise<string> =>
       ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
-    const [account, goal, asset, source] = await Promise.all([
+    const [account, goal, asset, source, expense, budget] = await Promise.all([
       person.createAccount(LONG).then((a) => a.id),
       made('/goals', { name: LONG.slice(0, 60), currency: 'USD', targetAmount: '6000' }),
       made('/assets', { name: LONG.slice(0, 60), currency: 'USD', countsInTotal: true }),
@@ -94,6 +117,20 @@ for (const locale of ['ru', 'en'])
         commissionRate: '0',
         payDays: [12],
         isPrimary: true,
+        activeFrom: '2026-01-01',
+      }),
+      made('/expenses', {
+        name: 'Phone',
+        categoryName: 'Home',
+        amount: '20',
+        currency: 'USD',
+        period: 'monthly',
+        activeFrom: '2026-01-01',
+      }),
+      made('/budgets', {
+        name: 'Food',
+        monthlyLimit: '50',
+        currency: 'USD',
         activeFrom: '2026-01-01',
       }),
     ]);
@@ -110,6 +147,10 @@ for (const locale of ['ru', 'en'])
       '/plan/income/new',
       `/plan/income/${source}`,
       '/plan/expenses/new',
+      `/plan/expenses/${expense}/edit`,
+      `/plan/budgets/${budget}/edit`,
+      '/assets/new',
+      '/goals/new',
       '/plan/budgets/new',
       '/goals',
       '/goals?tab=results',
@@ -135,15 +176,24 @@ for (const locale of ['ru', 'en'])
       /* A long name of an account, a goal, an asset or a source is written by the screen itself. */
       if (/[0-9a-f-]{36}$/.test(path))
         await expect(page.locator('main h1')).toContainText(LONG.slice(0, 60));
+      if (path.endsWith('/edit') || path.endsWith('/new'))
+        await expect(page.getByTestId('form-submit')).toBeAttached();
+      await fontsCame(page);
       for (const text of ['100%', '200%'])
-        for (const width of WIDTHS) {
+        for (const width of [320, 360, 390]) {
           await page.setViewportSize({ width, height: 844 });
           await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+              ),
+          );
           for (const fault of await faults(page)) wrong.push(`${path} ${width} ${text}: ${fault}`);
           looked += 1;
         }
     }
-    expect(looked).toBe(screens.length * 4);
+    expect(looked).toBe(screens.length * 6);
     expect(wrong).toEqual([]);
   });
 

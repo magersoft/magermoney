@@ -42,7 +42,7 @@
  * a face is still a bar holding nothing. A wide window still gets it, because
  * the tab links live in it.
  */
-import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, Loader2Icon } from '@lucide/vue';
@@ -67,15 +67,37 @@ const bare = computed(() => wayBack.value === 'never' && !action && !title);
  * and makes it taller.
  */
 const bar = useTemplateRef<HTMLElement>('bar');
+const beside = useTemplateRef<HTMLElement>('beside');
+const under = useTemplateRef<HTMLElement>('under');
+
+/** Try the normal size first, even after a narrow window grows. Keep the
+ * person's text scale and stop at the size of the two buttons. */
+function fitTitle() {
+  const el = beside.value?.offsetWidth ? beside.value : under.value;
+  if (!el?.offsetWidth) return;
+  const words = document.createRange();
+  words.selectNodeContents(el);
+  for (const size of ['', '1rem', '0.9375rem']) {
+    el.style.fontSize = size;
+    if (words.getClientRects().length <= 1) break;
+  }
+}
+watch([beside, under, () => title, () => action?.label], fitTitle, { flush: 'post' });
+
 const root = document.documentElement;
 let watched: ResizeObserver | undefined;
+let frame: number;
 onMounted(() => {
-  watched = new ResizeObserver(() =>
-    root.style.setProperty('--top-bar', `${bar.value?.offsetHeight ?? 0}px`),
-  );
+  watched = new ResizeObserver(() => {
+    root.style.setProperty('--top-bar', `${bar.value?.offsetHeight ?? 0}px`);
+    // Changing the type can change the height of the bar being observed.
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fitTitle);
+  });
   if (bar.value) watched.observe(bar.value);
 });
 onBeforeUnmount(() => {
+  cancelAnimationFrame(frame);
   watched?.disconnect();
   root.style.removeProperty('--top-bar');
 });
@@ -179,7 +201,8 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       -->
       <h2
         v-if="title"
-        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere md:hidden"
+        ref="beside"
+        class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-manual wrap-anywhere md:hidden"
         :class="titled.beside"
         data-testid="page-title"
       >
@@ -280,7 +303,8 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
   <!-- Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
   <div v-if="title" class="@container/bar md:hidden">
     <h2
-      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere"
+      ref="under"
+      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-manual wrap-anywhere"
       :class="titled.under"
       data-testid="page-title-under"
     >
