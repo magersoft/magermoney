@@ -159,7 +159,7 @@ test('while it saves the button waits in its place, and a refusal is seen from a
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   answer();
 
-  await expect(words(page).getByRole('alert')).toContainText('Сервер не ответил');
+  await expect(words(page).getByRole('alert')).toContainText('Ответа нет');
   expect(sent.times).toBe(1);
   expect(await save(page).boundingBox()).toEqual(before.button);
   expect(await places()).toEqual(before.fields);
@@ -177,8 +177,7 @@ test('while it saves the button waits in its place, and a refusal is seen from a
   await expect(save(page)).toBeEnabled();
 });
 
-/* Words over half of the screen would be worse than words at the end of the form. */
-test('with large text a refusal does not cover the form: the form goes to it', async ({
+test('with large text on a tall screen a refusal is seen from anywhere too', async ({
   page,
   person,
 }) => {
@@ -190,8 +189,10 @@ test('with large text a refusal does not cover the form: the form goes to it', a
   await save(page).tap();
   await expect(words(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect.poll(() => clear(page)).toBe(true);
-  await scrollTo(page, 0);
-  await expect(words(page)).not.toBeInViewport();
+  for (const y of [0, 600, 99_999]) {
+    await scrollTo(page, y);
+    await expect.poll(() => read(page)).toBe(true);
+  }
 });
 
 test('over a keyboard the bar and what it says stay in what is left of the screen', async ({
@@ -434,3 +435,55 @@ test('where there is no room for a refusal beside the field, the two take turns'
   await nameOf(page).focus();
   await expect.poll(() => cursorSeen(page)).toBe(true);
 });
+
+/*
+ * iOS shares what the keyboard takes between the two edges as it likes. What is left
+ * of the screen is the same, so what becomes of the field and the refusal is too.
+ */
+const ROOMS = [
+  { width: 844, height: 390, text: '150%', keys: 200, moves: [0, 199, 200], both: false },
+  { width: 320, height: 568, text: '200%', keys: 280, moves: [50, 279, 280], both: false },
+  { width: 390, height: 844, text: '150%', keys: 300, moves: [50, 300], both: true },
+  { width: 390, height: 844, text: '200%', keys: 300, moves: [50, 300], both: true },
+];
+for (const { width, height, text, keys, moves, both } of ROOMS)
+  for (const moved of moves)
+    test(`a refusal at ${width}×${height}, text ${text}, keyboard ${keys} moved by ${moved}: ${both ? 'beside the field' : 'in its place'}`, async ({
+      page,
+      person,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await withKeyboard(page, keys, moved);
+      await enter(page, person, `${await sourceOf(person)}/edit`);
+      await onSave(page, refuse);
+      // iOS moves the page as far as this only for a field further down.
+      const name = both && moved > 100 ? 'source-commission' : 'source-gross';
+      const amount = page.locator(`[data-testid="${name}"] input`);
+      await expect(amount).toHaveValue(/\d/);
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+      await amount.focus();
+      await amount.fill('41');
+      await amount.evaluate((el) => {
+        const bar = document.querySelector('header')!.getBoundingClientRect().bottom;
+        window.scrollBy(0, el.getBoundingClientRect().top - bar - 21);
+      });
+      await expect.poll(() => cursorSeen(page)).toBe(true);
+      await amount.press('Enter');
+      await expect(words(page).getByRole('alert')).toBeVisible();
+      await expect.poll(() => read(page)).toBe(true);
+      if (both) {
+        // Neither goes away a moment later.
+        await page.waitForTimeout(300);
+        await expect(amount).toBeFocused();
+        expect(await cursorSeen(page)).toBe(true);
+        expect(await read(page)).toBe(true);
+        const box = (await words(page).boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(height - keys + moved);
+      } else {
+        await expect(amount).not.toBeFocused();
+        // And the field comes back with the keyboard.
+        await amount.focus();
+        await expect.poll(() => cursorSeen(page)).toBe(true);
+      }
+    });

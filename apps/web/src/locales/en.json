@@ -1562,7 +1562,7 @@
     "saved": "Saved on this device. We’ll send it as soon as we can.",
     "deleted": "Deleted on this device. We’ll send it as soon as we can.",
     "notSaved": "No connection, so nothing was saved. Try again when you’re back online.",
-    "unanswered": "No answer, but your changes may have been saved. Try again: nothing is saved twice.",
+    "unanswered": "No answer, but it may be saved. Try again without closing the page: no duplicates.",
     "notDeleted": "No connection. Nothing was deleted, it’s still here.",
     "deleteUnknown": "No answer came back, so we don’t know if it was deleted. Check when you’re back online.",
     "deleteFailed": "Couldn’t delete it. Try again."

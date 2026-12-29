@@ -96,11 +96,12 @@ useEventListener(document, 'click', guardTap, { capture: true });
         stands where it stood with the line empty or not. It stays under the bar
         while the page goes by, and what is under it can still be pressed. With
         large text on a phone it takes two lines, too much to hold on to: narrower
-        than 18rem it goes with the page. All but why the button in the bar is held:
-        that is one short line, it is there at once, and it stays.
+        than 18rem it goes with the page. All but why the button in the bar is held,
+        where the screen has no room to say it at length: that is one short line, it is
+        there at once, and it stays.
       -->
       <div
-        class="@container/mark pointer-events-none sticky z-11 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
+        class="pointer-events-none sticky z-11 -mx-4 min-h-6 has-[[data-mark]]:bg-background md:-mx-6"
         :class="
           heldBy
             ? 'top-[calc(var(--view-top,0px)+var(--top-bar,0px))]'
@@ -111,13 +112,13 @@ useEventListener(document, 'click', guardTap, { capture: true });
         <!-- For the eye: the button is described by the whole of it already. -->
         <p
           v-if="heldBy"
-          class="hidden min-h-6 bg-background px-2 py-1 text-center text-xs leading-4 text-muted-foreground @max-[18rem]/mark:block"
+          class="min-h-6 bg-background px-2 py-1 text-center text-xs leading-4 text-muted-foreground"
           aria-hidden="true"
           data-testid="held-by"
         >
           {{ heldBy }}
         </p>
-        <div :class="heldBy && '@max-[18rem]/mark:hidden'">
+        <div :class="heldBy && 'hidden'">
           <slot name="mark" />
         </div>
       </div>

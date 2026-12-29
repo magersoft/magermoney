@@ -542,10 +542,7 @@ test('a refused undo explains the later edit and cannot be submitted again', asy
   await expect(page.getByTestId('move-panel')).toHaveCount(0);
 });
 
-test('move stays within the panel with large type on the shortest phone', async ({
-  page,
-  person,
-}) => {
+test('move stays within the panel with large type on a small phone', async ({ page, person }) => {
   await fill(person);
   await page.setViewportSize({ width: 320, height: 700 });
   await openExpenses(page, person);
@@ -554,13 +551,104 @@ test('move stays within the panel with large type on the shortest phone', async 
   await page.getByRole('checkbox', { name: /Музыка/ }).press('Space');
   await page.getByTestId('move-target').locator('select').selectOption('new');
   const panel = page.getByTestId('move-panel');
-  await panel.evaluate((el) => (el.scrollTop = 0));
   const submit = page.getByTestId('move-submit');
+  // Over the rows it would leave none of them whole, so it stands before them.
+  await expect(panel).toHaveCSS('position', 'static');
+  await panel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(submit).toBeInViewport({ ratio: 0.99 });
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   expect((await submit.boundingBox())!.y + (await submit.boundingBox())!.height).toBeLessThan(
     (await page.getByTestId('nav-pill').boundingBox())!.y,
   );
+});
+
+/** What the bar, the panel and the row leave of each other. */
+const around = (page: Page) =>
+  page.evaluate(() => {
+    const box = (at: string) => document.querySelector(at)!.getBoundingClientRect();
+    const panel = box('[data-testid="move-panel"]');
+    const nav = [...document.querySelectorAll('header a, [data-testid="nav-pill"] a')].filter(
+      (el) => el.getClientRects().length > 0,
+    );
+    return {
+      held: getComputedStyle(document.querySelector('[data-testid="move-panel"]')!).position,
+      top: panel.top - box('header').bottom,
+      covered: nav.filter((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return !el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      }).length,
+      nav: nav.length,
+    };
+  });
+
+for (const [width, height] of [
+  [844, 390],
+  [844, 414],
+  [768, 320],
+] as const)
+  test(`at ${width}×${height} with large text the panel of a move leaves the rows and the way out`, async ({
+    page,
+    person,
+  }) => {
+    await fill(person);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height });
+    await openExpenses(page, person);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await page.getByTestId('expenses-select').click();
+    const panel = page.getByTestId('move-panel');
+    await expect(panel).toBeVisible();
+    const row = page.locator('[data-testid^="expense-row-"]').filter({ hasText: 'Музыка' });
+    /* In the middle of what is seen: Playwright's own scrolling is content with an edge. */
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const seen = () =>
+      row.evaluate((el) => {
+        const { left, top, bottom, width } = el.getBoundingClientRect();
+        return [top + 2, (top + bottom) / 2, bottom - 2].every((y) =>
+          el.contains(document.elementFromPoint(left + width / 2, y)),
+        );
+      });
+    await expect.poll(seen).toBe(true);
+    const box = (await row.getByRole('checkbox').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(row.getByRole('checkbox')).toBeChecked();
+    expect(await around(page)).toMatchObject({ covered: 0 });
+    expect((await around(page)).nav).toBeGreaterThanOrEqual(5);
+    // The panel is where the list begins, and a new category moves it nowhere.
+    await page.getByTestId('move-target').locator('select').selectOption('new');
+    await page.getByTestId('move-name').locator('input').fill('Вместе');
+    expect(await around(page)).toMatchObject({ covered: 0, held: 'static' });
+    await page.getByTestId('move-submit').click();
+    await expect(page.getByTestId('move-undo')).toBeFocused();
+    await expect(page.getByTestId('move-undo')).toBeInViewport({ ratio: 1 });
+    expect(await around(page)).toMatchObject({ covered: 0 });
+  });
+
+test('on a phone held upright the panel of a move stays in sight over the pill', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  for (const [width, height, text] of [
+    [390, 844, '100%'],
+    [320, 568, '100%'],
+    [390, 844, '200%'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openExpenses(page, person);
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+    await page.getByTestId('expenses-select').click();
+    for (const target of ['', 'new']) {
+      if (target) await page.getByTestId('move-target').locator('select').selectOption(target);
+      for (const y of [0, 99_999]) {
+        await page.evaluate((y) => window.scrollTo(0, y), y);
+        const at = await around(page);
+        expect(at).toMatchObject({ held: 'fixed', covered: 0 });
+        expect(at.top).toBeGreaterThan(60);
+        await expect(page.getByTestId('move-panel')).toBeInViewport({ ratio: 1 });
+      }
+    }
+  }
 });
 
 test.describe('partial category order', () => {

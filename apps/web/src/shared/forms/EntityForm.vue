@@ -22,9 +22,9 @@
  * what can be seen, over the pill or the keyboard, for as long as the end is further
  * down. So it is in sight from any place of the form, and no field moves when it
  * comes. What is typed stays where it is. Only a field with the cursor in it moves, and
- * only when they would lie over it. In a text so large that the words would cover the
- * fields they are not held: a refusal is brought into view instead, and why the button
- * is held the shell says in two words under the bar (`heldBy`).
+ * only when they would lie over it. Where the words and a field do not both have room they
+ * are not held: a refusal puts the keyboard away and is brought into view instead, and why
+ * the button is held the shell says in two words under the bar (`heldBy`).
  *
  * So it does when the record is deleted from another device: the form cannot be
  * saved any more, but what was written in it is not taken away in mid-word.
@@ -32,13 +32,13 @@
 import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
-import { useElementSize, useEventListener } from '@vueuse/core';
+import { useElementSize } from '@vueuse/core';
 import { askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
-import { inSight, keyboardUp } from '@/shared/layout/view-edges';
+import { keyboardUp, roomOver, seenHeight } from '@/shared/layout/view-edges';
 import type { ScreenState } from '@/shared/query/screen-state';
 import ChangedElsewhere from './ChangedElsewhere.vue';
 import type { Say } from './changed-fields';
@@ -154,9 +154,10 @@ usePageAction(() =>
         disabled: held.value,
         pending: writing.value,
         describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
-        heldBy: held.value
-          ? t(orphaned.value ? 'form.goneShort' : 'connection.offline')
-          : undefined,
+        heldBy:
+          held.value && !fits.value
+            ? t(orphaned.value ? 'form.goneShort' : 'connection.offline')
+            : undefined,
         testid: 'form-submit',
       }
     : null,
@@ -165,47 +166,52 @@ usePageAction(() =>
 const words = useTemplateRef<HTMLElement>('words');
 const { width, height } = useElementSize(words, undefined, { box: 'border-box' });
 const root = document.documentElement;
-/** The keyboard, the bar and the words leave no line for the field between them. */
-const crowded = ref(false);
-/** Not held at the foot: the words stand at the end of the form, wherever that is. */
-const loose = () => !!words.value && getComputedStyle(words.value).position === 'static';
+/**
+ * Whether the words and a field both have room between the bar and the keyboard, or the
+ * lower edge. Nothing else decides where the words are: not how wide the form is, nor
+ * how large the text. With room they are held at the foot; without it they stand at the
+ * end of the form.
+ */
+const fits = ref(true);
 /** A refusal is on its way into view, and the keyboard goes to make room for it. */
 let givingRoom = false;
-/*
- * The browser brings a field into view as the cursor goes in, short of the words at the
- * foot (`styles/index.css`). The words that come after that, or grow, or rise with the
- * keyboard, may lie over it.
+/**
+ * The browser brings a field into view as the cursor goes in. After that the words may
+ * come, grow or rise, and the bar may come down over it with the top of what is seen.
  */
 async function settle(refused = false) {
-  crowded.value = keyboardUp() && inSight() - height.value < 64;
-  await nextTick();
   if (!words.value) return;
-  root.style.setProperty('--form-word', `${loose() ? 0 : Math.ceil(height.value)}px`);
-  const field = document.activeElement;
-  const typing = field instanceof HTMLElement && form.value?.contains(field) === true;
-  if (refused && loose()) {
-    if (typing && keyboardUp()) {
-      givingRoom = true;
-      field.blur();
-    }
-    words.value.scrollIntoView({ block: 'nearest' });
-  } else if (typing && height.value && !loose()) {
-    field.closest('[data-field-shell]')?.scrollIntoView({ block: 'nearest' });
+  const active = document.activeElement;
+  const field = active instanceof HTMLElement && form.value?.contains(active) ? active : null;
+  const row = (field ?? form.value?.querySelector('input'))?.closest<HTMLElement>(
+    '[data-field-shell]',
+  );
+  const need = (row ?? field)?.offsetHeight ?? 0;
+  fits.value = !height.value || roomOver(words.value) - height.value >= need;
+  root.style.setProperty('--form-word', `${fits.value ? Math.ceil(height.value) : 0}px`);
+  if (refused && !fits.value && field && keyboardUp()) {
+    givingRoom = true;
+    field.blur();
+    return;
+  }
+  await nextTick();
+  if (refused && !fits.value) words.value?.scrollIntoView({ block: 'nearest' });
+  else if (field && (height.value || keyboardUp())) {
+    if (fits.value) row?.scrollIntoView({ block: 'nearest' });
     field.scrollIntoView({ block: 'nearest' });
   }
 }
-watch([width, height], () => settle(givingRoom));
-useEventListener(window.visualViewport, 'resize', () => {
+watch([width, height], () => settle());
+watch(seenHeight, () => {
   void settle(givingRoom);
   givingRoom = false;
 });
 watch(
-  () => props.error,
-  (error) => {
-    if (!error) return;
+  [() => props.error, reason],
+  ([error], [was]) => {
     /* Its size is told a moment later, and whether there is room depends on it. */
     height.value = words.value?.offsetHeight ?? 0;
-    void settle(true);
+    void settle(!!error && error !== was);
   },
   { flush: 'post' },
 );
@@ -322,10 +328,9 @@ watch(
       -->
       <div
         ref="words"
-        class="z-10 flex flex-col gap-2 text-sm transition-none"
+        class="bottom-[calc(var(--page-foot)+8px)] z-10 flex flex-col gap-2 text-sm leading-[min(1.43em,1rem+4px)] transition-none"
         :class="[
-          !crowded &&
-            '@min-[16rem]/form:sticky @min-[16rem]/form:bottom-[calc(var(--page-foot)+8px)]',
+          fits ? 'sticky' : 'static',
           (props.error || reason) &&
             'bg-surface-raised shadow-card border-line rounded-xl border px-[12px] py-[10px]',
         ]"
