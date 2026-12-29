@@ -8,6 +8,7 @@
 import type { HTMLAttributes } from 'vue';
 import { ChevronDownIcon } from '@lucide/vue';
 import { cn } from '../../lib/utils';
+import PendingLine from '../pending/PendingLine.vue';
 import FormField from './FormField.vue';
 import { FIELD_CONTROL } from './shell';
 
@@ -28,6 +29,9 @@ const props = withDefaults(
     hint?: string | undefined;
     error?: string | undefined;
     disabled?: boolean;
+    /** What was chosen is being written, and why: «Marking…». Held meanwhile, with a ring for the chevron. */
+    pending?: boolean;
+    pendingLabel?: string | undefined;
     /** A fixed choice may need several lines to identify it. */
     wrapDisabled?: boolean;
     class?: HTMLAttributes['class'];
@@ -39,6 +43,8 @@ const props = withDefaults(
     hint: undefined,
     error: undefined,
     disabled: false,
+    pending: false,
+    pendingLabel: undefined,
     wrapDisabled: false,
     class: '',
   },
@@ -55,7 +61,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
     :required="props.required"
     :hint="props.hint"
     :error="props.error"
-    :disabled="props.disabled"
+    :disabled="props.disabled || props.pending"
     :class="props.class"
   >
     <template #default="{ control }">
@@ -87,9 +93,14 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
           </option>
         </select>
         <ChevronDownIcon
-          v-if="!props.disabled"
+          v-if="!props.disabled && !props.pending"
           aria-hidden="true"
           class="text-muted-foreground pointer-events-none absolute right-0 size-5"
+        />
+        <PendingLine
+          :pending="props.pending"
+          :label="props.pendingLabel ?? ''"
+          class="absolute right-0 text-base [&>span]:sr-only"
         />
       </span>
     </template>

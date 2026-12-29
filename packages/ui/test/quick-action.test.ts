@@ -302,15 +302,19 @@ describe('QuickActionSheet', () => {
   });
 
   it('confirms once, and not again while it is on its way', async () => {
-    const w = await mountSheet({ busy: true });
+    const w = await mountSheet({ busy: true, busyLabel: 'Записываем…' });
     const confirm = panel()!.querySelector<HTMLButtonElement>(
       '[data-slot="quick-action-footer"] button',
     )!;
-    expect(confirm.disabled).toBe(true);
-    /* The word stays: a mark turns beside it, and a screen reader is told. */
+    /* It is not out of reach but at work, and says so to everybody. */
+    expect(confirm.disabled).toBe(false);
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
     expect(confirm.getAttribute('aria-busy')).toBe('true');
-    expect(confirm.querySelector('svg')).toBeTruthy();
-    expect(confirm.textContent!.trim()).toBe('Добавить');
+    await vi.waitFor(() =>
+      expect(confirm.querySelector('[data-slot="button-pending"]')?.textContent).toContain(
+        'Записываем…',
+      ),
+    );
     confirm.click();
     await w.vm.$nextTick();
     expect(w.emitted('confirm')).toBeUndefined();

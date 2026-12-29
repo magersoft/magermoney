@@ -29,6 +29,11 @@ export { cn } from './lib/utils';
 export { ConfigProvider, DialogPortal as Portal } from 'reka-ui';
 
 export * from './components/ui/button';
+export { default as LiveAnnouncer } from './components/pending/LiveAnnouncer.vue';
+export { default as PendingLine } from './components/pending/PendingLine.vue';
+export { default as PendingRing } from './components/pending/PendingRing.vue';
+export { PENDING_AFTER, PENDING_FOR, usePendingLook } from './lib/pending';
+export { announce } from './lib/announce';
 export * from './components/ui/input';
 export * from './components/ui/select';
 export * from './components/ui/card';

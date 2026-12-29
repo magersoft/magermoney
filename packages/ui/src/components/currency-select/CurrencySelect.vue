@@ -43,6 +43,7 @@ import {
 import FieldNote from '../field-row/FieldNote.vue';
 import { fieldShell } from '../field-row/shell';
 import CurrencyIcon from '../currency-icon/CurrencyIcon.vue';
+import PendingLine from '../pending/PendingLine.vue';
 import FilterChipRow from '../chip/FilterChipRow.vue';
 import { groupCurrencies, type CurrencyOption } from './filter';
 
@@ -57,6 +58,9 @@ const props = withDefaults(
     variant?: 'row' | 'pair' | 'compact';
     /** What the field is: «Валюта». Read by the screen reader in both variants. */
     label: string;
+    /** What was picked is being written, and why: «Adding…». Held meanwhile, with a ring for the chevron. */
+    pending?: boolean;
+    pendingLabel?: string | undefined;
     /** Stands in for the value while there is none: «Выбрать валюту». */
     placeholder?: string;
     /** What the search field says when empty: «Поиск валюты». */
@@ -179,7 +183,7 @@ function onOpen(value: boolean) {
     v-model="model"
     :multiple="props.multiple"
     :open="open"
-    :disabled="props.disabled"
+    :disabled="props.disabled || props.pending"
     :ignore-filter="true"
     :reset-search-term-on-blur="false"
     @update:open="onOpen"
@@ -271,11 +275,18 @@ function onOpen(value: boolean) {
       </ComboboxTrigger>
 
       <ChevronRightIcon
-        v-if="!compact && !props.disabled"
+        v-if="!compact && !props.disabled && !props.pending"
         data-slot="row-chevron"
         aria-hidden="true"
         class="text-muted-foreground pointer-events-none size-5 shrink-0"
       />
+      <span v-if="props.pending" class="grid size-5 shrink-0 place-items-center">
+        <PendingLine
+          :pending="props.pending"
+          :label="props.pendingLabel ?? ''"
+          class="text-base [&>span]:sr-only"
+        />
+      </span>
     </ComboboxAnchor>
 
     <FilterChipRow

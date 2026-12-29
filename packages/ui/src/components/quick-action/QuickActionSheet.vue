@@ -23,7 +23,7 @@
  * the app; on close, reka takes the panel down at once, which is the behaviour
  * we want anyway — going away must never hold anyone up.
  */
-import { LoaderCircleIcon, XIcon } from '@lucide/vue';
+import { XIcon } from '@lucide/vue';
 import { Motion } from 'motion-v';
 import {
   DialogContent,
@@ -104,8 +104,12 @@ const props = withDefaults(
     quickLabel?: string;
     confirmLabel: string;
     closeLabel: string;
-    /** It is being written: the button waits and says so. */
+    /** It is being written: the button waits and says so, with `busyLabel`. */
     busy?: boolean;
+    /** «Recording…»: what the button says meanwhile. */
+    busyLabel?: string | undefined;
+    /** Something else is on its way that has to end first, and says so where it was asked for. */
+    waits?: boolean;
     /** Why it cannot be written now, when that is not up to the person: no connection. Holds the button. */
     heldBy?: string | undefined;
     /** Enter in a field is the same press as the button, as in a form. */
@@ -128,6 +132,8 @@ const props = withDefaults(
     quickAmounts: () => [],
     quickLabel: undefined,
     busy: false,
+    busyLabel: undefined,
+    waits: false,
     heldBy: undefined,
     enterSaves: false,
     class: '',
@@ -192,7 +198,15 @@ async function press(event: Event) {
 }
 
 function entered(event: KeyboardEvent) {
-  if (!props.enterSaves || props.busy || props.heldBy || event.repeat || event.isComposing) return;
+  if (
+    !props.enterSaves ||
+    props.busy ||
+    props.waits ||
+    props.heldBy ||
+    event.repeat ||
+    event.isComposing
+  )
+    return;
   /* A button, a list or a search in it has its own use for the key. */
   if (!(event.target as Element).matches('input:not([role="combobox"])')) return;
   event.preventDefault();
@@ -625,17 +639,13 @@ defineExpose({ resumeAmount, startOver, showAccount });
                 data-slot="quick-action-confirm"
                 size="lg"
                 class="h-auto min-h-12 min-w-0 grow max-w-full basis-40 py-2 whitespace-normal"
-                :disabled="props.busy || Boolean(props.heldBy)"
-                :aria-busy="props.busy ? 'true' : undefined"
+                :disabled="props.waits || Boolean(props.heldBy)"
+                :pending="props.busy"
+                :pending-label="props.busyLabel"
                 :aria-describedby="props.heldBy ? heldId : undefined"
                 @mousedown="byTouch() && $event.preventDefault()"
                 @click="press"
               >
-                <LoaderCircleIcon
-                  v-if="props.busy"
-                  aria-hidden="true"
-                  class="size-5 animate-spin motion-reduce:animate-none"
-                />
                 {{ props.confirmLabel }}
               </Button>
             </div>
