@@ -6,8 +6,8 @@ import { toasts } from './support/toasts';
 
 /**
  * A record made without a connection that arrives after another device has moved the
- * same money (ADR 0008). Nothing is counted twice or lost silently: the person is shown
- * both numbers and says which one is right. One device alone is never asked.
+ * same money (ADR 0008). Nothing is counted twice or lost silently: the person is told what
+ * has come since and says whether they had counted it. One device alone is never asked.
  */
 
 /** No network for the API alone, in either engine, over a reload too: WebKit does not take a page with a worker offline. */
@@ -42,8 +42,20 @@ const confirm = async (page: Page) => {
 };
 const notice = (page: Page) => page.getByTestId('unsaved-notice');
 const card = (page: Page) => page.locator('[data-testid^="unsaved-row-"]');
-const answer = (page: Page, name: 'together' | 'typed') =>
+const answer = (page: Page, name: 'together' | 'typed' | 'enter') =>
   page.locator(`[data-testid^="unsaved-${name}-"]`);
+const operations = (page: Page) => page.getByTestId('moved-operation');
+/** Back with a connection, over a record that waited and has something to ask. */
+async function findQuestion(page: Page) {
+  await find(page);
+  await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+  await notice(page).click();
+}
+async function typeBalance(page: Page, amount: string) {
+  await page.getByTestId('account-record').click();
+  await field(page).fill(amount);
+  await confirm(page);
+}
 
 /**
  * Another device is taken in hand. The order is told by how long ago the record was
@@ -51,9 +63,9 @@ const answer = (page: Page, name: 'together' | 'typed') =>
  */
 const onAnotherDevice = (page: Page) => page.waitForTimeout(1500);
 
-/** An account as it was yesterday: what is written today lies over it. */
-async function account(person: Person, name: string, amount: string) {
-  const recordedAt = new Date(Date.now() - 86_400_000).toISOString();
+/** An account as it was some days ago: what is written today lies over it. */
+async function account(person: Person, name: string, amount: string, days = 1) {
+  const recordedAt = new Date(Date.now() - days * 86_400_000).toISOString();
   const made = await person.api('POST', '/accounts', {
     name,
     bank: 'Late test provider',
@@ -70,6 +82,20 @@ const amounts = async (person: Person, id: string) =>
   (await read<{ amount: string }[]>(person, `/accounts/${id}/balances`)).map((e) =>
     Number(e.amount),
   );
+
+async function source(person: Person) {
+  const made = await person.api('POST', '/income-sources', {
+    name: 'Wages',
+    grossAmount: '200',
+    currency: 'USD',
+    payDays: [],
+  });
+  return ((await made.json()) as { id: string }).id;
+}
+async function transfer(person: Person, from: string, to: string, amountSent: string) {
+  const body = { fromAccountId: from, toAccountId: to, amountSent };
+  return ((await (await person.api('POST', '/transfers', body)).json()) as { id: string }).id;
+}
 
 async function open(page: Page, person: Person, api: string, path: string) {
   await canLose(page.context(), api);
@@ -92,15 +118,9 @@ for (const [choice, recorded] of [
     await open(page, person, environment.api, `/accounts/${east}`);
     await expect(page.getByTestId('account-card')).toBeVisible();
     await lose(page);
-    await page.getByTestId('account-record').click();
-    await field(page).fill('300');
-    await confirm(page);
+    await typeBalance(page, '300');
     await onAnotherDevice(page);
-    await person.api('POST', '/transfers', {
-      fromAccountId: west,
-      toAccountId: east,
-      amountSent: '50',
-    });
+    await transfer(person, west, east, '50');
     expect(await amounts(person, east)).toEqual([950, 900]);
 
     await find(page);
@@ -108,9 +128,11 @@ for (const [choice, recorded] of [
     /* Nothing lies over the transfer until the person has said what is right. */
     expect(await amounts(person, east)).toEqual([950, 900]);
     await notice(page).click();
-    await expect(card(page)).toContainText('950,00');
-    await expect(answer(page, 'together')).toContainText('350,00');
-    await expect(answer(page, 'typed')).toContainText('300,00');
+    await expect(operations(page)).toHaveCount(1);
+    await expect(operations(page)).toContainText('Перевод со счёта «West»');
+    await expect(operations(page)).toContainText('50,00');
+    await expect(answer(page, 'typed')).toContainText(/^\s*Да, записать .*300,00/);
+    await expect(answer(page, 'together')).toContainText(/^\s*Нет, записать .*350,00/);
     await answer(page, choice).click();
     await expect(card(page)).toHaveCount(0);
     await expect.poll(() => amounts(person, east)).toEqual([recorded, 950, 900]);
@@ -141,8 +163,14 @@ test('a transfer typed before a balance entered on another device is asked about
   await expect(notice(page)).toBeVisible({ timeout: 20_000 });
   expect(await amounts(person, east)).toEqual([950, 900]);
   await notice(page).click();
-  await expect(card(page)).toContainText('1 000,00');
-  await expect(card(page)).toContainText('400,00');
+  await expect(operations(page)).toHaveCount(2);
+  const [east950, west450] = ['950,00', '450,00'].map((now) =>
+    operations(page).filter({ hasText: now }),
+  );
+  await expect(east950!).toContainText('1 000,00');
+  await expect(west450!).toContainText('400,00');
+  await expect(answer(page, 'typed')).toHaveText(/Нет, записать перевод/);
+  await expect(page.locator('[data-testid^="unsaved-dismiss-"]')).toHaveText(/Да, не записывать/);
   await page.locator('[data-testid^="unsaved-dismiss-"]').click();
   await expect(notice(page)).toHaveCount(0);
   expect(await amounts(person, east)).toEqual([950, 900]);
@@ -180,6 +208,134 @@ test('one device is asked nothing of what it has written itself', async ({
   await expect(notice(page)).toHaveCount(0);
 });
 
+test.describe('without a service worker', () => {
+  /* WebKit lets a request be held on its way only where no worker has it. */
+  test.use({ serviceWorkers: 'block' });
+  for (const network of ['lost', 'slow'] as const)
+    test(`one device is asked nothing of an inflow it has corrected itself: ${network}`, async ({
+      page,
+      person,
+      environment,
+    }) => {
+      const east = await account(person, 'East', '900');
+      const wages = await source(person);
+      const inflow = (await (
+        await person.api('POST', '/inflows', {
+          incomeSourceId: wages,
+          amount: '50',
+          accountId: east,
+        })
+      ).json()) as { id: string };
+      await open(page, person, environment.api, `/plan/income/${wages}`);
+      const row = page.getByTestId(`inflow-row-${inflow.id}`);
+      await expect(row).toBeVisible();
+      let hear = () => undefined as void;
+      if (network === 'lost') await lose(page);
+      else {
+        const heard = new Promise<void>((free) => (hear = free));
+        await page.context().route(`${environment.api}/inflows/${inflow.id}`, async (route) => {
+          if (route.request().method() === 'PATCH') await heard;
+          await route.continue();
+        });
+      }
+      await onAnotherDevice(page);
+      await row.click();
+      await field(page).fill('60');
+      if (network === 'lost') await confirm(page);
+      else {
+        await page.locator('[data-slot="quick-action-confirm"]').click();
+        /* The app says that there is no answer yet, and the person goes on. */
+        await page.waitForTimeout(12_500);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-slot="quick-action-sheet"]')).toHaveCount(0);
+      }
+      await page.locator('a[href="/accounts"]:visible').first().click();
+      await page.locator(`a[href="/accounts/${east}"]:visible`).first().click();
+      if (network === 'lost') {
+        await typeBalance(page, '300');
+        await find(page);
+      } else {
+        await page.getByTestId('account-record').click();
+        await field(page).fill('300');
+        await page.locator('[data-slot="quick-action-confirm"]').click();
+        /* It waits in the queue behind the change, which nobody has answered yet. */
+        await onAnotherDevice(page);
+        expect(await amounts(person, east)).toEqual([950, 900]);
+        hear();
+      }
+      await expect.poll(() => amounts(person, east), { timeout: 20_000 }).toEqual([300, 960, 900]);
+      await expect(page.locator('[data-slot="quick-action-sheet"]')).toHaveCount(0);
+      await expect(notice(page)).toHaveCount(0);
+    });
+});
+
+test('a transfer changed on another device is no sum to offer: the balance is asked for', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const east = await account(person, 'East', '900');
+  const west = await account(person, 'West', '500');
+  const moved = await transfer(person, west, east, '50');
+  await open(page, person, environment.api, `/accounts/${east}`);
+  await expect(page.getByTestId('account-card')).toBeVisible();
+  await onAnotherDevice(page);
+  await lose(page);
+  await typeBalance(page, '300');
+  await onAnotherDevice(page);
+  await person.api('PATCH', `/transfers/${moved}`, { amountSent: '70', amountReceived: '70' });
+
+  await findQuestion(page);
+  await expect(operations(page)).toContainText('Перевод со счёта «West», исправлен');
+  await expect(operations(page)).toContainText('70,00');
+  await expect(card(page)).toContainText('970,00');
+  await expect(answer(page, 'together')).toHaveCount(0);
+  await expect(answer(page, 'typed')).toContainText('300,00');
+  expect(await amounts(person, east)).toEqual([970, 900]);
+  await answer(page, 'enter').click();
+  await expect(field(page)).toHaveValue(/^300/);
+  await field(page).fill('320');
+  await confirm(page);
+  await expect.poll(() => amounts(person, east)).toEqual([320, 970, 900]);
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test('an inflow of an earlier day that came later is asked about, and so is the next one', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const east = await account(person, 'East', '900', 10);
+  const west = await account(person, 'West', '500');
+  const wages = await source(person);
+  await open(page, person, environment.api, `/accounts/${east}`);
+  await expect(page.getByTestId('account-card')).toBeVisible();
+  await lose(page);
+  await typeBalance(page, '300');
+  await onAnotherDevice(page);
+  await person.api('POST', '/inflows', {
+    incomeSourceId: wages,
+    amount: '50',
+    receivedOn: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
+    accountId: east,
+  });
+
+  await findQuestion(page);
+  await expect(operations(page)).toContainText('Поступление «Wages»');
+  await expect(answer(page, 'together')).toContainText('350,00');
+  /* One more comes while they look at it. The next question is about what they typed, not 350. */
+  await transfer(person, west, east, '7');
+  await answer(page, 'together').click();
+  await expect(operations(page)).toHaveCount(2);
+  await expect(card(page)).toContainText('300,00');
+  await expect(answer(page, 'typed')).toContainText('300,00');
+  await expect(answer(page, 'together')).toContainText('357,00');
+  expect(await amounts(person, east)).toEqual([957, 950, 900]);
+  await answer(page, 'together').click();
+  await expect.poll(() => amounts(person, east)).toEqual([357, 957, 950, 900]);
+  await expect(notice(page)).toHaveCount(0);
+});
+
 test('an inflow typed before another device closed the month belongs to that month', async ({
   page,
   person,
@@ -193,14 +349,7 @@ test('an inflow typed before another device closed the month belongs to that mon
     currency: 'USD',
     activeFrom: '2024-01-01',
   });
-  const source = (await (
-    await person.api('POST', '/income-sources', {
-      name: 'Wages',
-      grossAmount: '200',
-      currency: 'USD',
-      payDays: [],
-    })
-  ).json()) as { id: string };
+  const wages = await source(person);
   /* The month before it was closed too, or this one would have no result to change. */
   const { error } = await client('E2E_SUPABASE_SERVICE_ROLE_KEY')
     .from('snapshots')
@@ -213,7 +362,7 @@ test('an inflow typed before another device closed the month belongs to that mon
       planned_outgo_usd: '600',
     });
   expect(error).toBeNull();
-  await open(page, person, environment.api, `/plan/income/${source.id}`);
+  await open(page, person, environment.api, `/plan/income/${wages}`);
   const record = page.getByTestId('source-record-inflow');
   await expect(record).toBeVisible();
   await lose(page);
@@ -239,7 +388,7 @@ test('an inflow typed before another device closed the month belongs to that mon
   /* The person has seen that month closed, so the app says that it is another one now. */
   await expect(
     toasts(page).filter({
-      hasText: `${capital(month.name)} ${month.key.slice(0, 4)}: итог месяца изменился.`,
+      hasText: `${capital(month.name)} ${month.key.slice(0, 4)}: выросли «Поступило» и «Ушло», остатки прежние.`,
     }),
   ).toHaveCount(1);
 
