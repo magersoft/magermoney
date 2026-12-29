@@ -222,7 +222,6 @@ const SCREENS: Record<string, () => Promise<unknown>> = {
     /* There is something to choose from only with a second one. */
     const gym = { ...expense, id: uuid(1), categoryId: uuid(2), currency: 'USD' };
     await open(PlanPage, '/plan?tab=expenses', undefined, [expense, gym]);
-    await press('expenses-filter');
   },
   'a source': () => open(IncomeSourcePage, `/plan/income/${SOURCE}`),
   'the form of a source': () => open(IncomeSourceFormPage, `/plan/income/${SOURCE}/edit`),

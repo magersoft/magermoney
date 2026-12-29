@@ -46,6 +46,7 @@ it('knows the records that can be deleted', () => {
     'BalanceEntry',
     'Budget',
     'Expense',
+    'ExpenseCategory',
     'Goal',
     'IncomeSource',
     'Inflow',
