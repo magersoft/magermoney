@@ -529,6 +529,63 @@ test('without a primary, Home follows the earliest personal schedule and remembe
   expect(await (await person.api('GET', '/inflows')).json()).toHaveLength(1);
 });
 
+test('daily spending follows the account switch, a fresh balance and the selected payday', async ({
+  page,
+  person,
+}) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  const account = await person.createAccount('Daily');
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    grossAmount: '60',
+    currency: 'USD',
+    payDays: [inDays(1).getDate(), inDays(4).getDate()].sort((a, b) => a - b),
+    activeFrom: today(),
+  });
+  await open(page, person);
+  const daily = page.getByTestId('dash-daily');
+  const details = page.getByTestId('dash-spending');
+  await expect(details).toContainText('Расходный счёт');
+  await expect(daily).toHaveCount(0);
+  await page.goto('/accounts/' + account.id + '/edit');
+  await page.getByTestId('form-spending').getByRole('switch').click();
+  await page.getByTestId('form-submit').click();
+  await expect(page.getByTestId('form-spending')).toHaveCount(0);
+  await page.goto('/');
+  const visible = daily.locator('[data-amount] > [aria-hidden=true]');
+  await expect(visible).toHaveText('$734,29');
+  await expect(details).toHaveAccessibleName(/734,29.*1 счёт для трат.*Самый давний остаток на/);
+  await expect(details).toHaveAttribute('href', '/accounts/' + account.id);
+  await page.getByTestId('quick-add').click();
+  await page.locator('[data-slot="quick-action-amount"] input').fill('900');
+  await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(visible).toHaveText('$900,00');
+  const panel = await paydays(page);
+  await panel.getByRole('combobox').selectOption(today(inDays(4)));
+  await panel.getByTestId('payday-included').click();
+  await expect(panel.getByTestId('payday-undo')).toBeVisible();
+  await panel.locator('[data-slot="sheet-close"]').click();
+  await expect(page.getByTestId('dash-days')).toHaveText('До зарплаты 4 дня');
+  await expect(visible).toHaveText('$225,00');
+  await expect(daily.locator('.sr-only')).toHaveText(/225,00/);
+  await expect(details).toHaveAccessibleName(/900,00.*1 счёт для трат/);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const calendar = page.getByTestId('dash-calendar');
+  await expect(calendar).toBeVisible();
+  expect(
+    await calendar
+      .locator('[data-testid^="dash-"]')
+      .evaluateAll((els) =>
+        els
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.getAttribute('data-testid')),
+      ),
+  ).toEqual([]);
+});
+
 test('one early receipt covers two dates of the primary schedule and the source can restore both', async ({
   page,
   person,
