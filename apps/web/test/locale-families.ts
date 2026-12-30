@@ -88,7 +88,7 @@ const families = {
   'savings.tabs': savings,
   'savings.add': ['goals', 'assets'],
   'close.steps': ['balances', 'result'],
-  'quick.types': ['transfer', 'expense', 'inflow'],
+  'quick.types': ['transfer', 'expense', 'inflow', 'spend'],
   theme: THEMES,
   'lock.openBy': DEVICE_WAYS,
   'deviceWay.name': DEVICE_WAYS,

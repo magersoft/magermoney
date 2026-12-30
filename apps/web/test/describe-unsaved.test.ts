@@ -593,3 +593,43 @@ it('names shared goals on both sides of an offline conflict', () => {
   expect(row.changed?.say('goalIds', { goalIds: [GONE] })).toBeUndefined();
   expect(row.fix).toBeNull();
 });
+
+it('a parked purchase with a different statement asks again, retaining its original intent', () => {
+  const pending = { id: 'pending-' + KEY, version: '' };
+  const input = {
+    amount: '7',
+    currency: 'EUR',
+    accountId: ALFA,
+    way: 'debit',
+    spentOn: '2026-01-03',
+    budgetId: WISE,
+    note: 'tea',
+    queued: true,
+    seen: { current: pending, stated: pending },
+  };
+  const write = unsaved(
+    ['spends', 'create'],
+    { input, idempotencyKey: KEY, ownerId: OWNER },
+    { status: 409, code: 'spend_balance_changed' },
+  );
+  expect(namedBy([write]).accounts).toEqual([ALFA]);
+  expect(describeUnsaved(write, lookups)).toMatchObject({
+    kind: 'spend-create',
+    subject: 'Альфа',
+    amount: { value: '7', currency: 'EUR' },
+    canRetry: false,
+    fix: {
+      form: 'spend',
+      key: KEY,
+      draft: { amount: '7', accountId: ALFA, spentOn: '2026-01-03', note: 'tea', budgetId: WISE },
+    },
+  });
+  expect(describeUnsaved({ ...write, code: 'network' }, lookups)).toMatchObject({
+    canRetry: true,
+    fix: null,
+  });
+  expect(describeUnsaved({ ...write, code: 'unsent_row' }, lookups)).toMatchObject({
+    reasonKey: 'unsaved.reason.waitBalance',
+    canRetry: true,
+  });
+});

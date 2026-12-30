@@ -11,11 +11,13 @@
 import type { MutationKey } from '@tanstack/vue-query';
 import {
   CreateInflowInputSchema,
+  CreateSpendInputSchema,
   CreateTransferInputSchema,
   InflowDtoSchema,
   RecordBalanceInputSchema,
   UpdateInflowInputSchema,
   type CreateInflowInput,
+  type CreateSpendInput,
   type CreateTransferInput,
   type InflowDto,
   type MovedBy,
@@ -35,6 +37,7 @@ import {
   DELETE_INFLOW_KEY,
   UPDATE_INFLOW_KEY,
 } from '@/modules/income/offline';
+import { CREATE_SPEND_KEY } from '@/modules/spends/offline';
 import { UPDATE_PROFILE_KEY } from '@/modules/profile/offline';
 import {
   CREATE_TRANSFER_KEY,
@@ -51,6 +54,7 @@ export type UnsavedKind =
   | 'balance-edit'
   | 'balance-delete'
   | 'account-update'
+  | 'spend-create'
   | 'transfer-create'
   | 'transfer-update'
   | 'transfer-delete'
@@ -66,6 +70,7 @@ export type UnsavedKind =
 export type UnsavedFix =
   | { form: 'account'; accountId: string }
   | { form: 'balance'; accountId: string; draft: RecordBalanceInput; key: string | undefined }
+  | { form: 'spend'; draft: CreateSpendInput; key: string | undefined }
   | { form: 'transfer'; draft: CreateTransferInput; key: string | undefined }
   | { form: 'inflow'; draft: CreateInflowInput; key: string | undefined }
   /** An edit of an inflow that went to another account since: what reached it is entered again. */
@@ -175,6 +180,7 @@ const KINDS: [MutationKey, UnsavedKind][] = [
   [EDIT_BALANCE_KEY, 'balance-edit'],
   [DELETE_BALANCE_KEY, 'balance-delete'],
   [UPDATE_ACCOUNT_KEY, 'account-update'],
+  [CREATE_SPEND_KEY, 'spend-create'],
   [CREATE_TRANSFER_KEY, 'transfer-create'],
   [UPDATE_TRANSFER_KEY, 'transfer-update'],
   [DELETE_TRANSFER_KEY, 'transfer-delete'],
@@ -277,6 +283,7 @@ const sayBy =
 
 /** The one account a write in a journal, or an edit of the account itself, is about. */
 function accountOf(kind: UnsavedKind, vars: unknown): string | undefined {
+  if (kind === 'spend-create') return text(field(vars, 'input'), 'accountId');
   if (kind === 'balance-record' || kind === 'account-update') return text(vars, 'id');
   return kind === 'balance-edit' || kind === 'balance-delete' ? text(vars, 'accountId') : undefined;
 }
@@ -535,6 +542,31 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
       const fix =
         inflow && over ? { form: 'inflow-edit' as const, inflow, over, key: undefined } : null;
       return { ...row, subject, fix };
+    }
+    case 'spend-create': {
+      const { subject, subjectGone } = named(lookups.accounts, [accountOf(kind, vars)]);
+      // A refused balance can still have device ids here. A repair asks again over today's stamps.
+      const draft =
+        fixable && write.code !== 'unsent_row'
+          ? draftOf<CreateSpendInput>(CreateSpendInputSchema, {
+              ...(input as object),
+              seen: { current: null, stated: null },
+            })
+          : undefined;
+      const reasons: Record<string, string> = {
+        spend_balance_changed: 'unsaved.reason.spendChanged',
+        unsent_row: 'unsaved.reason.waitBalance',
+        spends_read_only: 'unsaved.reason.readOnlySpend',
+      };
+      return {
+        ...row,
+        subject,
+        subjectGone,
+        amount: amountIn(text(input, 'amount'), text(input, 'currency')),
+        reasonKey: reasons[write.code] ?? row.reasonKey,
+        canRetry: write.code !== 'spend_balance_changed',
+        fix: draft ? { form: 'spend', draft, key } : null,
+      };
     }
     case 'transfer-create': {
       const from = text(input, 'fromAccountId');

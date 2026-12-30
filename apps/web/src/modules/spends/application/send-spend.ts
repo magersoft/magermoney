@@ -1,5 +1,6 @@
 import type { MutationMeta, QueryClient } from '@tanstack/vue-query';
 import {
+  AccountDtoSchema,
   SpendDtoSchema,
   type AccountDto,
   type SpendDto,
@@ -7,7 +8,7 @@ import {
 } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
-import { parse, sendAs, type ApiClient } from '@/shared/api/client';
+import { refusalIn, parse, sendAs, type ApiClient } from '@/shared/api/client';
 import { agedBody, writtenBy } from '@/shared/api/written';
 import { idempotencyHeaders } from '@/shared/api/idempotency';
 import { isPendingId, sentIdOf, pendingId, rememberSentId } from '@/shared/api/pending-ids';
@@ -28,14 +29,13 @@ export async function sendSpend(
       : stamp;
   const seen = { current: sent(input.seen.current), stated: sent(input.seen.stated) };
   const body = { ...input, seen, ...writtenBy(qc, vars, meta) };
-  return parse(
-    await sendAs(api, ownerId).fetch('/spends', {
-      method: 'POST',
-      headers: idempotencyHeaders(idempotencyKey),
-      ...agedBody(body),
-    }),
-    SpendDtoSchema,
-  );
+  const res = await sendAs(api, ownerId).fetch('/spends', {
+    method: 'POST',
+    headers: idempotencyHeaders(idempotencyKey),
+    ...agedBody(body),
+  });
+  if (res.status === 409) throw await refusalIn(res, AccountDtoSchema);
+  return parse(res, SpendDtoSchema);
 }
 
 /** Persist the purchase with its optimistic balance before the queue forgets it.

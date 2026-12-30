@@ -25,6 +25,9 @@
  * first. Putting right does not: it only opens a form, and the form asks.
  */
 import { computed, nextTick, ref, watch } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
+import { RefusedSpend } from '@/modules/plan';
+import { sendUnsaved } from '@/shared/api/unsaved-writes';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -55,6 +58,7 @@ import MovedQuestionText from './MovedQuestionText.vue';
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ 'update:open': [open: boolean]; fix: [row: UnsavedRow] }>();
 
+const qc = useQueryClient();
 const { t, locale } = useI18n();
 const uiLocale = computed(() => locale.value as DateLocale);
 const { toast } = useToast();
@@ -238,6 +242,21 @@ const reply = (row: UnsavedRow, index: number, choice: MovedAnswer | 'dismiss') 
           >
             {{ t(row.reasonKey) }}
           </p>
+          <RefusedSpend
+            v-if="row.fix?.form === 'spend' && !row.canRetry && !amountsHidden()"
+            :draft="row.fix.draft"
+            :busy="waits(row, 'retry')"
+            @answer="
+              (input, accountAmount) =>
+                sendAgain(row, index, (id) =>
+                  sendUnsaved(qc, id, ({ variables }) => ({
+                    ...(variables as object),
+                    input,
+                    accountAmount,
+                  })),
+                )
+            "
+          />
           <ChangedRows
             v-if="row.changed"
             class="mt-3"

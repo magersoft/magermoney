@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/vue-query';
 import type { AccountDto, SpendDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/offline';
-import type { ApiClient } from '@/shared/api/client';
+import { ApiError, type ApiClient } from '@/shared/api/client';
 import { PARKED_OFFLINE, assertOwner } from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { CREATE_SPEND_KEY, type CreateSpendVars } from './waiting-spends';
@@ -47,7 +47,15 @@ export function registerSpendMutations(
       }
     },
     onError: (_e: unknown, vars: CreateSpendVars, patch: Patch | undefined) => {
-      if (patch && vars.ownerId === owner())
+      if (vars.ownerId !== owner()) return;
+      if (_e instanceof ApiError && _e.code === 'spend_balance_changed' && _e.current) {
+        const account = _e.current as AccountDto;
+        qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
+          list?.map((a) => (a.id === account.id ? account : a)),
+        );
+        return;
+      }
+      if (patch)
         qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
           list?.map((a) =>
             a.id === vars.input.accountId && a.balance === patch.after

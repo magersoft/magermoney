@@ -2,6 +2,7 @@ import type { UnsavedKind } from '../application/describe-unsaved';
 
 /** What each kind of write is called in the list. */
 export const KIND_KEYS: Record<UnsavedKind, string> = {
+  'spend-create': 'quick.types.spend',
   'balance-record': 'unsaved.kind.balanceRecord',
   'balance-edit': 'unsaved.kind.balanceEdit',
   'balance-delete': 'unsaved.kind.balanceDelete',

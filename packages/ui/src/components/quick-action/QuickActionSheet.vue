@@ -73,6 +73,10 @@ const props = withDefaults(
     awaitingAccount?: boolean;
     /** The amounts belong to the rows instead of one main field. */
     rowAmounts?: boolean;
+    /** Put the submit action in the sheet navigation bar. Opening leaves the keyboard down. */
+    barAction?: boolean;
+    /** A lost reply can only be retried with exactly the original values. */
+    frozen?: boolean;
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
@@ -246,7 +250,7 @@ const cameBy = shallowRef<'keys' | 'touch' | 'typing'>();
 /** Not closing but giving way to the next kind: that sheet takes the focus itself. */
 const gaveWay = ref(false);
 /** The kinds say what is written, so in a tight place they stand in for the name. */
-const inLine = computed(() => tight.value && props.types.length > 0);
+const inLine = computed(() => tight.value && props.types.length > 0 && !props.barAction);
 watch(
   () => props.open,
   (open) => {
@@ -276,7 +280,7 @@ const { remember, goBack } = useWayBack(() => switching.opener);
 function takeFocus(event: Event) {
   remember();
   event.preventDefault();
-  if (props.rowAmounts)
+  if (props.rowAmounts || (props.barAction && cameBy.value !== 'keys'))
     focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
   else if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
@@ -314,14 +318,22 @@ function startOver() {
   amountInput.value?.forget();
   written.forget();
   panel()?.scrollTo(0, 0);
-  panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
+  panel()
+    ?.querySelector(
+      '[data-slot="quick-action-body" :inert="props.frozen || (props.busy && props.barAction)"]',
+    )
+    ?.scrollTo(0, 0);
   resumeAmount();
 }
 
 /** Keep the kinds in sight unless they would push the amount below the fold at large text sizes. */
 function showAccount() {
   const sheet = panel();
-  const room = whole.value ? sheet : sheet?.querySelector('[data-slot="quick-action-body"]');
+  const room = whole.value
+    ? sheet
+    : sheet?.querySelector(
+        '[data-slot="quick-action-body" :inert="props.frozen || (props.busy && props.barAction)"]',
+      );
   const account = sheet?.querySelector('[data-slot="quick-action-accounts"]');
   const amount = sheet?.querySelector('[data-slot="quick-action-amount"]');
   if (!room || !account || !amount) return;
@@ -414,12 +426,44 @@ defineExpose({ resumeAmount, startOver, showAccount });
           :animate="sheetUp.animate"
           :transition="sheetUp.transition"
         >
+          <header
+            v-if="props.barAction"
+            data-slot="spend-nav"
+            class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
+          >
+            <button
+              type="button"
+              data-slot="quick-action-close"
+              :aria-label="props.closeLabel"
+              class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -ml-2 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2"
+              @click="emit('update:open', false)"
+            >
+              <XIcon aria-hidden="true" class="size-5" />
+            </button>
+            <DialogTitle data-slot="quick-action-title" class="sr-only outline-none">
+              {{ props.title }}
+            </DialogTitle>
+            <Button
+              data-slot="quick-action-confirm"
+              variant="ghost"
+              class="text-accent h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
+              :disabled="props.waits || Boolean(props.heldBy)"
+              :pending="props.busy"
+              :pending-label="props.busyLabel"
+              @mousedown="byTouch() && $event.preventDefault()"
+              @click="press"
+            >
+              {{ props.confirmLabel }}
+            </Button>
+          </header>
           <div
             data-slot="quick-action-body"
+            :inert="props.frozen || (props.busy && props.barAction)"
             class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:overflow-visible *:shrink-0"
             @keydown.enter="entered"
           >
             <div
+              v-if="!props.barAction"
               data-slot="sheet-grip"
               aria-hidden="true"
               class="bg-muted-foreground/30 mx-auto -mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full group-data-tight/sheet:hidden"
@@ -439,6 +483,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
               class="flex flex-col gap-4 group-data-tight/sheet:flex-row group-data-tight/sheet:flex-wrap group-data-tight/sheet:items-center group-data-tight/sheet:gap-1"
             >
               <header
+                v-if="!props.barAction"
                 class="-mb-3 flex items-start justify-between gap-3 group-data-tight/sheet:order-1 group-data-tight/sheet:mb-0 group-data-tight/sheet:pt-2"
               >
                 <DialogTitle
@@ -649,7 +694,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
             <div class="flex flex-wrap gap-2">
               <slot name="beside" />
               <Button
-                v-if="props.confirmLabel"
+                v-if="props.confirmLabel && !props.barAction"
                 data-slot="quick-action-confirm"
                 size="lg"
                 class="h-auto min-w-0 grow max-w-full whitespace-normal"

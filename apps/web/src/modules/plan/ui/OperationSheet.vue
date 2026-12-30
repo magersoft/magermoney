@@ -3,14 +3,12 @@
  * What the "+" opens (reference slide 13): one sheet, and a segment at the top
  * that says which of the four things is being written. A balance comes first,
  * and is what every opening starts with: the app lives by balances being
- * brought up to date (Q-1). An expense comes last and is called a regular one:
- * first and called just «an expense» it was where people wrote their dinner
- * down, and got an obligation for every month ahead (Q-2).
+ * brought up to date (Q-1). A Spend records one purchase. Recurring expenses belong to Plan.
  *
  * The segment is the whole point of the pattern: picking the kind of operation
  * is part of writing it down, not a menu in front of it.
  *
- * Every kind is a form of its own: a half-typed expense means nothing to a
+ * Every kind is a form of its own: a half-typed spend means nothing to a
  * transfer. A kind that was looked at stays mounted, closed, until the whole
  * sheet is closed, so coming back to it finds what was typed there.
  *
@@ -30,20 +28,23 @@ import SheetFallback from '@/shared/layout/SheetFallback.vue';
 // The other forms can share the closable fallback and the segment switch.
 const loadIncome = retryingImport(() => import('@/modules/income'), 'InflowSheet');
 const loadTransfer = retryingImport(() => import('@/modules/transfers'), 'TransferSheet');
-const loadExpense = retryingImport(() => import('@/modules/expenses'), 'ExpenseSheet');
+const loadSpend = retryingImport(() => import('./spend'), 'SpendSheet');
 const sheets = {
   inflow: useLazyComponent(() => loadIncome().then((m) => m.InflowSheet)),
   transfer: useLazyComponent(() => loadTransfer().then((m) => m.TransferSheet)),
-  expense: useLazyComponent(() => loadExpense().then((m) => m.ExpenseSheet)),
+  spend: useLazyComponent(() => loadSpend().then((m) => m.SpendSheet)),
 };
 const { component: InflowSheet } = sheets.inflow;
 const { component: TransferSheet } = sheets.transfer;
-const { component: ExpenseSheet } = sheets.expense;
+const { component: SpendSheet } = sheets.spend;
 
-const TYPES = ['balance', 'transfer', 'inflow', 'expense'] as const;
+const TYPES = ['balance', 'spend', 'transfer', 'inflow'] as const;
 type OperationType = (typeof TYPES)[number];
 
-const props = withDefaults(defineProps<{ type?: OperationType }>(), { type: 'balance' });
+const props = withDefaults(defineProps<{ type?: OperationType; budgetId?: string | undefined }>(), {
+  type: 'balance',
+  budgetId: undefined,
+});
 const open = defineModel<boolean>('open', { default: false });
 
 const { t } = useI18n();
@@ -54,16 +55,10 @@ const MARKS = {
   balance: { icon: WalletIcon },
   transfer: { icon: ArrowLeftRightIcon },
   inflow: { icon: ArrowDownLeftIcon, tone: 'in' },
-  expense: { icon: ArrowUpRightIcon, tone: 'out' },
+  spend: { icon: ArrowUpRightIcon, tone: 'out' },
 } as const;
-/* One word in the row; that an expense is a regular one is in its name, in the sheet's title and under it (Q-2). */
 const types = computed<KindOption[]>(() =>
-  TYPES.map((value) => ({
-    ...MARKS[value],
-    value,
-    label: t(value === 'expense' ? 'quick.expenseShort' : `quick.types.${value}`),
-    ...(value === 'expense' && { name: t('quick.types.expense') }),
-  })),
+  TYPES.map((value) => ({ ...MARKS[value], value, label: t(`quick.types.${value}`) })),
 );
 const isType = (v: string): v is OperationType => (TYPES as readonly string[]).includes(v);
 function pick(value: string) {
@@ -85,7 +80,7 @@ watch(
       // An explicit choice below always tries, even without a controller.
       if (navigator.onLine !== false || navigator.serviceWorker?.controller) {
         sheets.transfer.load();
-        sheets.expense.load();
+        sheets.spend.load();
       }
     }
     /* Closed, the one on screen is left to give the focus back; the others go with what was typed. */
@@ -142,18 +137,16 @@ const fallback = computed(() => {
     @update:type="pick"
   />
 
-  <ExpenseSheet
-    v-if="ExpenseSheet && seen.has('expense')"
-    :key="`expense-${opening}`"
-    :open="open && type === 'expense'"
+  <SpendSheet
+    v-if="SpendSheet && seen.has('spend')"
+    :key="`spend-${opening}`"
+    :budget-id="props.budgetId"
+    :open="open && type === 'spend'"
     :types="types"
     :type="type"
-    @update:open="show('expense', $event)"
+    @update:open="show('spend', $event)"
     @update:type="pick"
-    @done="
-      written('expense');
-      show('expense', false);
-    "
+    @saved="written('spend')"
   />
 
   <component

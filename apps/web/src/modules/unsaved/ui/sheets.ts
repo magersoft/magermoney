@@ -3,3 +3,4 @@ export { default as UnsavedSheet } from './UnsavedSheet.vue';
 export { RecordBalanceSheet } from '@/modules/accounts';
 export { InflowSheet } from '@/modules/income';
 export { TransferSheet } from '@/modules/transfers';
+export { SpendSheet } from '@/modules/plan';

@@ -81,22 +81,25 @@ const archived = (id: string): Row[] =>
   );
 
 describe('what is typed into each kind', () => {
-  it('offers Subscriptions in a quick expense and sends the category only on confirmation', async () => {
-    await go('expense');
-    const sheet = body().get('[data-testid="expense-form"]');
-    expect(sheet.text()).not.toContain('Обязательный расход');
-    await amount().setValue('10');
-    await field('expense-name').setValue('Музыка');
-    await sheet
-      .findAll('button')
-      .find((b) => b.text() === 'Подписки')!
-      .trigger('click');
-    expect(field('expense-category').element.value).toBe('Подписки');
+  it('opens a purchase without putting a cursor in the amount and sends it from the bar', async () => {
+    await go('spend');
+    expect(document.activeElement).not.toBe(amount().element);
+    expect(body().get('[data-slot="spend-nav"] [data-slot="quick-action-confirm"]').text()).toBe(
+      'Записать',
+    );
+    await field('spend-account').setValue(USD);
+    await amount().setValue('18');
+    expect(body().get('[data-testid="spend-result"]').text()).toContain('82,00');
     expect(writes).toEqual([]);
     await press();
-    expect(writes).toMatchObject([
-      { path: '/expenses', body: { categoryName: 'Подписки', isEssential: false } },
-    ]);
+    await vi.waitFor(() =>
+      expect(writes).toMatchObject([
+        {
+          path: '/spends',
+          body: { accountId: USD, budgetId: null, way: 'debit', amount: '18', currency: 'USD' },
+        },
+      ]),
+    );
   });
 
   it('is kept while the sheet is open, each kind its own', async () => {
@@ -109,9 +112,9 @@ describe('what is typed into each kind', () => {
     await field('transfer-from').setValue(USD);
     await go('inflow');
     await amount().setValue('250');
-    await go('expense');
+    await go('spend');
     await amount().setValue('9,99');
-    await field('expense-name').setValue('Музыка');
+    await field('spend-day').setValue('2026-03-16');
 
     await go('balance');
     expect(amount().element.value).toBe('700');
@@ -122,24 +125,24 @@ describe('what is typed into each kind', () => {
     expect(field('transfer-from').element.value).toBe(USD);
     await go('inflow');
     expect(amount().element.value).toBe('250');
-    await go('expense');
+    await go('spend');
     expect(amount().element.value).toBe('9.99'.replace('.', ','));
-    expect(field('expense-name').element.value).toBe('Музыка');
+    expect(field('spend-day').element.value).toBe('2026-03-16');
     /* One sheet at a time, whatever is kept behind it. */
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   });
 
   it('is kept through the arrows, which pass every kind on the way', async () => {
-    await go('expense');
-    await field('expense-name').setValue('Музыка');
+    await go('spend');
+    await field('spend-day').setValue('2026-03-16');
     const radio = () => body().get('[role="radio"][aria-checked="true"]');
-    await radio().trigger('keydown', { key: 'ArrowRight' });
+    await radio().trigger('keydown', { key: 'ArrowLeft' });
     await flushPromises();
     expect(body().find('[data-testid="balance-form"]').exists()).toBe(true);
     expect(document.activeElement).toBe(radio().element);
-    await radio().trigger('keydown', { key: 'ArrowLeft' });
+    await radio().trigger('keydown', { key: 'ArrowRight' });
     await flushPromises();
-    expect(field('expense-name').element.value).toBe('Музыка');
+    expect(field('spend-day').element.value).toBe('2026-03-16');
     expect(document.activeElement).toBe(radio().element);
   });
 
@@ -157,17 +160,18 @@ describe('what is typed into each kind', () => {
 
   it('puts the cursor in the amount of the kind that is come back to', async () => {
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
-    for (const kind of ['transfer', 'balance', 'expense', 'balance', 'transfer']) {
+    for (const kind of ['transfer', 'balance', 'spend', 'balance', 'transfer']) {
       await go(kind);
-      expect(document.activeElement).toBe(amount().element);
+      if (kind === 'spend') expect(document.activeElement).not.toBe(amount().element);
+      else expect(document.activeElement).toBe(amount().element);
     }
   });
 
   it.each(['Escape', 'the button'])('goes when the sheet is closed by %s', async (by) => {
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     await amount().setValue('700');
-    await go('expense');
-    await field('expense-name').setValue('Музыка');
+    await go('spend');
+    await field('spend-day').setValue('2026-03-16');
     await go('transfer');
     await amount().setValue('15');
     if (by === 'Escape') await body().get('[role="dialog"]').trigger('keydown', { key: 'Escape' });
@@ -181,8 +185,8 @@ describe('what is typed into each kind', () => {
     expect(amount().element.value).toBe('');
     await go('transfer');
     expect(amount().element.value).toBe('');
-    await go('expense');
-    expect(field('expense-name').element.value).toBe('');
+    await go('spend');
+    expect(field('spend-day').element.value).not.toBe('2026-03-16');
   });
 });
 

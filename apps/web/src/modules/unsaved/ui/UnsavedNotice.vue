@@ -112,6 +112,13 @@ function fixed(id: string | undefined) {
       :refused="refused"
       @saved="fixed"
     />
+    <sheets.SpendSheet
+      v-else-if="fixing?.fix.form === 'spend'"
+      v-model:open="formOpen"
+      :draft="fixing.fix.draft"
+      :refused="refused"
+      @saved="fixed"
+    />
     <sheets.TransferSheet
       v-else-if="fixing?.fix.form === 'transfer'"
       v-model:open="formOpen"

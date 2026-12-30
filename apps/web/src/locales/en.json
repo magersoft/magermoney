@@ -1536,6 +1536,7 @@
     "type": "Entry type",
     "expenseShort": "Expense",
     "types": {
+      "spend": "Spend",
       "balance": "Balance",
       "transfer": "Transfer",
       "inflow": "Inflow",
@@ -1686,6 +1687,9 @@
     "reason": {
       "notFound": "Its account, source or entry was deleted.",
       "unreplayable": "This version of the app can’t send it. Enter it again.",
+      "readOnlySpend": "Recording purchases is temporarily disabled. Try again later.",
+      "waitBalance": "Save the balance first, then retry the purchase.",
+      "spendChanged": "The balance changed. Check the amount on the account.",
       "unsentRow": "It corrects an entry that wasn’t saved either.",
       "network": "The server didn’t answer, but it may have saved it already. Look for it in your operations before you remove it.",
       "expired": "It waited on this device too long, and the server may have saved it already. Look for it in your operations before you retry.",

@@ -23,7 +23,7 @@ export const chunkFiles = (): Plugin => ({
       const tabs = ['AccountsScreen', 'PlanPage', 'SavingsPage'].map((name) => file(name + '.vue'));
       return [
         meta('tab-files', tabs.join(' ')),
-        ...['TransferSheet', 'ExpenseSheet', 'InflowSheet'].map((name) =>
+        ...['TransferSheet', 'SpendSheet', 'InflowSheet'].map((name) =>
           meta('sheet-' + name, file(name + '.vue')),
         ),
         meta('sheet-UnsavedSheet', file('unsaved/ui/sheets.ts')),

@@ -21,3 +21,5 @@ export {
 export { CREATE_SPEND_KEY, SPENDS_KEY, type CreateSpendVars } from './offline';
 export { useSpends } from './application/use-spends';
 export { useDistribution } from './application/use-distribution';
+export { useStatement, useLastSpendAccount, useQuickSpend } from './application/use-quick-spend';
+export { wayOn, seenOf } from './application/spend-on-account';

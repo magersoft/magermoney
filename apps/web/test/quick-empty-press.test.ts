@@ -62,14 +62,7 @@ describe('a press on an empty quick form', () => {
     ['balance', [ru.accounts.balance.accountRequired]],
     ['transfer', [ru.transfers.fromRequired, ru.transfers.toRequired, ru.form.amountRequired]],
     ['inflow', [ru.form.amountRequired]],
-    [
-      'expense',
-      [
-        ru.expenses.form.amountRequired,
-        ru.expenses.form.nameRequired,
-        ru.expenses.form.categoryRequired,
-      ],
-    ],
+    ['spend', [ru.form.amountRequired, ru.accounts.balance.accountRequired]],
   ])('marks all that %s needs and sends nothing', async (kind, messages) => {
     await go(kind);
     expect(told()).toEqual([]);
@@ -118,28 +111,9 @@ describe('a press on an empty quick form', () => {
   });
 });
 
-/** «Записать ужин»: there are no one-off purchases here (ADR 0019), and the form has to say so (Q-2). */
-describe('the expense in the "+"', () => {
-  it('is called a regular one everywhere before it is saved', async () => {
-    /* In the row there is room for one word; a screen reader has the whole name there too. */
-    const segment = body().get('[data-testid="segment-expense"]');
-    expect(segment.text()).toBe('Расход');
-    expect(segment.attributes('aria-label')).toBe('Регулярный расход');
-    await go('expense');
-    const sheet = body().get('[data-testid="expense-form"]');
-    expect(sheet.get('h2').text()).toBe('Новый регулярный расход');
-    expect(body().get('[data-slot="quick-action-confirm"]').text()).toBe(
-      'Создать регулярный расход',
-    );
-  });
-
-  it('says where a dinner goes, in the words a screen reader hears on opening', async () => {
-    await go('expense');
-    const sheet = body().get('[data-testid="expense-form"]');
-    const lead = document.getElementById(sheet.attributes('aria-describedby')!);
-    expect(lead?.textContent?.trim()).toBe(ru.expenses.form.quickLead);
-    expect(lead?.textContent).toMatch(/^Регулярный расход/);
-    expect(lead?.textContent).toMatch(/разовые покупки/);
-    expect(lead?.textContent).toMatch(/остаток/);
-  });
+it('offers a purchase in place of a regular expense', async () => {
+  expect(body().get('[data-testid="segment-spend"]').text()).toBe('Трата');
+  expect(body().find('[data-testid="segment-expense"]').exists()).toBe(false);
+  await go('spend');
+  expect(body().get('[role="dialog"] h2').text()).toBe('Трата');
 });

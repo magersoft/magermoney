@@ -65,9 +65,9 @@ describe('QuickActions', () => {
     const segment = body().get('[data-slot="kind-picker"]');
     expect(segment.findAll('[role="radio"]').map((r) => r.attributes('data-value'))).toEqual([
       'balance',
+      'spend',
       'transfer',
       'inflow',
-      'expense',
     ]);
     wrapper.unmount();
   });
@@ -87,7 +87,7 @@ describe('QuickActions', () => {
     wrapper.unmount();
   });
 
-  /* A regular expense left open must not be what the next dinner is typed into (Q-2). */
+  /* A purchase left open must not be what the next dinner is typed into (Q-2). */
   it('is on the balance again the next time it opens, whatever was written last', async () => {
     const { wrapper } = await mountAt(
       QuickActions,
@@ -96,9 +96,9 @@ describe('QuickActions', () => {
       { props: { open: true } },
     );
     await flushPromises();
-    await body().get('[data-testid="segment-expense"]').trigger('click');
+    await body().get('[data-testid="segment-spend"]').trigger('click');
     await flushPromises();
-    expect(body().find('[data-testid="expense-form"]').exists()).toBe(true);
+    expect(body().find('[data-testid="spend-form"]').exists()).toBe(true);
     await wrapper.setProps({ open: false });
     await flushPromises();
     await wrapper.setProps({ open: true });
@@ -122,7 +122,7 @@ describe('QuickActions', () => {
       { props: { open: true } },
     );
     await flushPromises();
-    for (const kind of ['transfer', 'balance', 'expense']) {
+    for (const kind of ['transfer', 'balance', 'spend']) {
       await body().get(`[data-testid="segment-${kind}"]`).trigger('click');
       await flushPromises();
       expect(body().find('[data-slot="quick-action-secondary"]').exists()).toBe(false);
@@ -232,7 +232,7 @@ describe('QuickActions', () => {
     /**
      * It used to draw the reload block at the foot of the page, where the "+"
      * lives, and nothing could take it away: no sheet to close, and the
-     * segment that leads back to an expense was inside the form that never came.
+     * segment that leads back to a spend was inside the form that never came.
      */
     it('says so in a sheet, not at the foot of the page', async () => {
       const { wrapper, warn } = await openOnInflow();
@@ -279,14 +279,14 @@ describe('QuickActions', () => {
       wrapper.unmount();
     });
 
-    /** The segment stays: an expense can still be written down without a reload. */
+    /** The segment stays: a spend can still be written down without a reload. */
     it('keeps the way to the other kinds of operation', async () => {
       const { wrapper } = await openOnInflow();
       await body()
-        .get('[data-testid="sheet-fallback"] [data-testid="segment-expense"]')
+        .get('[data-testid="sheet-fallback"] [data-testid="segment-spend"]')
         .trigger('click');
       await flushPromises();
-      expect(body().find('[data-testid="expense-form"]').exists()).toBe(true);
+      expect(body().find('[data-testid="spend-form"]').exists()).toBe(true);
       expect(body().find('[data-testid="sheet-fallback"]').exists()).toBe(false);
       wrapper.unmount();
     });

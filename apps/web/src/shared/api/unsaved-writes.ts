@@ -509,7 +509,7 @@ function asTyped(write: UnsavedWrite): UnsavedWrite {
   };
 }
 
-function sendUnsaved(
+export function sendUnsaved(
   qc: QueryClient,
   id: string,
   again: (write: UnsavedWrite) => unknown,
