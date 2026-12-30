@@ -33,3 +33,4 @@ export * from './plan-progress.js';
 export * from './same-value.js';
 export * from './goal-funding.js';
 export * from './old-balances.js';
+export * from './income-history.js';
