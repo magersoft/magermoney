@@ -36,13 +36,19 @@ function lastWriteAt(): number {
 /** Kept by the app for itself: there is nowhere to read it again. */
 const OWN: ReadonlySet<unknown> = new Set([OFFLINE_KEY[0], RECEIVED_KEY[0]]);
 
-/** What the device kept, with every answer from before the last write marked as one to read again. */
+/**
+ * What the device kept, with every answer from before the last write marked as one to read
+ * again. One of the same moment may be from before it. One from a time that has not come
+ * yet was dated by a clock that has been put back since, and tells nothing of its age.
+ */
 export function staleBeforeLastWrite(stored: PersistedClient): PersistedClient {
   const at = lastWriteAt();
-  const queries = stored.clientState.queries.map((query) =>
-    query.state.dataUpdatedAt >= at || OWN.has(query.queryKey[0])
+  const now = Date.now();
+  const queries = stored.clientState.queries.map((query) => {
+    const read = query.state.dataUpdatedAt;
+    return (read > at && read <= now) || OWN.has(query.queryKey[0])
       ? query
-      : { ...query, state: { ...query.state, isInvalidated: true } },
-  );
+      : { ...query, state: { ...query.state, isInvalidated: true } };
+  });
   return { ...stored, clientState: { ...stored.clientState, queries } };
 }

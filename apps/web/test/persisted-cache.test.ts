@@ -334,6 +334,7 @@ it('a full navigation after a write cannot restore the old list as fresh', async
  * one from before the write, and by its age alone it is still fresh.
  */
 describe('a page left before what it wrote has reached the device', () => {
+  type Settle = { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
   const key = ['snapshots'];
   /** Writes, and puts back the copy that was there when the write went out. */
   async function writeAndLeave(answer: () => Promise<unknown>) {
@@ -380,8 +381,64 @@ describe('a page left before what it wrote has reached the device', () => {
     expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
+  it.each([
+    ['taken', (settle: Settle) => settle.resolve('closed')],
+    ['refused', (settle: Settle) => settle.reject(new TypeError('Failed to fetch'))],
+  ])('a copy read while the write was on its way is older than its being %s', async (_, end) => {
+    const qc = await persistedClient();
+    let answer!: Settle;
+    const sent = qc
+      .getMutationCache()
+      .build(qc, {
+        mutationFn: () => new Promise((resolve, reject) => (answer = { resolve, reject })),
+        retry: false,
+      })
+      .execute(undefined)
+      .catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    await savedJustNow(qc, key, ['old']);
+    const before = idb.get(STORAGE_KEY)!;
+    await vi.advanceTimersByTimeAsync(SECOND);
+    end(answer);
+    await sent;
+    idb.set(STORAGE_KEY, before);
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryData(key)).toEqual(['old']);
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('a clock put back before the write does not make the older copy a newer one', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, key, ['old']);
+    const before = idb.get(STORAGE_KEY)!;
+    vi.setSystemTime(Date.now() - 20 * SECOND);
+    await qc
+      .getMutationCache()
+      .build(qc, { mutationFn: async () => 'closed' })
+      .execute(undefined);
+    idb.set(STORAGE_KEY, before);
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryData(key)).toEqual(['old']);
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('a copy of the very moment of the write is one to read again', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, key, ['old']);
+    localStorage.setItem('lastWriteAt', String(qc.getQueryState(key)!.dataUpdatedAt));
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   it('what was read after the write is as fresh as it was', async () => {
     const { qc } = await writeAndLeave(async () => 'closed');
+    await vi.advanceTimersByTimeAsync(SECOND);
     await savedJustNow(qc, key, ['old', 'closed']);
 
     const reopened = await persistedClient();

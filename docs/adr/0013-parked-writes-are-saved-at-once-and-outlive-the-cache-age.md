@@ -75,7 +75,8 @@ answer lost, and a repeat would write a second row.
 - A page left within them after a write that was answered finds the lists from
   before it, less than a minute old. They are not taken for fresh: the time of
   the last write is kept in `localStorage`, which is written on the spot, and
-  what is older than that is read again (`shared/api/last-write.ts`, TASK-211).
+  what is not newer than that is read again, and so is an answer dated later
+  than now, by a clock put back since (`shared/api/last-write.ts`, TASK-211).
 - A parked write and the unsaved list leave the device only through sign-out,
   another account signing in (ADR 0011), the person's own choice in the list,
   or the server's answer. The age limit no longer removes them. This supersedes
