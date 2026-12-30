@@ -529,6 +529,8 @@ test('an edit that lands after a newer one of the same person changes nothing (A
   await server.silent(1);
   await pass(page, LET_GO + 1000);
   await expect(page.getByText(MAYBE)).toBeVisible();
+  // The notice of the wait lies over the button until it has slid away.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await target.fill('700');
   await page.getByTestId('form-submit').click();
   await expect(page.getByTestId('form-submit')).toHaveCount(0);
