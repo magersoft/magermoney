@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import { bindAmountPrivacy } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
@@ -109,7 +110,10 @@ interface Draft {
   recordedAt?: string;
   note?: string | null;
 }
-function mountSheet(fetch: Fetch, props: { entry?: typeof entry; draft?: Draft } = { entry }) {
+function mountSheet(
+  fetch: Fetch,
+  props: { entry?: typeof entry; draft?: Draft; closing?: boolean } = { entry },
+) {
   return mount(RecordBalanceSheet, {
     props: { accountId: acc.id, open: true, ...props },
     global: {
@@ -122,6 +126,14 @@ function mountSheet(fetch: Fetch, props: { entry?: typeof entry; draft?: Draft }
             }),
           },
         ],
+        ...('closing' in props
+          ? [
+              createRouter({
+                history: createMemoryHistory(),
+                routes: [{ path: '/', component: { render: () => null } }],
+              }),
+            ]
+          : []),
         createI18n({ legacy: false, locale: 'ru', messages: { ru } }),
       ],
       provide: { [API_KEY as unknown as string]: { fetch } },
@@ -618,6 +630,61 @@ describe('RecordBalanceSheet while amounts are hidden', () => {
     expect(ask).toHaveBeenCalledOnce();
     expect(dialog().exists()).toBe(false);
     expect(deletes(fetch)).toHaveLength(0);
+    w.unmount();
+  });
+});
+
+describe('asking what a balance paid for', () => {
+  const b = {
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'Продукты',
+    currency: 'RUB',
+    monthlyLimit: '500',
+    icon: null,
+    activeFrom: '2025-01-01',
+    activeTo: null,
+  };
+  function replies(budgets: object[] = [b], fell: string | null = '120', replay = false): Fetch {
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/me/currencies') return currencies();
+      if (path === '/budgets') return json(budgets);
+      if (path === '/accounts') return json([{ ...acc, balance: '1412.90', hasSpends: false }]);
+      if (init?.method === 'POST') {
+        const res = json({ ...entry, amount: '1292.90', version: '8', fell }, 201);
+        if (replay) res.headers.set('Idempotent-Replayed', 'true');
+        return res;
+      }
+      return json([]);
+    });
+  }
+  async function write(fetch: Fetch, closing = false) {
+    const w = mountSheet(fetch, { closing });
+    onTestFinished(() => w.unmount());
+    await flushPromises();
+    await amountInput().setValue('1292,90');
+    await confirm().trigger('click');
+    await vi.waitFor(() => expect(w.emitted('saved')).toBeTruthy(), { timeout: 5000 });
+    await flushPromises();
+    return w;
+  }
+  it('offers active budgets even if nobody marked a spending account', async () => {
+    const w = await write(replies());
+    await vi.waitFor(() => expect(body().find('[data-testid="distribution"]').exists()).toBe(true));
+    expect(w.emitted('update:open')).toBeUndefined();
+    expect(body().text()).toContain('Продукты');
+    expect(body().get('[data-testid="recorded-line"]').text()).toMatch(/1\s292,90/);
+    w.unmount();
+  });
+  it.each([
+    ['no budget', [], '120', false, false],
+    ['ended', [{ ...b, activeTo: '2025-12-01' }], '120', false, false],
+    ['closing', [b], '120', true, false],
+    ['replayed', [b], '120', false, true],
+    ['old or higher', [b], null, false, false],
+  ] as const)('closes as before for %s', async (_, budgets, fall, closing, replay) => {
+    const w = await write(replies([...budgets], fall, replay), closing);
+    expect(w.emitted('update:open')).toEqual([[false]]);
+    expect(body().find('[data-testid="distribution"]').exists()).toBe(false);
     w.unmount();
   });
 });

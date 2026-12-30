@@ -70,6 +70,19 @@ function answer(go: boolean): void {
   move();
 }
 
+// A sheet can be dismissed without a router navigation.
+function ask(move: () => void) {
+  if (!props.when()) return move();
+  remember();
+  asked.value++;
+  asking.value = true;
+  leave = () => {
+    leaving = false;
+    move();
+  };
+}
+defineExpose({ ask });
+
 /** The address the person is let through to. */
 let through: string | undefined;
 function letThrough(to: string): true {

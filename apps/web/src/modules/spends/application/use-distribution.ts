@@ -1,0 +1,30 @@
+import { useQueryClient } from '@tanstack/vue-query';
+import { SpendDtoSchema, type SpendsFromBalanceInput } from '@magermoney/contracts';
+import { ACCOUNTS_KEY } from '@/modules/accounts';
+import { BUDGETS_KEY } from '@/modules/budgets';
+import { useApi, useOwnerId } from '@/shared/api/use-api';
+import { listOf, parse, sendAs } from '@/shared/api/client';
+import { useIntent, idempotencyHeaders } from '@/shared/api/idempotency';
+import { rereadAll } from '@/shared/api/refreshed';
+
+/** Never queued. The original intent survives an unanswered request. */
+export function useDistribution() {
+  const client = useQueryClient();
+  const api = sendAs(useApi(), useOwnerId()());
+  const intent = useIntent<SpendsFromBalanceInput>('spends/from-balance');
+  return async (input: SpendsFromBalanceInput) => {
+    const saved = await intent.send(input, async (key, body) =>
+      parse(
+        await api.fetch('/spends/from-balance', {
+          method: 'POST',
+          headers: idempotencyHeaders(key),
+          body: JSON.stringify(body),
+        }),
+        listOf(SpendDtoSchema),
+      ),
+    );
+    // The first spend changes hasSpends. The account prefix also refreshes spend lists.
+    void rereadAll(client, saved, undefined, BUDGETS_KEY, ACCOUNTS_KEY);
+    return saved;
+  };
+}

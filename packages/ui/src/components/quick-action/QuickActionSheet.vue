@@ -71,6 +71,8 @@ const props = withDefaults(
     description?: string;
     /** Ask for an account on its own before showing the fields that depend on it. */
     awaitingAccount?: boolean;
+    /** The amounts belong to the rows instead of one main field. */
+    rowAmounts?: boolean;
     /** The exact decimal string being typed. */
     amount: string;
     amountLabel: string;
@@ -270,7 +272,9 @@ const { remember, goBack } = useWayBack(() => switching.opener);
 function takeFocus(event: Event) {
   remember();
   event.preventDefault();
-  if (cameBy.value === 'keys')
+  if (props.rowAmounts)
+    focusName(panel()?.querySelector<HTMLElement>('[data-slot="quick-action-title"]'));
+  else if (cameBy.value === 'keys')
     panel()?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
   else if (!props.awaitingAccount && cameBy.value === 'typing') amountField()?.focus();
   else if (!props.awaitingAccount && (!props.types.length || cameBy.value) && mayPutCursor())
@@ -496,7 +500,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
               and its code after it where the sign is not enough.
             -->
             <FormField
-              v-if="!props.awaitingAccount"
+              v-if="!props.awaitingAccount && !props.rowAmounts"
               data-slot="quick-action-amount"
               :label="props.amountLabel"
               required
@@ -584,7 +588,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
             </FormField>
 
             <QuickAmountGrid
-              v-if="!props.awaitingAccount"
+              v-if="!props.awaitingAccount && !props.rowAmounts"
               :amounts="props.quickAmounts"
               :code="props.code"
               :scale="props.scale"
@@ -636,6 +640,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
             <div class="flex flex-wrap gap-2">
               <slot name="beside" />
               <Button
+                v-if="props.confirmLabel"
                 data-slot="quick-action-confirm"
                 size="lg"
                 class="h-auto min-h-12 min-w-0 grow max-w-full basis-40 py-2 whitespace-normal"

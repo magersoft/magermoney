@@ -215,6 +215,7 @@ export function useRecordedInPlace(open: () => boolean, told: (id: string | numb
   );
 
   return {
+    clear,
     last: computed(() => last.value),
     outcome: computed(() => outcome.value),
     undoing: computed(() => undoing.value),

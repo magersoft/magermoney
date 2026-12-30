@@ -153,6 +153,7 @@ function record(id: string) {
     <RecordBalanceSheet
       v-if="recording !== null"
       v-model:open="sheetOpen"
+      closing
       :account-id="recording"
     />
   </div>

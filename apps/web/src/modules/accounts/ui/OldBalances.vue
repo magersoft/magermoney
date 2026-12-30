@@ -97,11 +97,11 @@ function start(id: string) {
   listOpen.value = false;
   roundOpen.value = true;
 }
-function next() {
+function next(finish: () => boolean) {
   if (current.value) over.add(current.value);
   const waiting = turns.value.find((id) => !over.has(id) && old.value.some((a) => a.id === id));
   if (waiting) current.value = waiting;
-  else roundOpen.value = false;
+  else if (!finish()) roundOpen.value = false;
 }
 
 const updated = useUpdatedWords();

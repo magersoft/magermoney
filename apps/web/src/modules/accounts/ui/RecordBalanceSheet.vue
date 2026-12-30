@@ -53,7 +53,9 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { onlineManager } from '@tanstack/vue-query';
+import { useApi } from '@/shared/api/use-api';
+import { canAsk, type Distribution } from '../application/distribution';
+import { onlineManager, useQueryClient } from '@tanstack/vue-query';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
   announce,
@@ -123,6 +125,7 @@ const props = defineProps<{
   refused?: RefusedWrite;
   /** One of several accounts gone through in a row; `accountId` changes while it is open. */
   round?: boolean;
+  closing?: boolean;
 }>();
 const emit = defineEmits<{
   'update:open': [open: boolean];
@@ -130,7 +133,7 @@ const emit = defineEmits<{
   /** The balance went out, or was parked to go out: whoever opened the sheet with a draft can let that one go. */
   saved: [refused?: string];
   /** In a round: this account is written, unchanged or passed over. */
-  next: [];
+  next: [finish: () => boolean];
   /** In a round: the record of this account is taken back, so its balance is as old as it was. */
   undone: [accountId: string];
 }>();
@@ -188,6 +191,38 @@ const heldBy = computed(() => {
   if (unread.value) return t('accounts.balance.accountsProblem');
   return gone.value && !choosing.value ? t('accounts.balance.accountGone') : undefined;
 });
+const client = useQueryClient();
+const api = useApi();
+const questions: Distribution[] = [];
+const step = ref(-1);
+const DistributionSheet = shallowRef<typeof import('./balance-questions').BalanceDistribution>();
+const currentQuestion = computed(() => (step.value < 0 ? undefined : questions[step.value]));
+const correction = shallowRef<{ accountId: string; entry?: BalanceEntryDto }>();
+function finish() {
+  if (!questions.length) return false;
+  last.clear();
+  step.value = 0;
+  return true;
+}
+function advance() {
+  if (step.value + 1 < questions.length) step.value++;
+  else emit('update:open', false);
+}
+function undoRound(id: string) {
+  const at = questions.findIndex((q) => q.account.id === id);
+  if (at >= 0) questions.splice(at, 1);
+  emit('undone', id);
+}
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) {
+      questions.length = 0;
+      step.value = -1;
+      correction.value = undefined;
+    }
+  },
+);
 const sheet = useTemplateRef<InstanceType<typeof QuickActionSheet>>('sheet');
 const list = useTemplateRef<InstanceType<typeof AccountPick>>('list');
 async function pick(id: string, keyboard = false) {
@@ -496,15 +531,35 @@ async function submit() {
       };
     } else {
       const made = await record(id, activeAt ? { ...input, activeAt } : input);
+      if (
+        here() &&
+        props.open &&
+        !props.closing &&
+        !props.draft &&
+        !props.refused &&
+        account.value &&
+        canAsk(made, accounts.value)
+      ) {
+        // A missing file or list must never turn a saved balance into a failed write.
+        const target = account.value;
+        try {
+          const part = await import('./balance-questions');
+          const offered = await part.offer(client, api, target, made);
+          if (offered && here() && props.open) {
+            DistributionSheet.value = part.BalanceDistribution;
+            questions.push(offered);
+          }
+        } catch {
+          // The usual confirmation below still offers Undo.
+        }
+      }
       const recorded: Recorded =
         made === 'parked'
           ? { parked: true, what }
           : { parked: false, what, undo: undoOf(made), instead: correctInstead(made) };
       /* Told in the sheet for as long as it is open, and in a toast once the round is over. */
       tell = () =>
-        props.round && props.open
-          ? last.tell(recorded, () => emit('undone', id))
-          : written(recorded);
+        props.round && props.open ? last.tell(recorded, () => undoRound(id)) : written(recorded);
     }
     hold.done();
     /* The sheet is not on its way out: the next account needs the button. */
@@ -512,9 +567,10 @@ async function submit() {
     emit('saved', sentFor);
     if (props.round) {
       tell();
-      if (here()) emit('next');
+      if (here()) emit('next', finish);
       return;
     }
+    if (here() && props.open && finish()) return;
     if (here()) emit('update:open', false);
     tell();
   } catch (e) {
@@ -597,7 +653,7 @@ function undoLast(event: MouseEvent) {
   if (event.detail === 0) sheet.value?.resumeAmount();
 }
 function skip() {
-  if (!busy.value && !tooSoon()) emit('next');
+  if (!busy.value && !tooSoon()) emit('next', finish);
 }
 const deleting = ref(false);
 async function del(entry: BalanceEntryDto) {
@@ -630,7 +686,24 @@ function openSaved() {
 </script>
 
 <template>
+  <RecordBalanceSheet
+    v-if="correction && props.open"
+    v-bind="correction"
+    open
+    @update:open="emit('update:open', $event)"
+  />
+  <DistributionSheet
+    v-else-if="currentQuestion && props.open"
+    :key="currentQuestion.entry.id"
+    :question="currentQuestion"
+    :position="step + 1"
+    :count="questions.length"
+    @next="advance"
+    @close="emit('update:open', false)"
+    @correct="correction = $event"
+  />
   <QuickActionSheet
+    v-else
     ref="sheet"
     :open="props.open"
     :title="entry ? t('accounts.balance.editTitle') : t('accounts.balance.title')"

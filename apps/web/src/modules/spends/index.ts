@@ -19,3 +19,5 @@ export {
   type SpendAnswer,
 } from './application/spend-on-account';
 export { CREATE_SPEND_KEY, SPENDS_KEY, type CreateSpendVars } from './offline';
+export { useSpends } from './application/use-spends';
+export { useDistribution } from './application/use-distribution';

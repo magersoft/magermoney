@@ -36,8 +36,10 @@ const title = computed(() => {
       class="grid min-h-11 min-w-0 grow basis-40 content-center text-sm break-words"
     >
       <template v-if="line.last.value">
-        <span class="text-muted-foreground">{{ title }}</span>
-        <span class="text-ink">{{ line.last.value.what() }}</span>
+        <span v-if="!$slots.record" class="text-muted-foreground">{{ title }}</span>
+        <span class="text-ink"
+          ><slot name="record">{{ line.last.value.what() }}</slot></span
+        >
       </template>
       <span v-else class="text-muted-foreground"><slot /></span>
     </p>
