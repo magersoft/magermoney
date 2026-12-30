@@ -10,6 +10,7 @@ import { IDEMPOTENCY_KEY_HEADER } from '@magermoney/contracts';
 import './fixtures/change-question.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { lateAnswers } from '../src/shared/api/late-answers.js';
+import { claimJustClosed } from '../src/modules/savings/application/just-closed.js';
 import CloseMonthPage from '../src/modules/savings/ui/CloseMonthPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import ru from '../src/locales/ru.json';
@@ -517,6 +518,30 @@ describe('CloseMonthPage — the result', () => {
       if (failure) expect(lateAnswers.value[0]!.failure).toMatchObject(failure);
       else expect(lateAnswers.value[0]!.failure).toBeUndefined();
       expect(router.currentRoute.value.path).toBe('/');
+    },
+  );
+
+  it.each([true, false])(
+    'is told as closed once after a repeat, by the month itself if the list was read: %s',
+    async (isRead) => {
+      let closed = false;
+      const { wrapper, router } = await open('/close?step=result', november, (path, init) => {
+        if (path !== '/snapshots') return undefined;
+        if (init?.method === 'POST') {
+          closed = true;
+          const answer = json(novemberClosed, 201);
+          answer.headers.set('Idempotent-Replayed', 'true');
+          return answer;
+        }
+        if (!closed) return undefined;
+        return isRead ? json([...november.snapshots, novemberClosed]) : json({}, 500);
+      });
+      await wrapper.get('[data-testid="close-submit"]').trigger('click');
+      await flushPromises();
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/results/2026-11'));
+      expect(claimJustClosed('2026-11')).toBe(isRead);
+      expect(lateAnswers.value).toHaveLength(isRead ? 0 : 1);
+      wrapper.unmount();
     },
   );
 

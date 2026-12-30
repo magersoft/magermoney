@@ -22,6 +22,7 @@ import { AppCurrencySelect } from '@/modules/currencies';
 import { useOnline } from '@/shared/api/online';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import { isTold } from '@/shared/api/late-answers';
 import { SavedBefore, useWriteHold, useRecorded } from '@/shared/forms';
 import { formatMoney } from '@/shared/money/format';
 import { useDeleteExpense } from '../application/use-expense-mutations';
@@ -77,7 +78,9 @@ async function submit() {
     const made = await expense.save();
     hold.done();
     emit('done');
-    if (made) written({ parked: false, what: wordsFor(made), undo: () => remove(made) });
+    /* What the app has told of cannot be undone from here either: nobody knows what it is now. */
+    if (made && !isTold(made))
+      written({ parked: false, what: wordsFor(made), undo: () => remove(made) });
   } catch (e) {
     letGo();
     if (hold.leftWith(e)) return;

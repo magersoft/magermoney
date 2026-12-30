@@ -77,7 +77,7 @@ import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { RecordChangedError } from '@/shared/api/edits';
 import { SavedBeforeError } from '@/shared/api/idempotency';
-import { tellsLate } from '@/shared/api/late-answers';
+import { isTold, tellsLate } from '@/shared/api/late-answers';
 import { ChangedElsewhere, useWriteHold } from '@/shared/forms';
 import { useOnline } from '@/shared/api/online';
 import {
@@ -260,7 +260,7 @@ async function submit() {
     } else {
       const closed = await closeMonth.close({ month: m, comment: trimmed.value || null });
       if (gone) return tell(undefined, closed);
-      markJustClosed(monthKey(m));
+      if (!isTold(closed)) markJustClosed(monthKey(m));
     }
     /* A next screen that did not load is the router's to tell, and not a failed close. */
     await router

@@ -21,6 +21,7 @@ import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useNewRecordCurrency } from '@/modules/rates';
 import type { MarkColor } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { isTold } from '@/shared/api/late-answers';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { useCreateAsset, useUpdateAsset } from '../application/use-asset-mutations';
@@ -103,7 +104,7 @@ async function submit() {
       ? await draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
       : await draft.send(() => create(input));
     /* Nothing touched, nothing written: nothing to say. */
-    if (saved && !draft.left())
+    if (saved && !draft.left() && !isTold(saved))
       toast.success(id ? t('assets.form.saved') : t('assets.form.created'));
     await draft.leave({ name: 'asset', params: { id: saved?.id ?? id } });
   } catch (e) {

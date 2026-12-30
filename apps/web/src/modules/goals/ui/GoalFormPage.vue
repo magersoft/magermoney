@@ -35,6 +35,7 @@ import {
 } from '@magermoney/domain';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { isTold } from '@/shared/api/late-answers';
 import MarkField from '@/shared/marks/MarkField.vue';
 import { EntityForm, FormSection, useDraft, useEdited, useFormCheck } from '@/shared/forms';
 import { useCreateGoal, useUpdateGoal } from '../application/use-goal-mutations';
@@ -288,7 +289,7 @@ async function submit() {
         );
     /* Nothing touched, nothing written: nothing to say. */
     if (saved && !draft.left() && rule.value && !saved.targetRule) toast.error(t('goals.oldRule'));
-    else if (saved && !draft.left())
+    else if (saved && !draft.left() && !isTold(saved))
       toast.success(id ? t('goals.form.saved') : t('goals.form.created'));
     await draft.leave({ name: 'goal', params: { id: saved?.id ?? id } });
   } catch (e) {

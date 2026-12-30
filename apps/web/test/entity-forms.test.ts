@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { onlineManager, QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
-import { AccountColorPicker, CountrySelect } from '@magermoney/ui';
+import { AccountColorPicker, announce, CountrySelect, useToast } from '@magermoney/ui';
 import { finishWriting, halfWrite } from '@magermoney/ui/test/half-written';
 import ru from '../src/locales/ru.json';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -13,6 +13,7 @@ import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
 import IncomeSourceFormPage from '../src/modules/income/ui/IncomeSourceFormPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
+import { lateAnswers } from '../src/shared/api/late-answers.js';
 import { pickCurrency } from './fixtures/currency-picker.js';
 import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { sourceDto } from './fixtures/income.js';
@@ -27,7 +28,7 @@ import { acc, apiOf, cur, json, mountAt, profile } from './fixtures/income-mount
 vi.mock('@magermoney/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magermoney/ui')>();
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
-  return { ...actual, useToast: () => ({ toast }) };
+  return { ...actual, announce: vi.fn(actual.announce), useToast: () => ({ toast }) };
 });
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -497,6 +498,62 @@ describe('with no connection', () => {
       timeout: 3000,
     });
     expect(writes).toHaveLength(1);
+  });
+});
+
+/*
+ * TASK-212. The answer to a repeat is not news, so its list is read first. Where that
+ * cannot be, the app says that the record is saved and when the list will have it.
+ */
+describe('a save that a repeat has confirmed', () => {
+  async function confirmed(form: Form, list: () => Response) {
+    const said = [vi.mocked(announce), vi.mocked(useToast().toast.success)];
+    for (const one of said) one.mockClear();
+    lateAnswers.value = [];
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const key = [form.list.slice(1)];
+    client.setQueryDefaults(key, {
+      queryFn: () => (list().ok ? [form.row] : Promise.reject(new Error())),
+    });
+    client.setQueryData(key, [form.row]);
+    const writes: Record<string, unknown>[] = [];
+    const { router } = await open(form, form.fresh.path, {
+      client,
+      writes,
+      answers: [
+        () => {
+          const answer = json({ ...form.row, id: ID }, 201);
+          answer.headers.set('Idempotent-Replayed', 'true');
+          return answer;
+        },
+      ],
+      routes: (path) =>
+        writes.length > 0 && path.split('?')[0] === form.list ? list() : undefined,
+    });
+    await form.fresh.fill();
+    await submit(form);
+    await vi.waitFor(() => expect(router.currentRoute.value.path).not.toBe(form.fresh.path));
+    mounted!.unmount();
+    mounted = undefined;
+    return {
+      byForm: said.flatMap((one) => one.mock.calls).filter(([words]) => words !== ''),
+      byApp: lateAnswers.value,
+    };
+  }
+
+  it.each(FORMS)('is told by the app alone while its list is not read — $thing', async (form) => {
+    const { byForm, byApp } = await confirmed(form, () => json({}, 500));
+    expect(byApp).toHaveLength(1);
+    expect(byApp[0]!.unlisted!.value).toBe(true);
+    expect(byForm).toEqual([]);
+  });
+
+  it.each(FORMS)('is told by the form once its list is read — $thing', async (form) => {
+    const { byForm, byApp } = await confirmed(form, () => json([form.row]));
+    expect(byApp).toEqual([]);
+    expect(byForm).toHaveLength(1);
   });
 });
 

@@ -14,6 +14,8 @@ import ru from '../src/locales/ru.json' with { type: 'json' };
 import { useWriteWords } from '../src/app/write-words.js';
 import { ApiError, NotSentError } from '../src/shared/api/client.js';
 import { DeletionUnknownError, REREAD_FOR, useDeletion } from '../src/shared/api/deletion.js';
+import { markReplayed } from '../src/shared/api/replayed.js';
+import { reread } from '../src/shared/api/refreshed.js';
 import { SavedBeforeError } from '../src/shared/api/idempotency.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { lateAnswers, tellLate } from '../src/shared/api/late-answers.js';
@@ -388,6 +390,36 @@ describe('how a write ended after its form was let go of', () => {
     expect(toast.dismiss).not.toHaveBeenCalled();
     expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
   });
+
+  /* By the very answer, all the way through the form: a copy of it would be told of twice. */
+  it.each([true, false])(
+    'says it once of what a form has sent, the form left: %s',
+    async (gone) => {
+      qc.setDefaultOptions({ queries: { retry: false } });
+      qc.setQueryDefaults(['budgets'], { queryFn: () => Promise.reject(new Error()) });
+      qc.setQueryData(['budgets'], []);
+      inScope(useWriteWords);
+      const draft = inScope(() => useDraft('budget', { name: '' }));
+      const budget = { id: 'b' };
+      markReplayed(budget);
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const sent = draft.send(async () => {
+        await answered;
+        await reread(qc, budget, null, { answered: [['budgets']] });
+        return budget;
+      });
+      if (gone) mounted.pop()!.unmount();
+      answer();
+      await pass(1);
+      await sent;
+      await nextTick();
+
+      expect(toast).toHaveBeenCalledTimes(1);
+      expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
+      if (!gone) expect(draft.taken()).toBe(false);
+    },
+  );
 
   it.each([true, false])(
     'tells of a late change of another budget next to one that is saved, its list unread: %s',

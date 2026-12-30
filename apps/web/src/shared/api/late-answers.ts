@@ -84,6 +84,14 @@ export function tellsLate(
   };
 }
 
+/**
+ * Whether the app has told by itself that this very answer is saved: a list that could not
+ * be read has to be explained, and only the app does. What wrote it says nothing more then.
+ */
+const toldOf = new WeakSet<object>();
+export const isTold = (answer: unknown): boolean =>
+  typeof answer === 'object' && answer !== null && toldOf.has(answer);
+
 /** The same for a record that is saved and that its list does not show yet (`reread`). */
 export function tellsUnlisted(
   kind: WriteKind,
@@ -91,7 +99,9 @@ export function tellsUnlisted(
 ): (unlisted: Readonly<Ref<boolean>>) => void {
   const from = account;
   return (unlisted) => {
-    if (from === account) tellLate({ kind, unlisted, answer });
+    if (from !== account) return;
+    if (typeof answer === 'object' && answer !== null) toldOf.add(answer);
+    tellLate({ kind, unlisted, answer });
   };
 }
 

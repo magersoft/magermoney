@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import { defineComponent, h, ref, type Component } from 'vue';
 import type { Router } from 'vue-router';
 import QuickActions from '../src/app/QuickActions.vue';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
 import ValuationSheet from '../src/modules/assets/ui/ValuationSheet.vue';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
+import { lateAnswers } from '../src/shared/api/late-answers.js';
 import ru from '../src/locales/ru.json';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
@@ -76,8 +78,8 @@ const fetch: typeof routes = async (path, init) => {
   if (init?.method && init.method !== 'GET') for (let i = 0; i < 3; i++) await task();
   return answered;
 };
-const mountSheet = async (sheet: Component, props: object) => {
-  const mounted = await mountAt(sheet, '/', fetch, { props } as never);
+const mountSheet = async (sheet: Component, props: object, client?: QueryClient) => {
+  const mounted = await mountAt(sheet, '/', fetch, { props } as never, false, client);
   wrapper = mounted.wrapper as unknown as VueWrapper;
   router = mounted.router;
   await flushPromises();
@@ -147,8 +149,9 @@ const KINDS: { kind: string; sheet?: Component; paths: string[]; fill: () => Pro
       },
     },
   ];
-async function open(kind: (typeof KINDS)[number]) {
-  await mountSheet(kind.sheet ?? QuickActions, { open: true });
+let client: QueryClient | undefined;
+async function open(kind: (typeof KINDS)[number], client?: QueryClient) {
+  await mountSheet(kind.sheet ?? QuickActions, { open: true }, client);
   if (!kind.sheet) {
     await body().get(`[data-testid="segment-${kind.kind}"]`).trigger('click');
     await vi.waitFor(() =>
@@ -294,5 +297,57 @@ describe('a sheet that stays until its parent closes it', () => {
       await task();
     }
     expect(writes).toHaveLength(1);
+  });
+});
+
+/*
+ * TASK-212. The answer to a repeat is not news, so its list is read first. Where that
+ * cannot be, the app says that the record is saved and when the list will have it.
+ */
+describe.each([
+  {
+    what: 'an expense',
+    list: ['expenses'],
+    fill: () => open(KINDS[3]!, client),
+  },
+  {
+    what: 'a valuation',
+    list: ['assets', USD, 'valuations'],
+    fill: async () => {
+      const props = { open: true, assetId: USD, currency: 'USD', scale: 2 };
+      await mountSheet(ValuationSheet, props, client);
+      await amount().setValue('10');
+    },
+  },
+])('$what that a repeat has confirmed', ({ list, fill }) => {
+  const save = async (read: () => Promise<object[]>) => {
+    lateAnswers.value = [];
+    toast.success.mockClear();
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    client.setQueryDefaults(list, { queryFn: read });
+    client.setQueryData(list, []);
+    refuse = (write) => {
+      const again = answer(write);
+      again.headers.set('Idempotent-Replayed', 'true');
+      return again;
+    };
+    await fill();
+    confirm().element.click();
+    for (let i = 0; i < 20; i++) await task();
+    expect(writes).toHaveLength(1);
+    return [...said(toast), ...said(toast.success)];
+  };
+
+  it('is told by the app alone while its list is not read', async () => {
+    expect(await save(() => Promise.reject(new Error()))).toEqual([]);
+    expect(lateAnswers.value).toHaveLength(1);
+    expect(lateAnswers.value[0]!.unlisted!.value).toBe(true);
+  });
+
+  it('is told by its sheet once the list is read', async () => {
+    expect(await save(() => Promise.resolve([]))).toHaveLength(1);
+    expect(lateAnswers.value).toEqual([]);
   });
 });

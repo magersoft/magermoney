@@ -74,6 +74,21 @@ async function hear(page: Page) {
   return () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
 }
 
+/** Every notice that was put up, whether it is still there or not. */
+async function noticesOf(page: Page) {
+  await page.evaluate(() => {
+    const notices = new Set<Element>();
+    Object.assign(window, { notices });
+    new MutationObserver(() => {
+      for (const one of document.querySelectorAll('[data-sonner-toast]')) notices.add(one);
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  return () =>
+    page.evaluate(() =>
+      [...(window as unknown as { notices: Set<Element> }).notices].map((one) => one.textContent),
+    );
+}
+
 test('a repeat that is answered as the first try was shows what the record is now', async ({
   page,
   person,
@@ -245,6 +260,56 @@ test('a repeat is in no list and in no total while the list cannot be read', asy
   await expect(page.locator('main')).not.toContainText('Before');
   expect(post.tries()).toBe(2);
 });
+
+const WAITED = [
+  {
+    what: 'a goal',
+    list: 'goals',
+    at: '/goals/new',
+    fill: async (page: Page) => {
+      await field(page, 'goal-name').fill('Before');
+      await field(page, 'goal-target').fill('500');
+    },
+    then: /\/goals\/[0-9a-f-]{36}$/,
+    words: 'Цель: запись сохранена',
+  },
+  {
+    what: 'a budget',
+    list: 'budgets',
+    at: '/plan/budgets/new',
+    fill: fillBudget,
+    then: /\/plan\?tab=budgets$/,
+    words: 'Бюджет: запись сохранена',
+  },
+];
+for (const { what, list, at, fill, then, words } of WAITED)
+  test(`${what} saved by a repeat is confirmed once to whoever waited in the form, its list unread`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    await enter(page, person, at);
+    await fill(page);
+    const url = `${environment.api}/${list}`;
+    const post = await loseFirst(page, url, () => Promise.resolve());
+    await page.route(url, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } })
+        : route.fallback(),
+    );
+    const heard = await hear(page);
+    const notices = await noticesOf(page);
+    await page.getByTestId('form-submit').click();
+    await expect(page).toHaveURL(then, { timeout: 30_000 });
+    expect(post.replayed).toEqual(['true']);
+
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByText('Список обновится')).toBeVisible();
+    /* Long enough for a second one, to be seen or to be heard. */
+    await page.waitForTimeout(1500);
+    expect(await notices()).toEqual([expect.stringContaining(words)]);
+    expect(await heard()).toEqual(['Создаём…']);
+  });
 
 test('a late change of one budget is told while another one is still said to be saved', async ({
   page,

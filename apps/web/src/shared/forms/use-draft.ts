@@ -2,7 +2,7 @@ import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef } from
 import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { isUnanswered } from '@/shared/api/client';
 import type { RecordChangedError, SeenRecord } from '@/shared/api/edits';
-import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
+import { isTold, tellsLate, type WriteKind } from '@/shared/api/late-answers';
 import { useWriteWait } from '@/shared/api/use-write-wait';
 import { useAfterSave } from './after-save';
 
@@ -213,8 +213,9 @@ export function useDraft<T extends object>(
     const tell = tellsLate(kind);
     try {
       const outcome = await write();
-      taken = outcome !== 'parked';
-      if (gone && !open && taken) tell(undefined, outcome);
+      const written = outcome !== 'parked';
+      taken = written && !isTold(outcome);
+      if (gone && !open && written) tell(undefined, outcome);
       return outcome;
     } catch (error) {
       if (gone && !open) tell(error);
@@ -267,7 +268,7 @@ export function useDraft<T extends object>(
     held: computed(() => sending.value || saved.value),
     /** The person is not here any more. What the form says of a save, the app has said for it. */
     left: () => gone,
-    /** Whether a save has been answered, for whoever is to hear of it. */
+    /** Whether a save has been answered, for whoever is to hear of it, and the app has not told. */
     taken: () => taken,
     maybeSaved: computed(() => sending.value || unanswered.value),
     touched,

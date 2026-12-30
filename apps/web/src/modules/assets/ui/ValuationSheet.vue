@@ -19,6 +19,7 @@ import {
 import { Decimal } from '@magermoney/domain';
 import { errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
+import { isTold } from '@/shared/api/late-answers';
 import { useOnline } from '@/shared/api/online';
 import { SavedBefore, useFormCheck, useWriteHold } from '@/shared/forms';
 import { useAddValuation } from '../application/use-asset-mutations';
@@ -80,9 +81,9 @@ async function submit() {
   saved.value = undefined;
   const day = valuedOn.value;
   try {
-    await add({ value: value.value, valuedOn: day });
+    const made = await add({ value: value.value, valuedOn: day });
     hold.done();
-    toast.success(t('assets.valuationSaved'));
+    if (!isTold(made)) toast.success(t('assets.valuationSaved'));
     if (here()) emit('update:open', false);
   } catch (e) {
     letGo();
