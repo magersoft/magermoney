@@ -407,7 +407,7 @@ test(
     await expect(clear).toBeVisible();
     await page.getByTestId('form-submit').click();
     /* The form is left once the answer is here; opened again before that, it would show the old date. */
-    await expect(page).toHaveURL(/\/plan\?/);
+    await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+$/);
     expect(sent).toEqual([{ activeTo: '2031-05-05' }]);
 
     await page.goto(budget);

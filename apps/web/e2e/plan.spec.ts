@@ -153,13 +153,18 @@ for (const [width, text] of [
     ] as const) {
       await page.goto(`/plan?tab=${tab}`);
       const lines = page.locator(
-        '[data-slot="transaction-row-title"], [data-slot="transaction-row-category"], [data-slot="row-group-title"]',
+        '[data-slot="transaction-row-title"], [data-slot="transaction-row-category"], [data-slot="row-group-title"], [data-testid^="budget-row-"] :not(.sr-only)',
       );
-      await expect(page.locator('[data-slot="transaction-row"]')).toHaveCount(rowsOf);
+      await expect(
+        page.locator('[data-slot="transaction-row"], [data-testid^="budget-row-"]'),
+      ).toHaveCount(rowsOf);
       await page.evaluate(() => document.fonts.ready);
       expect(
         await lines.evaluateAll((all) =>
-          all.filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.textContent),
+          all
+            /* What stands inside a line has no width of its own. */
+            .filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 1)
+            .map((one) => one.textContent),
         ),
         tab,
       ).toEqual([]);
