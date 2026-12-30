@@ -7,9 +7,10 @@
  * Visually it is the ledger's title page: paper, one rule, the wordmark set in
  * the amount lockup's own type, and the accent spent on exactly one control.
  */
-import { computed, inject, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, inject, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
+import { TELL_AFTER } from '@/shared/api/read-time';
 import { useSlow } from '@/shared/api/use-slow';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
@@ -53,6 +54,19 @@ const resetId = computed(() =>
 
 const email = ref('');
 const pending = ref(false);
+/** Until the page is left for Google. One that is come back to with Back is as it was left, and has to be free again. */
+const opening = ref(false);
+useEventListener(window, 'pageshow', () => (opening.value = false));
+/** One of the two is on its way, and is not there yet. */
+const slow = useSlow(() => pending.value || opening.value);
+/*
+ * They go one at a time: a link asked for on the way to Google would sign in twice. But one
+ * that never answers may not shut the other out as well, for there is no third way in.
+ */
+const silent = useSlow(() => pending.value || opening.value, TELL_AFTER);
+watch(silent, (now) => {
+  if (now) opening.value = false;
+});
 const sent = ref(false);
 function linkFailure(reason: Error) {
   const code = 'code' in reason ? reason.code : undefined;
@@ -97,7 +111,10 @@ async function keepPin(): Promise<void> {
   kept.value = !!(await cancelling)?.isOk();
 }
 
-const canSend = computed(() => /.+@.+\..+/.test(email.value.trim()) && !pending.value);
+const canSend = computed(
+  () => /.+@.+\..+/.test(email.value.trim()) && !pending.value && !opening.value,
+);
+const canOpen = computed(() => !opening.value && (!pending.value || silent.value));
 
 async function sendLink(): Promise<void> {
   if (!canSend.value) return;
@@ -117,21 +134,20 @@ async function sendLink(): Promise<void> {
   );
 }
 
-/** Until the page is left. One that is come back to with Back is as it was left, and has to be free again. */
-const opening = ref(false);
-useEventListener(window, 'pageshow', () => (opening.value = false));
 async function google(): Promise<void> {
+  if (!canOpen.value) return;
   error.value = null;
   opening.value = true;
+  const keepsTab = onlyHere.value;
   try {
-    await session.signInWithGoogle(redirect.value, onlyHere.value, resetId.value);
+    await session.signInWithGoogle(redirect.value, keepsTab, resetId.value);
+    /* It has a window of its own by now, and nothing will tell this one how it went. */
+    if (keepsTab) opening.value = false;
   } catch {
     opening.value = false;
     error.value = 'google';
   }
 }
-/** One of the two is on its way, and is not there yet. */
-const slow = useSlow(() => pending.value || opening.value);
 </script>
 
 <template>
@@ -212,6 +228,7 @@ const slow = useSlow(() => pending.value || opening.value);
         variant="outline"
         type="button"
         class="mt-8 h-11 w-full gap-2"
+        :disabled="!canOpen"
         :pending="opening"
         :pending-label="t('pending.opening')"
         data-testid="sign-in-google"

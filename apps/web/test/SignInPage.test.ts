@@ -10,6 +10,7 @@ import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
 import { DEVICE_SAVE_KEY } from '../src/shared/api/device-save.js';
 import { PARKED_OFFLINE } from '../src/shared/api/offline-write.js';
+import { TELL_AFTER } from '../src/shared/api/read-time.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 
 const lapsed = vi.hoisted(() => ({ value: false }));
@@ -319,6 +320,90 @@ describe('sign-in while the device refuses what the tab holds', () => {
       expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, only, undefined);
     },
   );
+});
+
+describe('one way in at a time', () => {
+  const google = (w: Awaited<ReturnType<typeof mountSignInPage>>) =>
+    w.get('[data-testid="sign-in-google"]');
+  const send = (w: Awaited<ReturnType<typeof mountSignInPage>>) =>
+    w.get('[data-testid="sign-in-send"]');
+  afterEach(() => {
+    vi.useRealTimers();
+    signInWithGoogle.mockReset();
+    signInWithMagicLink.mockReset();
+  });
+
+  it('is free again once Google has a window of its own, and can be tried once more', async () => {
+    const only = ref(true);
+    const refused = { succeeded: () => only.value, save: async () => void (only.value = false) };
+    const qc = signedOutClient();
+    hold(qc);
+    const w = await mountSignInPage('ru', qc, { device: refused });
+    await flushPromises();
+    let opened!: () => void;
+    signInWithGoogle.mockReturnValueOnce(new Promise<void>((done) => (opened = done)));
+    signInWithGoogle.mockResolvedValue(undefined);
+    await google(w).trigger('click');
+    expect(signInWithGoogle).toHaveBeenLastCalledWith(undefined, true, undefined);
+    expect(google(w).attributes('aria-busy')).toBe('true');
+    opened();
+    await flushPromises();
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(google(w).attributes('aria-busy')).toBeUndefined();
+    await google(w).trigger('click');
+    expect(signInWithGoogle).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits on in the tab that is itself on the way to Google', async () => {
+    const w = await mountSignInPage('ru');
+    signInWithGoogle.mockResolvedValue(undefined);
+    await google(w).trigger('click');
+    await flushPromises();
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(google(w).attributes('aria-busy')).toBe('true');
+  });
+
+  it('sends no link while Google opens, and does not open Google while the link goes out', async () => {
+    const w = await mountSignInPage('ru');
+    await w.get('#email').setValue('test@example.org');
+    let sent!: (outcome: unknown) => void;
+    signInWithMagicLink.mockReturnValueOnce(new Promise((done) => (sent = done)));
+    await w.get('form').trigger('submit');
+    expect(send(w).attributes('aria-busy')).toBe('true');
+    expect(google(w).attributes('disabled')).toBeDefined();
+    await google(w).trigger('click');
+    expect(signInWithGoogle).not.toHaveBeenCalled();
+    sent(err(new Error('refused')));
+    await flushPromises();
+    expect(google(w).attributes('disabled')).toBeUndefined();
+
+    signInWithGoogle.mockReturnValue(new Promise(() => undefined));
+    await google(w).trigger('click');
+    expect(send(w).attributes('disabled')).toBeDefined();
+    expect(send(w).attributes('aria-busy')).toBeUndefined();
+    await w.get('form').trigger('submit');
+    expect(signInWithMagicLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the other way open when the first one never answers', async () => {
+    vi.useFakeTimers();
+    const w = await mountSignInPage('ru');
+    await w.get('#email').setValue('test@example.org');
+    signInWithMagicLink.mockReturnValue(new Promise(() => undefined));
+    signInWithGoogle.mockReturnValue(new Promise(() => undefined));
+    await google(w).trigger('click');
+    await vi.advanceTimersByTimeAsync(TELL_AFTER + 1_000);
+    expect(google(w).attributes('aria-busy')).toBeUndefined();
+    await w.get('form').trigger('submit');
+    expect(signInWithMagicLink).toHaveBeenCalledTimes(1);
+    expect(google(w).attributes('disabled')).toBeDefined();
+    await vi.advanceTimersByTimeAsync(TELL_AFTER + 1_000);
+    expect(google(w).attributes('disabled')).toBeUndefined();
+    await google(w).trigger('click');
+    expect(signInWithGoogle).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('signing in for a forgotten PIN', () => {
