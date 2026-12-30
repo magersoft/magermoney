@@ -23,6 +23,11 @@ const toColumns = (p: BudgetPatch): Record<string, unknown> => {
 
 export class PgBudgetRepository implements BudgetRepository {
   constructor(private readonly sql: Sql) {}
+  async hold(user: string, ids: string[]) {
+    if (ids.length)
+      await this
+        .sql`select id from budgets where user_id=${user} and id in ${this.sql(ids)} order by id for update`;
+  }
   async list(userId: string) {
     return this.sql<BudgetRow[]>`
       select ${this.sql.unsafe(COLS)} from budgets where user_id = ${userId} order by lower(name), id`;

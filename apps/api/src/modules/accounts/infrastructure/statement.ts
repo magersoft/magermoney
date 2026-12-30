@@ -1,7 +1,7 @@
 // Correlated with account a. Rewind actual movements from the top of the
 // journal. A manual entry inserted later into history can match the amount
 // by chance, but cannot precede a spend that was already on the account.
-export const journal = `
+export const journal = (withoutTop = false) => `
   with movements as (
     select e.id, e.xmin::text as version, e.recorded_at, e.created_at, e.amount, e.origin,
            e.spent, e.spend_id,
@@ -12,7 +12,7 @@ export const journal = `
     from balance_entries e
     left join inflows i on i.user_id=e.user_id and i.id=e.inflow_id
     left join transfers t on t.user_id=e.user_id and t.id=e.transfer_id
-    where e.account_id=a.id and e.user_id=a.user_id
+    where ${withoutTop ? 'e.id<>b.id and' : ''} e.account_id=a.id and e.user_id=a.user_id
   ), trail as (
     select *, row_number() over newest as position,
       origin='manual' and amount=first_value(amount) over newest - sum(moved) over newest

@@ -44,6 +44,11 @@ export const editBalance =
       const editable = await assertEditable(repos, userId, entry);
       if (editable.isErr()) return err(editable.error);
       if (input.recordedAt !== undefined) {
+        if (
+          input.recordedAt !== entry.recordedAt &&
+          (await repos.spends.protected(userId, entry.accountId, id))
+        )
+          return err(new ConflictError('balance_has_spends', 'Spends changed after this balance'));
         if (!notInFuture(input.recordedAt, deps.clock.now()))
           return err(
             new ValidationError('A balance cannot be dated in the future', 'recorded_in_future'),

@@ -16,6 +16,8 @@ export const deleteBalance =
       if (!entry) return err(new NotFoundError('balance entry'));
       const editable = await assertEditable(repos, userId, entry);
       if (editable.isErr()) return err(editable.error);
+      if (await repos.spends.protected(userId, entry.accountId, id))
+        return err(new ConflictError('balance_has_spends', 'Spends changed after this balance'));
       await repos.balances.delete(userId, id);
       return ok(undefined);
     });

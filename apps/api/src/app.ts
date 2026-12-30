@@ -23,6 +23,7 @@ import { expenseRoutes } from './modules/expenses/http/routes.js';
 import type { ExpenseCategoryRepository } from './modules/expenses/application/category-repository.js';
 import type { ExpenseRepository } from './modules/expenses/application/expense-repository.js';
 import { budgetRoutes } from './modules/budgets/http/routes.js';
+import type { SpendRepository } from './modules/spends/application/spend-repository.js';
 import type { BudgetRepository } from './modules/budgets/application/budget-repository.js';
 import { goalRoutes } from './modules/goals/http/routes.js';
 import type { GoalRepository } from './modules/goals/application/goal-repository.js';
@@ -56,6 +57,7 @@ export interface Repos {
   expenseCategories: ExpenseCategoryRepository;
   expenses: ExpenseRepository;
   budgets: BudgetRepository;
+  spends: SpendRepository;
   goals: GoalRepository;
   assets: AssetRepository;
   valuations: ValuationRepository;

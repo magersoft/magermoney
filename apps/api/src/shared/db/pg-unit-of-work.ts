@@ -8,6 +8,7 @@ import { PgIncomeSourceRepository } from '../../modules/income-sources/infrastru
 import { PgInflowRepository } from '../../modules/inflows/infrastructure/pg-inflow-repository.js';
 import { PgExpenseCategoryRepository } from '../../modules/expenses/infrastructure/pg-expense-category-repository.js';
 import { PgExpenseRepository } from '../../modules/expenses/infrastructure/pg-expense-repository.js';
+import { PgSpendRepository } from '../../modules/spends/infrastructure/pg-spend-repository.js';
 import { PgBudgetRepository } from '../../modules/budgets/infrastructure/pg-budget-repository.js';
 import { PgGoalRepository } from '../../modules/goals/infrastructure/pg-goal-repository.js';
 import { PgAssetRepository } from '../../modules/assets/infrastructure/pg-asset-repository.js';
@@ -30,6 +31,7 @@ export const pgRepos = (sql: Sql): Repos => ({
   expenseCategories: new PgExpenseCategoryRepository(sql),
   expenses: new PgExpenseRepository(sql),
   budgets: new PgBudgetRepository(sql),
+  spends: new PgSpendRepository(sql),
   goals: new PgGoalRepository(sql),
   assets: new PgAssetRepository(sql),
   valuations: new PgValuationRepository(sql),

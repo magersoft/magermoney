@@ -1,3 +1,4 @@
+import { accountInstant } from './account-instant.js';
 import type { Sql } from '../../../shared/db/client.js';
 import {
   parseCursor,
@@ -57,11 +58,12 @@ export class PgBalanceRepository implements BalanceRepository {
     // Not the column's own `now()`: that is when the transaction began, before it waited
     // for the account, and the one that began first may write last.
     const [row] = await this.sql<Raw[]>`
-      insert into balance_entries (user_id, account_id, amount, recorded_at, origin, transfer_id, inflow_id, note, created_at)
-      values (${userId}, ${data.accountId}, ${data.amount}, ${data.recordedAt}, ${data.origin}, ${data.transferId}, ${data.inflowId ?? null}, ${data.note},
-        greatest(clock_timestamp(), (
-          select max(e.created_at) + interval '1 microsecond' from balance_entries e
-          where e.account_id = ${data.accountId} and e.user_id = ${userId} and e.recorded_at = ${data.recordedAt})))
+      with stamp as (select ${accountInstant(this.sql, userId, data.accountId)} as at)
+      insert into balance_entries (user_id,account_id,amount,recorded_at,origin,transfer_id,inflow_id,note,created_at,spend_id,spent)
+      select ${userId},${data.accountId},${data.amount},
+        case when ${data.origin === 'spend'} then date_trunc('milliseconds',at) + interval '1 millisecond'
+          else ${data.recordedAt}::timestamptz end,
+        ${data.origin},${data.transferId},${data.inflowId ?? null},${data.note},at,${data.spendId ?? null},${data.spent ?? null} from stamp
       returning ${this.sql.unsafe(COLS)}`;
     return fromRaw(row!);
   }

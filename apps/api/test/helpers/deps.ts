@@ -20,6 +20,7 @@ import { MemoryIncomeSourceRepository } from '../../src/modules/income-sources/i
 import { MemoryInflowRepository } from '../../src/modules/inflows/infrastructure/memory-inflow-repository.js';
 import { MemoryExpenseCategoryRepository } from '../../src/modules/expenses/infrastructure/memory-expense-category-repository.js';
 import { MemoryExpenseRepository } from '../../src/modules/expenses/infrastructure/memory-expense-repository.js';
+import { MemorySpendRepository } from '../../src/modules/spends/infrastructure/memory-spend-repository.js';
 import { MemoryBudgetRepository } from '../../src/modules/budgets/infrastructure/memory-budget-repository.js';
 import { MemoryGoalRepository } from '../../src/modules/goals/infrastructure/memory-goal-repository.js';
 import { MemoryAssetRepository } from '../../src/modules/assets/infrastructure/memory-asset-repository.js';
@@ -70,6 +71,7 @@ export function memoryRepos(
     expenseCategories,
     expenses,
     budgets: new MemoryBudgetRepository(),
+    spends: new MemorySpendRepository(balances),
     goals,
     assets: new MemoryAssetRepository(valuations),
     valuations,

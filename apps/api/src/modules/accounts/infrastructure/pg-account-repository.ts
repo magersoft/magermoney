@@ -49,7 +49,7 @@ const SELECT = `
     limit 1
   ) b on true
   left join lateral (
-    ${journal}
+    ${journal()}
     select * from trail where is_stated order by position limit 1
   ) s on true
   left join lateral (

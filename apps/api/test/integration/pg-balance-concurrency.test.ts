@@ -45,6 +45,7 @@ const gatedUpdate = (repos: Repos, gate: Promise<void>): Repos => ({
   expenseCategories: repos.expenseCategories,
   expenses: repos.expenses,
   budgets: repos.budgets,
+  spends: repos.spends,
   goals: repos.goals,
   assets: repos.assets,
   valuations: repos.valuations,

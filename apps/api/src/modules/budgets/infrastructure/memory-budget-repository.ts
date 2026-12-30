@@ -12,6 +12,7 @@ export class MemoryBudgetRepository implements BudgetRepository {
   private mine(userId: string) {
     return this.rows.filter((r) => r.userId === userId);
   }
+  async hold() {}
   async list(userId: string) {
     return this.mine(userId).sort(
       (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),

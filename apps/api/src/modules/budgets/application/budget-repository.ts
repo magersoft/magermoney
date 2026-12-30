@@ -15,6 +15,7 @@ export type BudgetPatch = Partial<NewBudget>;
 
 export interface BudgetRepository {
   /** Includes ended budgets; ordered by name, then id. */
+  hold(userId: string, ids: string[]): Promise<void>;
   list(userId: string): Promise<BudgetRow[]>;
   findById(userId: string, id: string): Promise<BudgetRow | null>;
   insert(userId: string, data: NewBudget): Promise<BudgetRow>;
