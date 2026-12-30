@@ -166,8 +166,10 @@ describe.each([
     expect(at({ card: '1360', spends: [spend('640', 11)] })).toEqual(paid);
     const atThatMoment = spend('640', 12, { knownAt: CLOSE.takenAt });
     expect(at({ card: '1360', spends: [atThatMoment] })).toEqual(paid);
-    const oneLater = spend('640', 12, { knownAt: `${day(12)}T09:00:00.001Z` });
-    expect(at({ card: '1360', spends: [oneLater] }).free).toBe('320');
+    for (const part of ['.001Z', '.000001Z']) {
+      const later = spend('640', 12, { knownAt: `${day(12)}T09:00:00${part}` });
+      expect(at({ card: '1360', spends: [later] }).free).toBe('320');
+    }
   });
 
   it('prices a Spend by the rates of today, as it does what has gone', () => {

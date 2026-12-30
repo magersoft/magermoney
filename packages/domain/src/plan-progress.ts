@@ -22,6 +22,7 @@ import {
   type NextClose,
   type Snapshot,
 } from './snapshot.js';
+import { isLater } from './moment.js';
 
 /** The days one month's plan is for, both ends included. */
 export interface PlanPeriod {
@@ -252,7 +253,7 @@ function spendsSince(
 ): KnownSpend[] | null {
   if (!takenAt && spends.some((s) => s.spentOn <= takenOn)) return null;
   return spends
-    .filter((s) => !takenAt || s.knownAt > takenAt)
+    .filter((s) => !takenAt || isLater(s.knownAt, takenAt))
     .map((s) => ({ accountId: s.accountId, on: s.spentOn, amount: worth(s.accountAmount) }));
 }
 

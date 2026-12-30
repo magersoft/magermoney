@@ -5,6 +5,7 @@ import { personalInflows } from './inflow.js';
 import { Money } from './money.js';
 import { heldBy, type OutflowsInput } from './outflows-to-date.js';
 import type { IsoDate } from './rate.js';
+import { isLater } from './moment.js';
 
 /** One entry of an Account's journal: the balance after it. */
 export interface DatedBalance {
@@ -138,7 +139,7 @@ export function earlyPay(
       return total && value && total.add(value)._unsafeUnwrap();
     }, Money.zero(input.display));
   const isAfterClose = (x: { on: IsoDate; at: string }) =>
-    x.on > takenOn || (!!takenAt && x.at > takenAt);
+    x.on > takenOn || (!!takenAt && isLater(x.at, takenAt));
   const steps = needed.flatMap((id) => {
     const changes = new Map<string, Step>();
     journals.get(id)!.forEach((now, i, journal) => {
@@ -167,7 +168,7 @@ export function earlyPay(
     const moved = steps
       .filter((x) => x.id !== rise.id && x.on >= rise.since && x.by.isNegative())
       // A Transfer made before the balance was written is in the one it rose from.
-      .filter((x) => x.byHand || x.at > rise.at)
+      .filter((x) => x.byHand || isLater(x.at, rise.at))
       .map((x) => x.by);
     return sum([rise.by, ...recorded, ...moved]);
   };

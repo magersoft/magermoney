@@ -21,6 +21,7 @@ import type { Inflow } from './inflow.js';
 import { Money } from './money.js';
 import type { IsoDate, Rate } from './rate.js';
 import { RateTable } from './rate-table.js';
+import { isLater } from './moment.js';
 
 /** What one Account held when the month was closed, in its own currency. */
 export interface SnapshotBalance {
@@ -166,7 +167,7 @@ export function sideOfClose(
 ): 'before' | 'after' | 'unknown' {
   const order =
     close.takenAt && record.createdAt
-      ? record.createdAt > close.takenAt
+      ? isLater(record.createdAt, close.takenAt)
         ? 'after'
         : 'before'
       : null;

@@ -12,6 +12,7 @@ import { Money } from './money.js';
 import type { IsoDate } from './rate.js';
 import type { RateTable } from './rate-table.js';
 import { sideOfClose, sideOfInflow, type ClosedSnapshot } from './snapshot.js';
+import { isLater } from './moment.js';
 
 /** An Account with when its owner wrote its balance down. */
 export interface DatedAccount extends Account {
@@ -120,7 +121,7 @@ export function heldBy(
   const among = named.length ? named : active;
   const behind = among.filter((a) => {
     if (a.updatedOn === null || a.updatedOn < day) return true;
-    return after && a.updatedOn === day && a.updatedAt && a.updatedAt <= after;
+    return after && a.updatedOn === day && a.updatedAt && !isLater(a.updatedAt, after);
   });
   const held = behind.length === among.length ? 'none' : behind.length ? 'some' : 'all';
   return { held, behind: behind.map((a) => a.id) };
@@ -150,9 +151,9 @@ function startOf(
   const { first, updatedAt } = a;
   const { takenAt } = period;
   const nothing = exact(0);
-  if (first && takenAt && first.at > takenAt) {
+  if (first && takenAt && isLater(first.at, takenAt)) {
     const earlier = (x: { createdAt?: string | undefined }) =>
-      x.createdAt !== undefined && x.createdAt < first.at;
+      x.createdAt !== undefined && isLater(first.at, x.createdAt);
     const credits = period.credits.filter((f) => f.accountId === a.id && earlier(f));
     const transfers = period.transfers.filter(
       (t) => [t.fromAccountId, t.toAccountId].includes(a.id) && earlier(t),
@@ -163,7 +164,7 @@ function startOf(
   }
   const own = exact(a.balance.amount).minus(recorded);
   // Brought back from the archive and not written down since: it has what it had.
-  if (first && takenAt && updatedAt && updatedAt < takenAt) return own;
+  if (first && takenAt && updatedAt && isLater(takenAt, updatedAt)) return own;
   return own.isPositive() ? own : nothing;
 }
 
@@ -174,7 +175,9 @@ function uncounted(input: OutflowsInput, counted: readonly { id: string }[]): st
   const near = addDays(takenOn, -PAYOUT_EARLY_DAYS);
   return input.inflows
     .filter((f) => !ids.has(f.id))
-    .filter((f) => f.receivedOn >= near || (takenAt && f.createdAt && f.createdAt > takenAt))
+    .filter(
+      (f) => f.receivedOn >= near || (takenAt && f.createdAt && isLater(f.createdAt, takenAt)),
+    )
     .map((f) => f.id);
 }
 
