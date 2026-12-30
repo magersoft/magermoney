@@ -1641,6 +1641,7 @@
       "rate": "Rate",
       "record": "Entry",
       "source": "Income source",
+      "spend": "Spend",
       "transfer": "Transfer",
       "valuation": "Asset value"
     }

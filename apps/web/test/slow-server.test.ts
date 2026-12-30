@@ -474,7 +474,7 @@ it('a second page that hangs says so as a first one does, and «Повторит
         useQuery({
           queryKey: ['spends'],
           queryFn: () =>
-            spendsApi(api).since({ from: '2026-11-01', knownAfter: '2026-11-01T00:00:00Z' }, true),
+            spendsApi(api).all({ from: '2026-11-01', knownAfter: '2026-11-01T00:00:00Z' }, true),
         });
         const { state, retry, retrying } = useReadRegion({ keys: () => [['spends']] });
         return () => h('button', { disabled: retrying.value, onClick: retry }, state.value);

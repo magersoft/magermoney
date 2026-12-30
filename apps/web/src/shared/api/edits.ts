@@ -238,8 +238,14 @@ export async function deleteRecord(
   path: string,
   record: ResponseSchema<object>,
   version?: string,
+  /** What else the person was shown of it, for the server to compare. */
+  shown?: object,
 ): Promise<void> {
-  const res = await client.fetch(path, { method: 'DELETE', headers: versionHeader(version) });
+  const res = await client.fetch(path, {
+    method: 'DELETE',
+    headers: versionHeader(version),
+    ...(shown ? { body: JSON.stringify(shown) } : {}),
+  });
   if (!res.ok) throw await refusalIn(res, record);
 }
 

@@ -1,18 +1,12 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
-import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
+import { useAccounts } from '@/modules/accounts';
 import { ApiError } from '@/shared/api/client';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi, type SpendsSince } from '../infrastructure/spends-api';
-
-/**
- * Under the key of the accounts, so that whatever reads the balances again reads the
- * Spends too: a new balance beside an old list of what was bought would pass a purchase
- * for a charge that has gone.
- */
-export const SPENDS_KEY = [...ACCOUNTS_KEY, 'spends'] as const;
+import { spendsSinceKey } from './spend-lists';
 
 /**
  * The Spends on the server, whole. The accounts say whether there are any: without one
@@ -45,14 +39,14 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
       .sort()
       .join(),
   );
-  const key = computed(() => [...SPENDS_KEY, toValue(since)]);
+  const key = computed(() => spendsSinceKey(toValue(since)));
   const query = useQuery(
     computed(() => {
       const [of, asked, lists] = [after.value, toValue(since), key.value];
       return {
         queryKey: [...lists, of],
         queryFn: async () => {
-          const list = await api.since(
+          const list = await api.all(
             asked,
             spent.value.some((a) => a.hasSpends),
           );

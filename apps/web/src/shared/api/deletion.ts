@@ -41,8 +41,10 @@ const forAWhile = (read: Promise<void>) =>
   });
 
 /** One press of «Delete», with every attempt the client makes at it. */
-interface Deletion {
+interface Deletion<S> {
   id: string;
+  /** The record as the question has named it. */
+  seen: S;
   /** Which version of the record the person has decided about (ADR 0031). */
   over: EditStamp | undefined;
   /** Some attempt may have reached the server, whatever became of the later ones. */
@@ -72,8 +74,9 @@ const isKept = (e: unknown) => e instanceof ApiError && [400, 409, 422].includes
  *
  * `deleteErrorKeyFor` has the words for each.
  */
-export function useDeletion(
-  send: (id: string, version: string | undefined) => Promise<unknown>,
+export function useDeletion<S extends SeenRecord & { id: string }>(
+  /** `seen` is what the question has shown, for what the server compares past the version. */
+  send: (id: string, version: string | undefined, seen: S) => Promise<unknown>,
   {
     record,
     drop,
@@ -90,10 +93,10 @@ export function useDeletion(
   const qc = useQueryClient();
   const wait = useWriteWait();
   const m = useMutation({
-    mutationFn: async (deletion: Deletion): Promise<void> => {
+    mutationFn: async (deletion: Deletion<S>): Promise<void> => {
       const sentOffline = !onlineManager.isOnline();
       try {
-        await sendDeletion(deletion.over, (version) => send(deletion.id, version));
+        await sendDeletion(deletion.over, (version) => send(deletion.id, version, deletion.seen));
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return;
         deletion.mayBeDone ||= mayBeDone(e, sentOffline);
@@ -114,10 +117,10 @@ export function useDeletion(
   });
   return {
     /** `seen` is the record as the question about it has named it. */
-    remove: (seen: SeenRecord & { id: string }) => {
+    remove: (seen: S) => {
       const { id } = seen;
       const over = deletionOver(`${record}/${id}`, seen);
-      return m.mutateAsync({ id, over, mayBeDone: false }).finally(wait.begin());
+      return m.mutateAsync({ id, seen, over, mayBeDone: false }).finally(wait.begin());
     },
     isPending: m.isPending,
   };

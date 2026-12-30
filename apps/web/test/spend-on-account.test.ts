@@ -41,10 +41,10 @@ const spend = (over: Partial<SpendDto> = {}) =>
 const registry = CurrencyRegistry.sample();
 const rate = (base: string, value: string) => ({
   base,
-  quote: 'USD',
+  quote: 'USD' as const,
   date: '2026-12-29',
   value: new Decimal(value),
-  source: 'exchangerate.dev' as const,
+  source: 'api' as const,
 });
 const table = new RateTable('2026-12-29', [rate('EUR', '1.25'), rate('RUB', '0.0125')], registry);
 const next = (over: Partial<SpendAnswer> = {}): SpendAnswer => ({

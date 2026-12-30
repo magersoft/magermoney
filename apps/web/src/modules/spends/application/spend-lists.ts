@@ -1,0 +1,60 @@
+import type { QueryClient } from '@tanstack/vue-query';
+import type { SpendDto } from '@magermoney/contracts';
+import { ACCOUNTS_KEY } from '@/modules/accounts';
+import { isReplayed } from '@/shared/api/replayed';
+import { NO_BUDGET, type SpendsSince, type SpendsUnder } from '../infrastructure/spends-api';
+
+/**
+ * Under the key of the accounts, so that whatever reads the balances again reads the
+ * Spends too: a new balance beside an old list of what was bought would pass a purchase
+ * for a charge that has gone.
+ */
+export const SPENDS_KEY = [...ACCOUNTS_KEY, 'spends'] as const;
+export const spendsSinceKey = (since: SpendsSince) => [...SPENDS_KEY, since] as const;
+export const spendsUnderKey = (budgetId: string) => [...SPENDS_KEY, { budgetId }] as const;
+export const spendKey = (id: string) => [...SPENDS_KEY, 'one', id] as const;
+
+const newestFirst = (a: SpendDto, b: SpendDto) =>
+  b.spentOn.localeCompare(a.spentOn) ||
+  Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+  b.createdAt.localeCompare(a.createdAt);
+
+/** Whether a list asked for like this has the Spend. */
+const holds = (asked: SpendsSince | SpendsUnder, { spentOn, knownAt, budgetId }: SpendDto) =>
+  'budgetId' in asked
+    ? asked.budgetId === (budgetId ?? NO_BUDGET)
+    : spentOn >= asked.from || Date.parse(knownAt) >= Date.parse(asked.knownAfter);
+
+const lists = (client: QueryClient) =>
+  client
+    .getQueryCache()
+    .findAll({ queryKey: SPENDS_KEY, predicate: (q) => q.queryKey[2] !== 'one' });
+
+/** Puts what the server has answered with into every list it belongs in, and out of the others. */
+export function putSpend(client: QueryClient, spend: SpendDto): void {
+  if (isReplayed(spend)) return;
+  for (const { queryKey } of lists(client))
+    client.setQueryData<SpendDto[]>(queryKey, (list) => {
+      if (!list) return undefined;
+      const rest = list.filter((s) => s.id !== spend.id);
+      return holds(queryKey[2] as SpendsSince | SpendsUnder, spend)
+        ? [...rest, spend].sort(newestFirst)
+        : rest;
+    });
+  client.setQueryData<SpendDto>(spendKey(spend.id), spend);
+}
+
+/** Takes a deleted one out of all of them. */
+export function dropSpend(client: QueryClient, id: string): void {
+  for (const { queryKey } of lists(client))
+    client.setQueryData<SpendDto[]>(queryKey, (list) => list?.filter((s) => s.id !== id));
+}
+
+/** One that some list has, with when that list was read. */
+export function listedSpend(client: QueryClient, id: string) {
+  for (const { state } of lists(client)) {
+    const found = (state.data as SpendDto[] | undefined)?.find((s) => s.id === id);
+    if (found) return { found, at: state.dataUpdatedAt };
+  }
+  return undefined;
+}

@@ -1,0 +1,56 @@
+import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
+import type { SpendDto } from '@magermoney/contracts';
+import { useAccounts } from '@/modules/accounts';
+import { useApi } from '@/shared/api/use-api';
+import { spendsApi } from '../infrastructure/spends-api';
+import { listedSpend, spendKey, spendsUnderKey } from './spend-lists';
+
+/** Whether the server may have any: an answer of the accounts that does not say may hide some. */
+function useSome() {
+  const { accounts } = useAccounts();
+  return {
+    some: computed(() => accounts.value.some((a) => a.hasSpends !== false)),
+    sure: computed(() => accounts.value.some((a) => a.hasSpends)),
+  };
+}
+
+/**
+ * Every Spend of one Budget, or of none (`NO_BUDGET`), whatever its day is. Undefined
+ * until the list is here; without a Spend on any Account it is empty, and not asked for.
+ */
+export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
+  spends: ComputedRef<SpendDto[] | undefined>;
+  /** What a region of the screen waits for. */
+  keys: () => readonly (readonly unknown[])[];
+} {
+  const api = spendsApi(useApi());
+  const { some, sure } = useSome();
+  const key = () => spendsUnderKey(toValue(budgetId));
+  const query = useQuery(
+    computed(() => {
+      const id = toValue(budgetId);
+      return {
+        queryKey: spendsUnderKey(id),
+        queryFn: () => api.all({ budgetId: id }, sure.value),
+        enabled: some.value,
+      };
+    }),
+  );
+  return {
+    spends: computed(() => (some.value ? query.data.value : [])),
+    keys: () => (some.value ? [key()] : []),
+  };
+}
+
+/** One Spend by its id: from a list that has it, and from the server. Null when there is none. */
+export function useSpend(id: string): ComputedRef<SpendDto | null | undefined> {
+  const api = spendsApi(useApi());
+  const listed = listedSpend(useQueryClient(), id);
+  const query = useQuery({
+    queryKey: spendKey(id),
+    queryFn: () => api.one(id),
+    ...(listed && { initialData: listed.found, initialDataUpdatedAt: listed.at }),
+  });
+  return computed(() => query.data.value);
+}

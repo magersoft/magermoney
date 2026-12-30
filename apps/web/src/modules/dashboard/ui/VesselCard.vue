@@ -9,36 +9,29 @@
  * do about it. Hidden, everything that depends on an amount is one and the same
  * card (`vesselView`), as tall as the one it takes the place of.
  */
-import { computed, ref, type Component } from 'vue';
+import { computed, type Component } from 'vue';
 import { useVesselWords } from './vessel-words';
-import { RouterLink, type RouteLocationRaw } from 'vue-router';
+import { RouterLink } from 'vue-router';
 import {
-  CalendarCheckIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeOffIcon,
   HandCoinsIcon,
-  LandmarkIcon,
   OctagonAlertIcon,
   PencilLineIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
 } from '@lucide/vue';
 import { AmountLockup, HeroAmount, amountsHidden, type AmountLocale } from '@magermoney/ui';
-import { daysBetween, firstDayOf, type CloseReminder, type IsoDate } from '@magermoney/domain';
+import type { CloseReminder, IsoDate } from '@magermoney/domain';
 import { OldBalances } from '@/modules/accounts';
-import { InflowSheet, useUnsavedInflow } from '@/modules/income';
-import { upcomingWords } from '@/modules/snapshots';
-import {
-  formatMonthName,
-  formatNearDay,
-  formatNearDayShort,
-  type DateLocale,
-} from '@/shared/dates/format';
+import { InflowSheet } from '@/modules/income';
+import { formatNearDay, formatNearDayShort, type DateLocale } from '@/shared/dates/format';
 import { wholeLockup } from '@/shared/money/whole';
 import type { DashboardModel } from '../application/build-dashboard';
 import { vesselView, type VesselProgress, type VesselState } from '../application/vessel';
 import HomeAction from './HomeAction.vue';
+import { useNoFact } from './use-no-fact';
 import VesselFigure from './VesselFigure.vue';
 
 const { model, progress, today, reminder, names, retrying } = defineProps<{
@@ -83,71 +76,22 @@ const PILL: Record<VesselState, { icon: Component; tone: string }> = {
   hidden: { icon: EyeOffIcon, tone: 'bg-surface-sunken text-ink' },
 };
 
-/** Null under the mask for every reason an amount decides: the view is a fact there. */
-const why = computed(() =>
-  view.value.kind === 'plan' && progress.kind === 'plan' ? progress.why : null,
-);
-const omitted = computed(() =>
-  why.value && progress.kind === 'plan'
-    ? progress.unconvertible.map((item) => item.name).join(', ')
-    : '',
-);
-const named = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? '').join(', ');
-/** Written already, and only the server has not got it: asked for again, it would be there twice. */
-const inflowUnsaved = useUnsavedInflow();
-const whyText = computed(() => {
-  const reason = why.value;
-  if (!reason) return '';
-  const say = (key: string, args: Record<string, unknown> = {}) =>
-    t(`dashboard.vessel.why.${key}`, args);
-  switch (reason.code) {
-    case 'old-balances': {
-      const n = model.asOf ? daysBetween(model.asOf, today) : null;
-      return n === null ? say('neverWritten') : t('dashboard.vessel.why.oldBalances', { n }, n);
-    }
-    case 'no-close':
-      return progress.kind === 'plan' && progress.upcoming
-        ? say('noCloseYet', upcomingWords(progress.upcoming, dateLocale.value))
-        : say('noClose');
-    case 'late-close':
-      return say('lateClose');
-    case 'mixed-days':
-      return reason.accounts.length
-        ? say('mixedDays', { names: named(reason.accounts) })
-        : say('chargesToday');
-    case 'archived-money':
-      return say('archivedMoney', { names: named(reason.accounts) });
-    case 'asset-price':
-      return say('assetPrice', { names: named(reason.assets) });
-    case 'unplaced':
-      return say('unplaced', { names: named(reason.accounts) });
-    case 'missing-inflow':
-      if (inflowUnsaved.value) return say('inflowUnsaved');
-      return say(reason.inflows.length ? 'inflowRecorded' : 'missingInflow', {
-        names: named(reason.sources),
-      });
-    case 'more-money':
-      if (inflowUnsaved.value) return say('inflowUnsaved');
-      return say(reason.inflows.length ? 'moreRecorded' : 'moreMoney');
-    case 'no-order':
-      return say('noOrder');
-    case 'no-rate':
-      return say('noRate', { codes: reason.currencies.join(', ') });
-    case 'spends-not-loaded':
-      return say('spendsNotLoaded');
-    default:
-      return say('notLoaded');
-  }
-});
-/** Whatever holds the fact back, a month that cannot be closed yet has its day. Once: `no-close` has it in its own words. */
-const opens = computed(() =>
-  why.value && why.value.code !== 'no-close' && progress.kind === 'plan' && progress.upcoming
-    ? t('close.opens', upcomingWords(progress.upcoming, dateLocale.value))
-    : '',
+const {
+  why,
+  omitted,
+  whyText,
+  named,
+  opens,
+  toUpdate: accountsOf,
+  month,
+  action,
+  inflowOpen,
+  inflowUnsaved,
+} = useNoFact(
+  () => ({ model, progress, today, reminder, names }),
+  () => emit('retry'),
 );
 
-/** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
-const inflowOpen = ref(false);
 /** «Free» may hold a pay nobody has recorded: said right under it, and nothing is called «on plan». */
 const unrecorded = computed(() => {
   const { payToday, payEarly } = view.value;
@@ -158,89 +102,14 @@ const unrecorded = computed(() => {
 const askPay = computed(() => (inflowUnsaved.value ? null : unrecorded.value));
 /** Its place is kept while it is not known, so that on most days nothing moves when it is. */
 const pill = computed(() => (view.value.state === 'ok' ? view.value.pay : 'known'));
+/** The source is known when it is its pay day that has passed. */
 const inflowSource = computed(() =>
   why.value?.code === 'missing-inflow' ? why.value.sources[0] : unrecorded.value?.source,
 );
 
 /** Whose balances the card waits for; the old ones are found by the list itself. */
-const toUpdate = computed(() => {
-  const reason = why.value;
-  if (reason?.code === 'old-balances') return undefined;
-  if (reason?.code === 'mixed-days' || reason?.code === 'unplaced') return reason.accounts;
-  return view.value.uneven;
-});
+const toUpdate = computed(() => (why.value ? accountsOf.value : view.value.uneven));
 
-const month = computed(() =>
-  progress.closable ? formatMonthName(firstDayOf(progress.closable), dateLocale.value) : '',
-);
-interface Action {
-  icon: Component;
-  label: string;
-  sub?: string;
-  to?: RouteLocationRaw;
-  press?: () => void;
-}
-const action = computed<Action | null>(() => {
-  const reason = why.value;
-  if (!reason) return null;
-  const label = (key: string, args: Record<string, unknown> = {}) =>
-    t(`dashboard.vessel.do.${key}`, args);
-  switch (reason.code) {
-    case 'no-close':
-    case 'late-close':
-      return progress.closable
-        ? {
-            icon: CalendarCheckIcon,
-            label: label('close', { month: month.value }),
-            to: { name: 'close-month' },
-            ...(reminder?.state === 'waiting'
-              ? { sub: label('waiting', { names: reminder.pending.join(', ') }) }
-              : {}),
-          }
-        : null;
-    case 'archived-money': {
-      const [id, ...others] = reason.accounts;
-      return {
-        icon: LandmarkIcon,
-        label: label('account'),
-        to: id && !others.length ? { name: 'account', params: { id } } : { name: 'accounts' },
-      };
-    }
-    case 'asset-price':
-      return {
-        icon: PencilLineIcon,
-        label: label('price'),
-        to: { name: 'asset-edit', params: { id: reason.assets[0] } },
-      };
-    case 'missing-inflow':
-    case 'more-money':
-      if (inflowUnsaved.value) return null;
-      if (reason.inflows.length)
-        return {
-          icon: HandCoinsIcon,
-          label: label('inflows'),
-          to: model.inflowSource
-            ? { name: 'income-source', params: { id: model.inflowSource } }
-            : { name: 'plan', query: { tab: 'income' } },
-        };
-      return {
-        icon: HandCoinsIcon,
-        label: label('inflow'),
-        press: () => (inflowOpen.value = true),
-      };
-    case 'no-rate':
-      return { icon: RefreshCwIcon, label: label('rates'), to: { name: 'rates' } };
-    case 'not-loaded':
-    case 'spends-not-loaded':
-      return {
-        icon: RefreshCwIcon,
-        label: t('dashboard.error.retry'),
-        press: () => emit('retry'),
-      };
-    default:
-      return null;
-  }
-});
 const paceKey = computed(() => {
   const { pace, paceOn } = view.value;
   const dated = paceOn && pace && ['less', 'more', 'even'].includes(pace.kind);

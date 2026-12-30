@@ -12,14 +12,14 @@ import { computed, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Motion } from 'motion-v';
 import { PullToRefresh, RouteError, Skeleton, listStagger, useToast } from '@magermoney/ui';
-import { OldBalances, useAccounts } from '@/modules/accounts';
-import { useAssets } from '@/modules/assets';
+import { OldBalances } from '@/modules/accounts';
 import { useExpenseCategories, useExpenses } from '@/modules/expenses';
 import { useIncomeSources, useUnsavedInflow } from '@/modules/income';
 import { RateNote, useRefreshRates } from '@/modules/rates';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
 import { useScreenRefresh } from '@/shared/query/use-screen-refresh';
 import { useDashboard } from '../application/use-dashboard';
+import { useNames } from '../application/use-names';
 import CapitalTotalBlock from './CapitalTotalBlock.vue';
 import CloseReminderBlock from './CloseReminderBlock.vue';
 import AccountStrip from './AccountStrip.vue';
@@ -39,12 +39,8 @@ const { model, snapshots, receipts, empty, state, rateDate, reminder, retry, ret
 const today = useToday();
 
 /** What the reasons under the vessel are told with. */
-const { accounts } = useAccounts();
-const { assets } = useAssets();
+const names = useNames();
 const { sources, dtos: sourceRows } = useIncomeSources();
-const names = computed(
-  () => new Map([...accounts.value, ...assets.value, ...sources.value].map((x) => [x.id, x.name])),
-);
 /** What the pictures of the charges are chosen by; the calendar does not wait for it. */
 const { expenses } = useExpenses();
 const { categories } = useExpenseCategories();

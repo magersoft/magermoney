@@ -16,10 +16,13 @@ export type WriteKind =
   | 'rate'
   | 'record'
   | 'source'
+  | 'spend'
   | 'transfer'
   | 'valuation';
 
 const KINDS: [RegExp, WriteKind][] = [
+  /* The lists of them are kept under the accounts. */
+  [/^\/(accounts\/)?spends/, 'spend'],
   [/^\/accounts\/[^/]+\/balances|^\/balances/, 'balance'],
   [/^\/accounts/, 'account'],
   [/^\/assets\/[^/]+\/valuations|^\/valuations/, 'valuation'],
