@@ -62,7 +62,7 @@ export class PgBalanceRepository implements BalanceRepository {
       insert into balance_entries (user_id,account_id,amount,recorded_at,origin,transfer_id,inflow_id,note,created_at,spend_id,spent)
       select ${userId},${data.accountId},${data.amount},
         case when ${data.origin === 'spend'} then date_trunc('milliseconds',at) + interval '1 millisecond'
-          else ${data.recordedAt}::timestamptz end,
+          else ${data.recordedAt}::text::timestamptz end,
         ${data.origin},${data.transferId},${data.inflowId ?? null},${data.note},at,${data.spendId ?? null},${data.spent ?? null} from stamp
       returning ${this.sql.unsafe(COLS)}`;
     return fromRaw(row!);
@@ -70,7 +70,8 @@ export class PgBalanceRepository implements BalanceRepository {
   async update(userId: string, id: string, patch: BalanceEntryPatch) {
     const data: Record<string, unknown> = {};
     if (patch.amount !== undefined) data.amount = patch.amount;
-    if (patch.recordedAt !== undefined) data.recorded_at = patch.recordedAt;
+    if (patch.recordedAt !== undefined)
+      data.recorded_at = this.sql`${patch.recordedAt}::text::timestamptz`;
     if (patch.note !== undefined) data.note = patch.note;
     if (Object.keys(data).length === 0) return this.findById(userId, id);
     // Given the moment of another entry, it is the later of the two: only the latest is ever changed.
@@ -80,7 +81,7 @@ export class PgBalanceRepository implements BalanceRepository {
         : this.sql`, created_at = greatest(b.created_at, (
             select max(e.created_at) + interval '1 microsecond' from balance_entries e
             where e.account_id = b.account_id and e.user_id = b.user_id and e.id <> b.id
-              and e.recorded_at = ${patch.recordedAt}))`;
+              and e.recorded_at = ${patch.recordedAt}::text::timestamptz))`;
     const [row] = await this.sql<Raw[]>`
       update balance_entries b set ${this.sql(data)}${order}
       where b.user_id = ${userId} and b.id = ${id} returning ${this.sql.unsafe(COLS)}`;

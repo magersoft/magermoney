@@ -435,3 +435,96 @@ it('G3: spending by day or knowledge never changes a closed month', async () => 
   expect((await p.remove(updated)).status).toBe(204);
   expect(await result(p.api('GET', '/snapshots'), 200)).toEqual([closed]);
 });
+
+it('a first, unchanged or higher balance has no fall, and an older reply replays without one', async () => {
+  const p = await fixture();
+  const other = await deps.repos.accounts.create(p.uid, usd('New'));
+  const path = '/accounts/' + other.id + '/balances';
+  const header = key();
+  const post = () => result<BalanceEntryDto>(p.api('POST', path, { amount: '10' }, header));
+  const saved = await post();
+  expect(saved.fell).toBeNull();
+  await sql`update idempotency_keys set response_body=response_body-'fell' where user_id=${p.uid} and key=${header['idempotency-key']}`;
+  expect(await post()).toEqual({ ...saved, fell: undefined });
+  for (const amount of ['10', '11'])
+    expect(await result(p.api('POST', path, { amount }, key()))).toMatchObject({ fell: null });
+});
+
+it('refunds the net of all unlinked movements before charging, then does nothing', async () => {
+  const p = await fixture('10');
+  const s = await p.create({ amount: '8', way: 'counted' });
+  await sql`update spends set way='debit' where id=${s.id}`;
+  await sql`insert into balance_entries(user_id,account_id,amount,recorded_at,origin,spent)
+ values(${p.uid},${p.a.id},1,'2026-12-27','spend',9),
+       (${p.uid},${p.a.id},3,'2026-12-28','spend',-2)`;
+  const replay = () =>
+    deps.uow(async (repos) => {
+      const [account] = await repos.accounts.lock(p.uid, [p.a.id]);
+      await (await reconcile(repos, p.uid, account!))._unsafeUnwrap()();
+    });
+  await replay();
+  await replay();
+  const rows = await deps.repos.balances.listByAccount(p.uid, p.a.id, 10);
+  expect(rows.map((r) => r.spent)).toEqual(['8', '-7', '-2', '9', null]);
+  expect(rows[1]).toMatchObject({ amount: '10', spendId: null });
+  expect(rows[0]).toMatchObject({ amount: '2', spendId: s.id });
+});
+
+it('protects the time of a statement even after closing, including the time of its new neighbour', async () => {
+  const p = await fixture('1000');
+  const first = await p.create({ amount: '100' });
+  const held = await p.balance('1000');
+  await p.edit(first, { spentOn: '2026-12-25' });
+  await result(p.api('POST', '/snapshots', { month: '2026-11' }, key()));
+  const neighbour = await deps.repos.balances.insert(p.uid, {
+    accountId: p.a.id,
+    amount: '1000',
+    origin: 'manual',
+    note: null,
+    transferId: null,
+    recordedAt: first.createdAt,
+  });
+  const path = '/balances/' + held.id;
+  expect(
+    await result(p.api('PATCH', path, { recordedAt: neighbour.recordedAt }, version(held)), 409),
+  ).toMatchObject({ code: 'balance_has_spends' });
+  expect(await result(p.api('DELETE', path, undefined, version(held)), 409)).toMatchObject({
+    code: 'balance_has_spends',
+  });
+  expect((await p.account()).balance).toBe('1000');
+});
+
+it('accepts a bodyless delete only for a distribution, and requires versions', async () => {
+  const p = await fixture();
+  const b = await budget(p);
+  const entry = await p.balance('100');
+  const [s] = await result<SpendDto[]>(
+    p.api(
+      'POST',
+      '/spends/from-balance',
+      { entry, spentOn: day, rows: [{ budgetId: b.id, amount: '1' }] },
+      key(),
+    ),
+  );
+  const path = '/spends/' + s!.id;
+  expect((await p.api('PATCH', path, { amount: '12' })).status).toBe(400);
+  expect((await p.api('DELETE', path, {})).status).toBe(400);
+  expect((await p.api('DELETE', path, undefined, version(s!))).status).toBe(204);
+});
+
+it('does not move a protected manual balance by a microsecond to its neighbour', async () => {
+  const p = await fixture('100');
+  const at = '2026-12-30T11:00:00.000Z';
+  const first = await p.balance('100', at);
+  const [held] = await sql<
+    { id: string; version: string }[]
+  >`update balance_entries set recorded_at=recorded_at+interval '1 microsecond'
+  where id=${first.id} returning id,xmin::text as version`;
+  if (!held) throw new Error('Statement missing');
+  await p.create({ way: 'counted' });
+  await p.balance('100', at);
+  expect((await p.account()).current?.id).toBe(held.id);
+  expect(
+    await result(p.api('PATCH', '/balances/' + held.id, { recordedAt: at }, version(held)), 409),
+  ).toMatchObject({ code: 'balance_has_spends' });
+});

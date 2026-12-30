@@ -10,6 +10,7 @@ import {
 } from '@magermoney/contracts';
 import type { AppDeps, AppEnv } from '../../../app.js';
 import { requireUser } from '../../../shared/auth/middleware.js';
+import { deletionBody } from '../../../shared/edits/deletion-body.js';
 import { deleteOnce, editOnce } from '../../../shared/edits/edit-once.js';
 import { createOnce, ONCE_ERRORS } from '../../../shared/idempotency/http.js';
 import { ERRORS } from '../../accounts/http/routes.js';
@@ -102,11 +103,9 @@ export function budgetRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { id } = c.req.valid('param');
-      // Earlier clients send no body, sometimes with a JSON content type.
-      const text = await c.req.text();
       const confirmation = z
         .object({ spends: BudgetSpendsSchema.optional() })
-        .safeParse(text ? await c.req.json().catch(() => null) : {});
+        .safeParse(await deletionBody(c.req));
       if (!confirmation.success)
         return c.json({ code: 'VALIDATION', message: 'Invalid confirmation' }, 400);
       return deleteOnce(c, deps, {

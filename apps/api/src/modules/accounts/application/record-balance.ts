@@ -113,7 +113,8 @@ export const recordBalance =
       });
       const fell =
         account.balance !== null &&
-        (!account.balanceRecordedAt || row.recordedAt >= account.balanceRecordedAt)
+        (input.recordedAt === undefined ||
+          (await repos.balances.latest(userId, accountId))?.id === row.id)
           ? new Decimal(account.balance).minus(row.amount)
           : null;
       return ok({ ...toBalanceDto(row), fell: fell?.gt(0) ? fell.toFixed() : null });

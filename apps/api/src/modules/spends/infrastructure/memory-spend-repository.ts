@@ -105,9 +105,10 @@ export class MemorySpendRepository implements SpendRepository {
     if (sums.has(null)) charges.push({ id: null, due: '0', taken: sums.get(null)!.toFixed() });
     return charges;
   }
-  async protected(user: string, account: string, entry: string) {
+  async protected(user: string, account: string, entry: string, proposed?: string) {
     const rows = await this.trail(user, account);
     const target = rows.find((e) => e.id === entry)!;
+    if (proposed === target.recordedAt) return false;
     if (this.mine(user).some((s) => s.accountId === account && s.updatedAt > target.createdAt))
       return true;
     const below = rows.filter((e) => e !== target);

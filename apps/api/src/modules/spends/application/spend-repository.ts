@@ -19,5 +19,5 @@ export interface SpendRepository {
   delete(user: string, id: string): Promise<void>;
   detach(user: string, budget: string): Promise<void>;
   charges(user: string, account: AccountRow): Promise<Charge[]>;
-  protected(user: string, account: string, entry: string): Promise<boolean>;
+  protected(user: string, account: string, entry: string, proposed?: string): Promise<boolean>;
 }

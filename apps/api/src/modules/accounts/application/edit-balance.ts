@@ -44,10 +44,7 @@ export const editBalance =
       const editable = await assertEditable(repos, userId, entry);
       if (editable.isErr()) return err(editable.error);
       if (input.recordedAt !== undefined) {
-        if (
-          input.recordedAt !== entry.recordedAt &&
-          (await repos.spends.protected(userId, entry.accountId, id))
-        )
+        if (await repos.spends.protected(userId, entry.accountId, id, input.recordedAt))
           return err(new ConflictError('balance_has_spends', 'Spends changed after this balance'));
         if (!notInFuture(input.recordedAt, deps.clock.now()))
           return err(

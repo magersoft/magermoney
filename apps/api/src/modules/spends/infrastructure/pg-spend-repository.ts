@@ -32,7 +32,7 @@ export class PgSpendRepository implements SpendRepository {
           : sql``;
     const period =
       q.from || q.knownAfter
-        ? sql`and (spent_on>=${q.from ?? null}::date or known_at>${q.knownAfter ?? null}::timestamptz)`
+        ? sql`and (spent_on>=${q.from ?? null}::date or known_at>${q.knownAfter ?? null}::text::timestamptz)`
         : sql``;
     const cursor = q.before
       ? sql`and (spent_on,created_at,id)<(select spent_on,created_at,id from spends where user_id=${user} and id=${q.before})`
@@ -108,16 +108,17 @@ export class PgSpendRepository implements SpendRepository {
       and (not exists(select from anchor) or (e.recorded_at,e.created_at,e.id)>(select * from anchor))
     having sum(e.spent)<>0`;
   }
-  async protected(user: string, account: string, entry: string) {
+  async protected(user: string, account: string, entry: string, proposed?: string) {
     const sql = this.sql;
     // Rewind the journal without the statement being removed. Orphan
     // movements below that earlier statement have already been absorbed.
     const [row] = await sql<{ blocked: boolean }[]>`select
+     (${proposed ?? null}::text::timestamptz is distinct from b.recorded_at) and (
      exists(select from spends s where s.user_id=a.user_id and s.account_id=a.id
         and greatest(s.created_at,s.updated_at)>b.created_at)
      or (${sql.unsafe(journal(true))}
        select coalesce(sum(spent),0)<>0 from trail where spend_id is null
-         and position < coalesce((select min(position) from trail where is_stated),9223372036854775807)) as blocked
+         and position < coalesce((select min(position) from trail where is_stated),9223372036854775807))) as blocked
     from accounts a join balance_entries b on b.user_id=a.user_id and b.account_id=a.id
     where a.user_id=${user} and a.id=${account} and b.id=${entry}`;
     return row!.blocked;
