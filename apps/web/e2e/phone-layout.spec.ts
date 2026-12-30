@@ -517,6 +517,47 @@ test('the full Home fits its height budget', async ({ page, person }) => {
   }
 });
 
+/** With the month closed the button goes, and its day comes under the reason that is left: the longest card without a fact. */
+test('Home with an old balance and nothing to close yet keeps within the same budget', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  const today = new SystemClock().today();
+  await person.api('POST', '/snapshots', { month: monthBack(1).key, closedOn: today });
+  const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
+  await page.route(`${environment.api}/accounts`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const rows = (await response.json()) as AccountDto[];
+    await route.fulfill({
+      response,
+      json: rows.map((row) => ({ ...row, balanceRecordedAt: old, balanceDeclaredAt: old })),
+    });
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  await expect(page.getByTestId('dash-vessel')).toHaveAttribute('data-reason', 'old-balances');
+  await expect(page.getByTestId('vessel-opens')).toContainText('можно закрыть с');
+  for (const id of ['dash-calendar', 'dash-saved', 'dash-accounts'])
+    await expect(page.getByTestId(id)).toBeVisible();
+  for (const [width, budget] of [
+    [390, 2080],
+    [360, 2080],
+    [320, 2290],
+  ] as const) {
+    await phone(page, width, 100);
+    const [height, wide] = await page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      document.documentElement.scrollWidth,
+    ]);
+    expect.soft(height, 'Home at ' + width).toBeLessThanOrEqual(budget);
+    expect.soft(wide).toBeLessThanOrEqual(width);
+  }
+});
+
 test('the asset total keeps its fraction at double text on arrival and after resizing', async ({
   page,
   person,
