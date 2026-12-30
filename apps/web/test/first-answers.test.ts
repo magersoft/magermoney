@@ -322,6 +322,9 @@ describe('the answer to a repeated create', () => {
     /* Another record is written, and its answer goes into the list. */
     client.setQueryData(key, [{ id: OTHER }]);
     expect(unlisted!.value).toBe(true);
+    /* Nor is a list of something else under the same name. */
+    await client.fetchQuery({ queryKey: [...key, OTHER], queryFn: () => [] });
+    expect(unlisted!.value).toBe(true);
     void client.invalidateQueries({ queryKey: key });
     await flushPromises();
     reads.at(-1)!.fail();

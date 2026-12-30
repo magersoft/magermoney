@@ -48,7 +48,7 @@ export interface LateAnswer {
   deletes?: boolean;
   /** It is written, but newer values were sent since, and it may lie over them. */
   overtook?: boolean;
-  /** It is saved, and its list could not be read since: nobody here can show it, until this turns false. */
+  /** It is saved, and its list could not be read since: nobody here can show it, until this turns false. The notice then only says that it is saved. */
   unlisted?: Readonly<Ref<boolean>>;
   /** The address of what was written over, for one record to be told of once. Never shown. */
   record?: string;

@@ -32,18 +32,19 @@ import { useDeletionEnd } from '../src/shared/forms/use-deletion-end.js';
 import { useDraft } from '../src/shared/forms/use-draft.js';
 import { useWriteHold } from '../src/shared/forms/use-write-hold.js';
 
-const { toast, closed, announce } = await vi.hoisted(async () => {
+const { toast, closed, announce, passing } = await vi.hoisted(async () => {
   const { ref } = await import('vue');
   return {
     toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
     closed: ref(false),
     announce: vi.fn(),
+    passing: vi.fn((id: unknown) => id),
   };
 });
 vi.mock('@magermoney/ui', () => ({
   amountsHidden: () => false,
   announce,
-  untilNextSheet: (id: unknown) => id,
+  untilNextSheet: passing,
   useToast: () => ({ toast }),
 }));
 vi.mock('../src/shared/privacy/index.js', () => ({ usePrivacy: () => ({ closed }) }));
@@ -82,6 +83,7 @@ beforeEach(() => {
   closed.value = false;
   toast.mockClear();
   toast.dismiss.mockClear();
+  passing.mockClear();
 });
 afterEach(() => {
   for (const one of mounted.splice(0)) one.unmount();
@@ -291,7 +293,8 @@ describe('words for a long write', () => {
 describe('how a write ended after its form was let go of', () => {
   const words = (nth = 0) => {
     const [title, options] = toast.mock.calls[nth]!;
-    return [title(), options.description?.()];
+    const said = options.description?.();
+    return [title(), Array.isArray(said) ? said.join('') : said];
   };
   const why = ru.write.why;
   const no = (status: number, code = 'WHATEVER') => new ApiError(status, code, 'No');
@@ -380,39 +383,45 @@ describe('how a write ended after its form was let go of', () => {
     /* The form was left meanwhile, and tells how its save has ended. */
     tellLate({ kind: 'budget' });
     await nextTick();
-    expect(words(toast.mock.calls.length - 1)).toEqual(['Бюджет: запись сохранена', why.unlisted]);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
   });
 
-  it('takes back what it says of a list once that list is read, and of nothing else', async () => {
+  it('takes back only the promise of a list once that list is read', async () => {
     toast.mockReturnValueOnce('first').mockReturnValueOnce('second').mockReturnValueOnce('third');
     inScope(useWriteWords);
     const unlisted = ref(true);
     tellLate({ kind: 'budget', unlisted });
     await nextTick();
-    expect(toast.dismiss).not.toHaveBeenCalled();
+    expect(passing).not.toHaveBeenCalled();
     unlisted.value = false;
     await nextTick();
-    expect(toast.dismiss.mock.calls).toEqual([['first']]);
+    expect(words()).toEqual(['Бюджет: запись сохранена', '']);
+    /* The same notice, for as long as it had, or until the next sheet like any that is done. */
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    expect(passing.mock.calls).toEqual([['first']]);
 
-    /* Told together with a refusal, which stays in sight. */
+    /* Told together with a refusal. */
     const other = ref(true);
     tellLate({ kind: 'goal', unlisted: other });
     tellLate({ kind: 'asset', failure: no(500) });
     await nextTick();
-    expect(words(1)[1]).toContain('Цель: запись сохранена');
+    const refused = `Актив: изменения не сохранены. ${why.failed}`;
+    const saved = ['Бюджет: запись сохранена', 'Цель: запись сохранена'];
+    expect(words(1)[1]).toBe([saved[0], `${saved[1]}. ${why.unlisted}`, refused].join('\n'));
     toast.dismiss.mockClear();
+    passing.mockClear();
     other.value = false;
     await nextTick();
+    expect(words(1)).toEqual([ru.write.many, [...saved, refused].join('\n')]);
+    expect(toast).toHaveBeenCalledTimes(2);
     expect(toast.dismiss).not.toHaveBeenCalled();
-    expect(words(1)).toEqual(['Актив: изменения не сохранены', why.failed]);
-    /* What comes next is added to what is left. */
-    tellLate({ kind: 'account' });
-    await nextTick();
-    expect(words(2)[1]).not.toContain('Цель');
-    expect(words(2)[1]).toContain('Актив: изменения не сохранены');
+    expect(passing).not.toHaveBeenCalled();
   });
 
-  it('says nothing behind the lock of a list that has been read by the time it opens', async () => {
+  it('confirms behind the lock what is saved, and promises no list that has been read since', async () => {
     closed.value = true;
     inScope(useWriteWords);
     const unlisted = ref(true);
@@ -421,8 +430,7 @@ describe('how a write ended after its form was let go of', () => {
     unlisted.value = false;
     closed.value = false;
     await nextTick();
-    expect(toast).not.toHaveBeenCalled();
-    expect(lateAnswers.value).toEqual([]);
+    expect(words()).toEqual(['Бюджет: запись сохранена', undefined]);
   });
 
   it('names the closed month an inflow has gone into, for its result is another one now', async () => {

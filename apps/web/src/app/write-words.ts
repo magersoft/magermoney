@@ -28,7 +28,9 @@ interface Words {
  * enter anew, and never to try again.
  */
 function wordsOf({ deletes, overtook, unlisted, closedMonth, failure }: LateAnswer): Words {
-  if (unlisted) return { title: 'write.unlisted', why: 'write.why.unlisted' };
+  /* Once the list has been read there is nothing left to promise, and it is saved all the same. */
+  if (unlisted)
+    return { title: 'write.unlisted', ...(unlisted.value ? { why: 'write.why.unlisted' } : {}) };
   if (overtook) return { title: 'write.overtook', why: 'write.why.overtook' };
   const broke = failure instanceof ApiError && failure.status >= 500;
   if (deletes) {
@@ -123,9 +125,6 @@ export function useWriteWords(): void {
     wordsOf(one).title === 'write.saved' &&
     all.some((other) => other.unlisted && other.kind === one.kind);
 
-  /* The list that was promised is here, and the record in it if there still is one. */
-  const listed = (one: LateAnswer) => one.unlisted?.value === false;
-
   /* What the reason is depends on the mask, so it is asked for where it is drawn. */
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });
   const why = (one: LateAnswer) => {
@@ -136,63 +135,57 @@ export function useWriteWords(): void {
     return t(key, { month: month ?? '' });
   };
 
-  /** Where all it tells is done, the next sheet takes it away. */
-  const passes = () => {
-    if (told.value.every((one) => one.failure === undefined && !one.overtook && !one.unlisted))
-      untilNextSheet(id!);
-  };
+  /**
+   * Of several, each on a line of its own. The parts are texts of their own as well: where a
+   * promise is over only that is taken out, and nothing is read out for a second time.
+   */
+  const lines = (all: readonly LateAnswer[]) =>
+    all.flatMap((one, i) => [`${i ? '\n' : ''}${title(one)}`, why(one) && `. ${why(one)}`]);
 
   watch(
     () => (closed.value ? [] : lateAnswers.value),
-    (came) => {
-      if (came.length === 0) return;
-      lateAnswers.value = [];
-      const now = came.filter((one) => !listed(one));
+    (now) => {
       if (now.length === 0) return;
+      lateAnswers.value = [];
       if (!now.every((one) => one.unlisted)) void qc.invalidateQueries();
       const all = [...told.value.filter((one) => !outdated(one, now)), ...now].filter(
         (one, i, both) => !again(one, i, both) && !twice(one, both),
       );
+      /* All of it is in sight already. */
+      if (all.length === told.value.length && all.every((one, i) => one === told.value[i])) return;
       if (id !== undefined) toast.dismiss(id);
       told.value = all;
-      /* Drawn from what is still to be told: a list may be read while the notice is in sight. */
-      const left = () => {
-        const some = all.filter((one) => !listed(one));
-        return some.length ? some : all;
-      };
-      const mine = toast(() => (left().length === 1 ? title(left()[0]!) : t('write.many')), {
-        duration: TO_READ * Math.min(all.length, 4),
-        ...(all.length > 1 || why(all[0]!)
-          ? {
-              description: () =>
-                left().length === 1
-                  ? why(left()[0]!)
-                  : left()
-                      .map((one) => [title(one), why(one)].filter(Boolean).join('. '))
-                      .join('\n'),
-            }
-          : {}),
-        onDismiss: end,
-        onAutoClose: end,
-      });
+      const [only] = all;
+      const mine =
+        all.length === 1 && only
+          ? toast(() => title(only), {
+              duration: TO_READ,
+              ...(why(only) ? { description: () => why(only) } : {}),
+              onDismiss: end,
+              onAutoClose: end,
+            })
+          : toast(() => t('write.many'), {
+              duration: TO_READ * Math.min(all.length, 4),
+              description: () => lines(all),
+              onDismiss: end,
+              onAutoClose: end,
+            });
       function end() {
         if (id === mine) over();
       }
       id = mine;
-      passes();
     },
     { immediate: true },
   );
 
+  /* Where all it tells is done, by now or from the start, the next sheet takes it away. */
+  const done = (one: LateAnswer) =>
+    one.failure === undefined && !one.overtook && !one.unlisted?.value;
   watch(
-    () => told.value.some(listed),
-    (some) => {
-      if (!some) return;
-      told.value = told.value.filter((one) => !listed(one));
-      if (id === undefined) return;
-      if (told.value.length) return passes();
-      toast.dismiss(id);
-      over();
+    () => told.value.every(done) && told.value,
+    (all) => {
+      if (all && id !== undefined) untilNextSheet(id);
     },
+    { immediate: true },
   );
 }

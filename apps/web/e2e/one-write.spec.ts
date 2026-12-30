@@ -142,6 +142,54 @@ async function loseFirst(page: Page, url: string, meanwhile: (id: string) => Pro
   });
   return { replayed, tries: () => tries };
 }
+/**
+ * What a person can see and hear of a notice, frame by frame on the clock of the frames,
+ * which `pageClock` leaves alone: how long it could be read, whether it faded once it was
+ * there, how many there were, and how often its words were put into the page.
+ */
+async function watchNotice(page: Page, words: string, promise: string) {
+  await page.evaluate(
+    ([words, promise]) => {
+      const seen = { clear: 0, faded: false, notices: 0, told: 0 };
+      Object.assign(window, { seen });
+      const known = new Set<Element>();
+      let last = 0;
+      const look = (now: number) => {
+        const notice = [...document.querySelectorAll('[data-sonner-toast]')].find((one) =>
+          one.textContent?.includes(words!),
+        );
+        if (notice) {
+          known.add(notice);
+          seen.notices = known.size;
+          const clear =
+            Number(getComputedStyle(notice).opacity) >= 0.8 &&
+            notice.getBoundingClientRect().top >= 0;
+          if (clear && last) seen.clear += now - last;
+          if (!clear && seen.clear) seen.faded = true;
+          last = clear ? now : 0;
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      new MutationObserver((changes) => {
+        for (const { type, target, addedNodes } of changes)
+          for (const node of type === 'characterData' ? [target] : addedNodes)
+            if (node.textContent?.includes(words!)) seen.told += 1;
+            else if (node.textContent?.includes(promise!)) seen.told += 1;
+      }).observe(
+        document.querySelector('[aria-live="polite"]:has([data-sonner-toaster])') ?? document.body,
+        {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        },
+      );
+    },
+    [words, promise],
+  );
+  type Seen = { clear: number; faded: boolean; notices: number; told: number };
+  return () => page.evaluate(() => ({ ...(window as unknown as { seen: Seen }).seen }));
+}
 /** The list with one limit in it is on the device, and the form is opened over it. */
 const overList = async (page: Page, person: Person) => {
   await person.api('POST', '/budgets', {
@@ -189,7 +237,8 @@ test('a repeat is in no list and in no total while the list cannot be read', asy
   /* The server is back, and there is no such record. The list is what was promised. */
   broken = false;
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByText('Бюджет: запись сохранена')).toHaveCount(0, { timeout: 3000 });
+  await expect(page.getByText('Список обновится')).toHaveCount(0, { timeout: 3000 });
+  await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('Before');
   await page.reload();
   await expect(page.locator('main')).toContainText('Other');
@@ -216,6 +265,7 @@ test('a saved record whose list is silent is told as saved, and never as not ans
   await expect(page.getByText('Сервер пока не ответил')).toHaveCount(0);
   await expect(save).toHaveAttribute('aria-busy', 'true');
   /* Nobody waits for the list any longer than for a write. */
+  const seen = await watchNotice(page, 'Бюджет: запись сохранена', 'Список обновится');
   await page.evaluate(() => window.passTime(34_000));
   await expect(page).toHaveURL(/\/plan\?tab=budgets$/);
   await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
@@ -224,8 +274,14 @@ test('a saved record whose list is silent is told as saved, and never as not ans
   await lists.free();
   await expect(page.locator('main')).toContainText('Before');
   await expect(page.getByTestId('budgets-total')).not.toHaveText(total);
-  /* It has promised the list, and the list is here. By itself it would stay ten seconds. */
-  await expect(page.getByText('Бюджет: запись сохранена')).toHaveCount(0, { timeout: 3000 });
+  /* The list it has promised is here. That the record is saved is there to be read still. */
+  await expect(page.getByText('Список обновится')).toHaveCount(0, { timeout: 1000 });
+  await page.waitForTimeout(3000);
+  const { clear, faded, notices, told } = await seen();
+  expect(clear).toBeGreaterThan(2000);
+  expect({ faded, notices, told }).toEqual({ faded: false, notices: 1, told: 1 });
+  await page.evaluate(() => window.passTime(10_000));
+  await expect(page.getByText('Бюджет: запись сохранена')).toHaveCount(0);
   expect(post.tries()).toBe(2);
 });
 
