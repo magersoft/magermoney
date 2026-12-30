@@ -495,7 +495,22 @@ async function correct() {
     width: 31%;
   }
 }
+/* A currency code must never displace the last digits of the amount. */
+@container (max-width: 24rem) {
+  .split-row:has(.split-field > span) > button,
+  .split-row:has(.split-field > span) > .split-field {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}
 @container (max-width: 16.5rem) {
+  .split-row > button {
+    flex-wrap: wrap;
+  }
+  .split-field:has(> span) :deep(input) {
+    font-size: clamp(16px, 8cqw, 1rem);
+  }
+
   .split-row > button,
   .split-field {
     flex-basis: 100%;

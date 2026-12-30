@@ -689,3 +689,88 @@ test('the remainder fits beside the budget name over a 320px phone keyboard', as
     '80',
   ]);
 });
+for (const [currency, before, after, delta] of [
+  ['RUB', '30000', '15000', '15000'],
+  ['JPY', '1500000', '265680', '1234320'],
+  ['BTC', '1', '0,87654322', '0,12345678'],
+] as const)
+  test(
+    'a split keeps every digit beside the currency code in ' + currency,
+    async ({ page, person }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await withKeyboard(page, 240);
+      await person.api('PATCH', '/me', {
+        defaultCurrency: 'EUR',
+        reportingCurrencies: ['EUR', 'USD'],
+      });
+      const codes = await (await person.api('GET', '/me/currencies')).text();
+      if (!codes.includes('"' + currency + '"'))
+        await person.api('POST', '/me/currencies', { code: currency });
+      await person.api('POST', '/accounts', {
+        name: 'Кошелёк',
+        bank: 'Test',
+        country: 'PT',
+        currency,
+        kind: 'bank_account',
+        isSpending: true,
+        openingBalance: { amount: before, recordedAt: ago(1).toISOString() },
+      });
+      await person.api('POST', '/budgets', {
+        name: 'Продукты',
+        currency: 'EUR',
+        monthlyLimit: '20000',
+        activeFrom: '2024-01-01',
+      });
+      await page.route('**/rates?date=*', (r) =>
+        r.fulfill({
+          json: ['EUR', currency].map((base) => ({
+            base,
+            quote: 'USD',
+            date: day(new Date()),
+            value: '1.2',
+            source: 'manual',
+          })),
+        }),
+      );
+      await enter(page, person);
+      await page.getByTestId('quick-add').click();
+      await amount(page).fill(after);
+      await save(page).click();
+      await choose(page).press('Enter');
+      const input = field(page);
+      await expect.poll(async () => (await input.inputValue()).replace(/\s/g, '')).toBe(delta);
+      await expect(input.locator('..')).toContainText(currency);
+      for (const width of [320, 344, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 640 });
+        for (const size of ['100%', '200%']) {
+          await textWithReducedMotion(page, size);
+          for (const theme of ['light', 'dark']) {
+            await page.evaluate((theme) => {
+              document.documentElement.dataset.theme = theme;
+            }, theme);
+            await page.evaluate(() => document.fonts.ready);
+            await input.scrollIntoViewIfNeeded();
+            await expect
+              .poll(() => input.evaluate((i) => i.scrollWidth - i.clientWidth), { timeout: 1200 })
+              .toBeLessThanOrEqual(1);
+            expect(await sheet(page).evaluate((s) => s.scrollWidth <= s.clientWidth + 1)).toBe(
+              true,
+            );
+          }
+          if (size === '100%') {
+            await input.tap();
+            await keyboardStands(page, 240);
+            await expect
+              .poll(() =>
+                input.evaluate(
+                  (el) => el.getBoundingClientRect().bottom <= window.visualViewport!.height,
+                ),
+              )
+              .toBe(true);
+            await input.blur();
+            await keyboardStands(page, 0);
+          }
+        }
+      }
+    },
+  );
