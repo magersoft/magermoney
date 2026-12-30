@@ -4,12 +4,13 @@ title: Листы остатка, поступления и перевода у�
 status: To Do
 assignee: []
 created_date: '2026-12-30T02:27:39Z'
+updated_date: '2026-12-30T02:27:55Z'
 labels:
   - web
 dependencies:
   - TASK-204
 references:
-  - docs/adr/0008-offline-queue-is-the-persisted-mutation-cache.md
+  - docs/adr/0008-offline-edits-and-deletes.md
 priority: low
 type: enhancement
 ordinal: 175000
