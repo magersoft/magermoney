@@ -507,7 +507,7 @@ test('an offline currency without a quote is kept unpriced across a restart', as
   await find(page);
   await expect.poll(async () => (await model.list()).length, { timeout: 15000 }).toBe(1);
   await expect(page.getByTestId('capital-total')).toBeVisible();
-  const [item] = await model.list();
+  const item = (await model.list())[0]!;
   expect(item.currency).toBe('GEL');
   expect(new Decimal(item.amount).eq('18')).toBe(true);
   expect(new Decimal(item.accountAmount).gt('0')).toBe(true);
