@@ -57,14 +57,17 @@ const pending = ref(false);
 /** Until the page is left for Google. One that is come back to with Back is as it was left, and has to be free again. */
 const opening = ref(false);
 useEventListener(window, 'pageshow', () => (opening.value = false));
-/** One of the two is on its way, and is not there yet. */
-const slow = useSlow(() => pending.value || opening.value);
+/** One of the two is on its way, and is not there yet. Each has its own time, from its own press. */
+const slowLink = useSlow(() => pending.value);
+const slowGoogle = useSlow(() => opening.value);
+const slow = computed(() => slowLink.value || slowGoogle.value);
 /*
  * They go one at a time: a link asked for on the way to Google would sign in twice. But one
  * that never answers may not shut the other out as well, for there is no third way in.
  */
-const silent = useSlow(() => pending.value || opening.value, TELL_AFTER);
-watch(silent, (now) => {
+const silentLink = useSlow(() => pending.value, TELL_AFTER);
+const silentGoogle = useSlow(() => opening.value, TELL_AFTER);
+watch(silentGoogle, (now) => {
   if (now) opening.value = false;
 });
 const sent = ref(false);
@@ -114,7 +117,7 @@ async function keepPin(): Promise<void> {
 const canSend = computed(
   () => /.+@.+\..+/.test(email.value.trim()) && !pending.value && !opening.value,
 );
-const canOpen = computed(() => !opening.value && (!pending.value || silent.value));
+const canOpen = computed(() => !opening.value && (!pending.value || silentLink.value));
 
 async function sendLink(): Promise<void> {
   if (!canSend.value) return;

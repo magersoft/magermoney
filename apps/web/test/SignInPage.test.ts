@@ -404,6 +404,36 @@ describe('one way in at a time', () => {
     await google(w).trigger('click');
     expect(signInWithGoogle).toHaveBeenCalledTimes(2);
   });
+
+  /* One after the other they are never both at rest, and each has its own time all the same. */
+  it('frees both when the link was silent, Google went nowhere and the link is refused', async () => {
+    vi.useFakeTimers();
+    const w = await mountSignInPage('ru');
+    await w.get('#email').setValue('test@example.org');
+    let sent!: (outcome: unknown) => void;
+    signInWithMagicLink.mockReturnValueOnce(new Promise((done) => (sent = done)));
+    signInWithMagicLink.mockReturnValue(new Promise(() => undefined));
+    signInWithGoogle.mockResolvedValue(undefined);
+    await w.get('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(13_500);
+    await google(w).trigger('click');
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+    expect(w.get('[data-testid="sign-in-slow"]').text()).toBe(ru.pending.slow);
+    sent(err(new Error('refused')));
+    await flushPromises();
+    expect(w.find('[role="alert"]').exists()).toBe(true);
+    /* Google is a moment old: the long wait was the other one's. */
+    expect(w.get('[data-testid="sign-in-slow"]').text()).toBe('');
+    await vi.advanceTimersByTimeAsync(TELL_AFTER - 1_000);
+    expect(google(w).attributes('aria-busy')).toBe('true');
+    expect(send(w).attributes('disabled')).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(google(w).attributes('aria-busy')).toBeUndefined();
+    expect(google(w).attributes('disabled')).toBeUndefined();
+    expect(send(w).attributes('disabled')).toBeUndefined();
+    await w.get('form').trigger('submit');
+    expect(signInWithMagicLink).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('signing in for a forgotten PIN', () => {
