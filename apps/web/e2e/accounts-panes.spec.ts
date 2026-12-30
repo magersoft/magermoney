@@ -615,7 +615,7 @@ for (const provider of ['B', 'Bybit']) {
     await person.openSession(page);
     await page.goto('/accounts');
     const mark = (id: string) => page.getByTestId(id).locator('[data-slot=account-kind-mark]');
-    const bank = provider === 'Bybit' ? /--mm-card-band:.*#f7a600/ : /--mm-card-hue:\s*335/;
+    const bank = provider === 'Bybit' ? /--mm-card-l:\s*0;/ : /--mm-card-hue:\s*335/;
     const red = /--mm-card-hue:\s*29;/;
     const check = async (prefix: string) => {
       await expect(mark(prefix + active)).toHaveAttribute('style', bank);
@@ -623,23 +623,21 @@ for (const provider of ['B', 'Bybit']) {
     };
     await check('account-row-');
     if (provider === 'Bybit') {
-      const stripe = /247, 166, 0/;
       const slider = page.getByRole('slider', { name: 'Доли банков' });
       await expect(slider).toHaveCSS('column-gap', '2px');
-      await expect(slider.locator(':scope > span[style*="--mm-card-band"]')).toHaveCSS(
-        'background-image',
-        stripe,
-      );
-      await expect(
-        page
-          .getByTestId('account-provider')
-          .filter({ hasText: 'Bybit' })
-          .locator('h2 span')
-          .first(),
-      ).toHaveCSS('background-image', stripe);
-      await expect(mark('account-row-' + active)).toHaveCSS('background-image', stripe);
-      await expect(mark('account-row-' + active)).toHaveCSS('background-image', /radial-gradient/);
-      await expect(mark('account-row-' + chosen)).not.toHaveCSS('background-image', stripe);
+      const section = page.getByTestId('account-provider').filter({ hasText: provider });
+      const largest = page.getByRole('button', { name: /Больше всего.*Bybit/ });
+      for (const swatch of [
+        slider.locator(':scope > span[style*="--mm-card-l: 0;"]'),
+        section.locator('h2 span').first(),
+        largest.locator(':scope > span').first(),
+      ]) {
+        await expect(swatch).toHaveCSS('background-color', 'oklch(0 0 0)');
+        await expect(swatch).toHaveCSS('background-image', 'none');
+      }
+      const icon = mark('account-row-' + active);
+      await expect(icon).toHaveCSS('background-image', /radial-gradient/);
+      await expect(icon.locator('svg')).toHaveCSS('color', 'oklch(1 0 0)');
     }
     await page.getByTestId('old-balances').click();
     await check('old-balance-');
@@ -665,3 +663,59 @@ for (const provider of ['B', 'Bybit']) {
     });
   });
 }
+
+test('a narrow black share stays distinct from cash and the rest in both themes', async ({
+  page,
+  person,
+}) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  for (const [i, bank] of ['Bybit', 'Cash', 'Chase', 'Wise', 'Citi'].entries()) {
+    await person.api('POST', '/accounts', {
+      name: 'Pocket ' + i,
+      bank,
+      currency: 'USD',
+      country: 'PT',
+      kind: i === 1 ? 'cash' : 'crypto_wallet',
+      sortOrder: i,
+      openingBalance: { amount: ['2', '300', '500', '1', '1'][i] },
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/accounts');
+  const bars = page.getByRole('slider', { name: 'Доли банков' }).locator(':scope > span');
+  await expect(bars).toHaveCount(4);
+  const black = bars.first();
+  await expect(black).toHaveCSS('width', '8px');
+  const marks = page.locator('[data-slot=account-kind-mark]');
+  await expect(marks).toHaveCount(5);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(black).toHaveCSS('background-color', 'oklch(0 0 0)');
+    await expect(bars.nth(1)).toHaveCSS('background-color', /oklch\(0.42 /);
+    await expect(bars.last()).toHaveCSS(
+      'background-color',
+      colorScheme === 'light' ? /oklch\(0.515 / : /oklch\(0.7 /,
+    );
+    for (const mark of await marks.all()) {
+      // The bottom of a repeated gradient used to paint a second stripe under the top border.
+      await expect(mark).toHaveCSS('background-repeat', /^(no-repeat, )*no-repeat$/);
+      const offsets = await mark.evaluate((el) => {
+        const card = el.getBoundingClientRect();
+        const icon = el.querySelector('svg')!.getBoundingClientRect();
+        return [
+          icon.left + icon.right - card.left - card.right,
+          icon.top + icon.bottom - card.top - card.bottom,
+        ];
+      });
+      for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1);
+    }
+    if (colorScheme === 'dark') {
+      for (const el of [black, marks.first()]) {
+        await expect(el).toHaveCSS('border-top-width', '1px');
+        await expect(el).toHaveCSS('border-top-color', /oklch\(0.595 /);
+      }
+    }
+  }
+});

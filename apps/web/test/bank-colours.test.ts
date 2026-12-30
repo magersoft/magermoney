@@ -101,7 +101,7 @@ it('reserves the old slots even when the banks on either side now have brand col
   expect(palette.account('1')).toEqual(BANK_FILLS[1]);
   expect(palette.account('4')).toEqual(BANK_FILLS[4]);
   expect(palette.account('0').h).toBeCloseTo(29, -1);
-  expect(palette.account('2')).toMatchObject({ accent: '#f7a600', ink: 'light' });
+  expect(palette.account('2')).toEqual({ l: 0, c: 0, h: 0, ink: 'light' });
   expect(palette.account('5').h).toBeCloseTo(40, -1);
   expect(palette.account('5').c).toBeGreaterThan(0.18);
   const extended = bankColours([...list, entry(6, 'Nordea')].reverse());
@@ -141,10 +141,10 @@ it('matches only complete names, including in an unsaved preview', () => {
     expect(p.bank(name)).toEqual(BANK_FILLS[0]);
   expect(p.bank('Bybit', 'cash')).toEqual(GRAPHITE);
 });
-it('keeps the brand on the bank, but never its accent on an explicitly repainted card', () => {
+it('keeps black on the bank while an explicitly repainted account keeps its own colour', () => {
   const p = bankColours([{ ...entry(1, 'Bybit'), colorway: 'green' as const }]);
   expect(p.account('1')).toEqual(ACCOUNT_COLORWAY_FILLS.green);
-  expect(p.bank('Bybit')).toMatchObject({ accent: '#f7a600' });
+  expect(p.bank('Bybit')).toEqual({ l: 0, c: 0, h: 0, ink: 'light' });
 });
 
 it('keeps every brand distinct from every rotation slot in OKLab', () => {
