@@ -78,6 +78,7 @@ const failure = ref<
   | 'protected'
   | 'error'
   | 'undoFailed'
+  | 'readOnly'
   | 'lost'
   | 'gone'
 >();
@@ -197,6 +198,8 @@ async function save() {
   } catch (error) {
     if (hold.leftWith(error)) return;
     if (error instanceof NotSentError) failure.value = 'error';
+    else if (error instanceof ApiError && error.code === 'spends_read_only')
+      failure.value = 'readOnly';
     else if (isUnanswered(error) || !(error instanceof ApiError) || error.status >= 500) {
       retry.value = body;
       failure.value = 'lost';

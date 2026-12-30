@@ -395,3 +395,47 @@ test('English words and no confirmation on skip', async ({ page, person, environ
   await expect(sheet(page)).toBeHidden();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
+
+test('if nobody marked an account, two taps still record the full amount', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api, 1, false);
+  await open(page, person);
+  await choose(page).tap();
+  await save(page).tap();
+  await expect(sheet(page)).toBeHidden();
+  const rows = await model.list();
+  expect(rows).toHaveLength(1);
+  expect(left(rows)).toBe('380.00');
+});
+
+test('read-only mode leaves the balance and the split intact for a retry', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  const keys: (string | null)[] = [];
+  await page.route('**/spends/from-balance', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    keys.push(await route.request().headerValue('idempotency-key'));
+    if (keys.length > 1) return route.continue();
+    return route.fulfill({
+      status: 503,
+      json: { code: 'spends_read_only', message: 'Spend writes are temporarily disabled' },
+    });
+  });
+  await field(page).fill('80');
+  await save(page).click();
+  await expect(problem(page)).toHaveText('Запись трат временно отключена. Попробуйте позже.');
+  await expect(field(page)).toHaveValue(/^80/);
+  expect(await model.list()).toHaveLength(0);
+  await save(page).click();
+  await expect(sheet(page)).toBeHidden();
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+  expect(left(await model.list())).toBe('420.00');
+});
