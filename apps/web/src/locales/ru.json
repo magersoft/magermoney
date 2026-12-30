@@ -1348,6 +1348,8 @@
     "refreshing": "Обновляем"
   },
   "money": {
+    "changeDisplay": "{title}. Валюта показа {code}. Сменить валюту",
+    "quoteBase": "Базовая валюта курсов",
     "equivalent": "≈ {amount}",
     "goalEquivalent": "≈ {amount} из {target}",
     "sentEquivalent": "Отправлено ≈ {amount}",

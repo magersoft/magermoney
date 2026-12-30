@@ -17,7 +17,7 @@ import UpdateNotice from './UpdateNotice.vue';
 import { useRoute } from 'vue-router';
 import AppShell from '@/shared/layout/AppShell.vue';
 import RevealPrompt from '@/shared/privacy/RevealPrompt.vue';
-import { useDisplayCurrency } from '@/modules/rates';
+import { DisplayCurrencyMenu, useDisplayCurrency } from '@/modules/rates';
 import { ProfileAvatar, useProfileLanguage } from '@/modules/profile';
 import { provideFirstRun } from '@/modules/onboarding';
 import { UnsavedNotice } from '@/modules/unsaved';
@@ -39,7 +39,8 @@ followShellReads();
  * quietly lose its list of currencies. It goes with this root, so the next
  * account's root reads the next account's profile.
  */
-useDisplayCurrency();
+const { options } = useDisplayCurrency();
+const switchable = computed(() => route.meta.displayCurrency && options.value.length > 1);
 
 /*
  * The interface speaks the profile's language on every screen, from the first
@@ -80,6 +81,9 @@ const quickOpen = ref(false);
   <!-- First, so the answer to «may amounts be shown» is there before anything is drawn. -->
   <RevealPrompt />
   <AppShell @quick="quickOpen = true">
+    <template v-if="switchable" #currency="heading">
+      <DisplayCurrencyMenu v-bind="heading" :key="route.path" />
+    </template>
     <template #lead>
       <RouterLink
         v-if="showAvatar"

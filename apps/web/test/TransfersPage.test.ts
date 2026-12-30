@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import TransfersPage from '../src/modules/transfers/ui/TransfersPage.vue';
+import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency';
 import { acc, apiOf, cur, json, mountAt } from './fixtures/income-mount.js';
 
 it('localizes both sides of a transfer without losing the wallet fraction', async () => {
@@ -14,6 +15,7 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
       if (path === '/accounts') return json([acc(from, 'EUR'), acc(to, 'BTC')]);
       if (path === '/me/currencies')
         return json([
+          cur('USD'),
           cur('EUR'),
           { ...cur('BTC'), kind: 'crypto', symbol: '₿', scale: 8, rateSource: 'coingecko' },
         ]);
@@ -49,5 +51,13 @@ it('localizes both sides of a transfer without losing the wallet fraction', asyn
   expect(parts('lead')).toEqual(['€', 'BTC']);
   expect(parts('integer')).toEqual(['2 345', '0']);
   expect(parts('fraction')).toEqual([',67', ',12345678']);
+  expect(row.find('[data-testid="transfer-equivalent"]').exists()).toBe(false);
+  const display = useDisplayCurrency();
+  display.set('USD');
+  await flushPromises();
+  expect(row.get('[data-testid="transfer-equivalent"]').text().replace(/\s/g, '')).toMatch(
+    /Отправлено≈.*2720,98/,
+  );
+  display.set('EUR');
   wrapper.unmount();
 });

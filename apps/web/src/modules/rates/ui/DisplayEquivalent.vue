@@ -15,7 +15,7 @@ import { oldestRate } from '../application/oldest-rate';
 const {
   amount,
   currency,
-  target,
+  target = undefined,
   sent = false,
 } = defineProps<{ amount: string; currency: string; target?: string; sent?: boolean }>();
 const { t, locale } = useI18n();

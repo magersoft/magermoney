@@ -1348,6 +1348,8 @@
     "refreshing": "Refreshing"
   },
   "money": {
+    "changeDisplay": "{title}. Display currency {code}. Change currency",
+    "quoteBase": "Base currency for rates",
     "equivalent": "≈ {amount}",
     "goalEquivalent": "≈ {amount} of {target}",
     "sentEquivalent": "Sent ≈ {amount}",

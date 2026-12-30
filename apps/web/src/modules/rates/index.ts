@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from 'vue';
 import { routeComponent } from '@/shared/layout/route-fallback';
 
 /**
@@ -25,6 +26,9 @@ export {
   type DisplayCurrency,
 } from './application/use-display-currency';
 export { useNewRecordCurrency } from './application/use-new-record-currency';
+export const DisplayCurrencyMenu = defineAsyncComponent(
+  () => import('./ui/DisplayCurrencyMenu.vue'),
+);
 export { default as CurrencySwitch } from './ui/CurrencySwitch.vue';
 export { default as RateNote } from './ui/RateNote.vue';
 export { default as DisplayEquivalent } from './ui/DisplayEquivalent.vue';

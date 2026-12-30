@@ -27,7 +27,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/accounts',
     name: 'accounts',
     component: () => import('@/modules/accounts').then((m) => m.AccountsScreen),
-    meta: { title: 'accounts.title', wide: true },
+    meta: { displayCurrency: true, title: 'accounts.title', wide: true },
   },
   {
     path: '/accounts/new',
@@ -39,7 +39,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/accounts/:id',
     name: 'account',
     component: () => import('@/modules/accounts').then((m) => m.AccountsScreen),
-    meta: { title: 'accounts.detailTitle', wide: true },
+    meta: { displayCurrency: true, title: 'accounts.detailTitle', wide: true },
   },
   {
     path: '/accounts/:id/edit',
@@ -51,13 +51,13 @@ export const routes: RouteRecordRaw[] = [
     path: '/transfers',
     name: 'transfers',
     component: () => import('@/modules/transfers').then((m) => m.TransfersPage),
-    meta: { title: 'transfers.title' },
+    meta: { displayCurrency: true, title: 'transfers.title' },
   },
   {
     path: '/plan',
     name: 'plan',
     component: () => import('@/modules/plan').then((m) => m.PlanPage),
-    meta: { title: 'plan.title', wide: true },
+    meta: { displayCurrency: true, title: 'plan.title', wide: true },
   },
   {
     path: '/plan/income/new',
@@ -69,7 +69,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/plan/income/:id',
     name: 'income-source',
     component: () => import('@/modules/income').then((m) => m.IncomeSourcePage),
-    meta: { title: 'income.detailTitle' },
+    meta: { displayCurrency: true, title: 'income.detailTitle' },
   },
   {
     path: '/plan/income/:id/edit',
@@ -105,13 +105,13 @@ export const routes: RouteRecordRaw[] = [
     path: '/goals',
     name: 'savings',
     component: () => import('@/modules/savings').then((m) => m.SavingsPage),
-    meta: { title: 'savings.title', wide: true },
+    meta: { displayCurrency: true, title: 'savings.title', wide: true },
   },
   {
     path: '/close',
     name: 'close-month',
     component: () => import('@/modules/savings').then((m) => m.CloseMonthPage),
-    meta: { title: 'close.screenTitle' },
+    meta: { displayCurrency: true, title: 'close.screenTitle' },
   },
   {
     path: '/results/income',
@@ -123,7 +123,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/results/:month',
     name: 'month-result',
     component: () => import('@/modules/savings').then((m) => m.MonthResultPage),
-    meta: { title: 'results.screenTitle', wide: true },
+    meta: { displayCurrency: true, title: 'results.screenTitle', wide: true },
   },
   {
     path: '/goals/new',
@@ -135,7 +135,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/goals/:id',
     name: 'goal',
     component: () => import('@/modules/goals').then((m) => m.GoalPage),
-    meta: { title: 'goals.detailTitle' },
+    meta: { displayCurrency: true, title: 'goals.detailTitle' },
   },
   {
     path: '/goals/:id/edit',
@@ -177,7 +177,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/settings/rates',
     name: 'rates',
     component: () => import('@/modules/rates').then((m) => m.RatesPage),
-    meta: { title: 'rates.title' },
+    meta: { displayCurrency: true, title: 'rates.title' },
   },
   {
     path: '/settings/notifications',

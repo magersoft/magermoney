@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ChevronDownIcon } from '@lucide/vue';
+import {
+  CurrencyIcon,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from '@magermoney/ui';
+import { useCurrencies, useCurrencyOptions } from '@/modules/currencies';
+import { formatDay, type DateLocale } from '@/shared/dates/format';
+import { useDisplayCurrency } from '../application/use-display-currency';
+import { useRates } from '../application/use-rates';
+
+defineProps<{ title: string; testid: string }>();
+const { t, locale } = useI18n();
+const { options, current, set } = useDisplayCurrency();
+const currencies = useCurrencyOptions(useCurrencies());
+const { rows, isLoading } = useRates();
+const items = computed(() =>
+  options.value.map((code) => {
+    const currency = currencies.value.find((c) => c.code === code);
+    const date = rows.value.find((row) => row.base === code)?.date;
+    return {
+      code,
+      name: currency?.name ?? code,
+      kind: currency?.kind ?? 'fiat',
+      note:
+        code === 'USD'
+          ? t('money.quoteBase')
+          : date
+            ? t('rates.note.at', { date: formatDay(date, locale.value as DateLocale) })
+            : isLoading.value
+              ? '…'
+              : t('rates.noRate'),
+    };
+  }),
+);
+</script>
+<template>
+  <DropdownMenu>
+    <DropdownMenuTrigger as-child>
+      <button
+        type="button"
+        data-testid="display-currency"
+        class="mx-auto flex min-h-[44px] min-w-[44px] max-w-full flex-col items-center justify-center rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+        :aria-label="t('money.changeDisplay', { title, code: current })"
+      >
+        <span :data-testid="testid" class="max-w-full wrap-anywhere">{{ title }}</span>
+        <span
+          class="flex items-center gap-1 font-mono text-xs font-medium tracking-wide text-accent-foreground"
+          aria-live="polite"
+          >{{ current }}<ChevronDownIcon class="size-3" aria-hidden="true"
+        /></span>
+      </button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent
+      :aria-label="t('a11y.displayCurrency')"
+      :collision-padding="8"
+      class="w-72 max-w-[calc(100vw-16px)] rounded-xl p-1.5 motion-reduce:animate-none"
+    >
+      <DropdownMenuRadioGroup
+        :model-value="current"
+        @update:model-value="(value) => typeof value === 'string' && set(value)"
+      >
+        <DropdownMenuRadioItem
+          v-for="item in items"
+          :key="item.code"
+          :value="item.code"
+          class="min-h-[44px] gap-2 rounded-lg py-2 data-[state=checked]:bg-surface-sunken data-[state=checked]:font-semibold focus:ring-2 focus:ring-inset focus:ring-ring"
+        >
+          <span aria-hidden="true" class="shrink-0"
+            ><CurrencyIcon :code="item.code" :kind="item.kind" :size="20"
+          /></span>
+          <span
+            class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 wrap-anywhere"
+          >
+            <span v-if="item.name !== item.code">{{ item.name }}</span>
+            <span class="font-mono text-xs">{{ item.code }}</span>
+            <span class="basis-full text-xs font-normal text-muted-foreground">{{
+              item.note
+            }}</span>
+          </span>
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+</template>

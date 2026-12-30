@@ -48,6 +48,14 @@ const route = useRoute();
 const page = computed(() => (route.meta.wide ? '72rem' : '48rem'));
 
 const bar = providePageBar();
+// A lazy screen has not claimed its title yet. Reserve its bar from the first frame.
+const title = computed(
+  () =>
+    bar.title.value ??
+    (route.meta.displayCurrency && typeof route.meta.title === 'string'
+      ? t(route.meta.title)
+      : null),
+);
 const heldBy = computed(() => bar.action.value?.heldBy);
 useViewEdges();
 useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
@@ -75,7 +83,10 @@ useEventListener(document, 'click', guardTap, { capture: true });
       {{ t('a11y.skipToContent') }}
     </a>
 
-    <AppHeader :action="bar.action.value" :title="bar.title.value">
+    <AppHeader :action="bar.action.value" :title="title">
+      <template v-if="$slots.currency" #currency="heading">
+        <slot name="currency" v-bind="heading" />
+      </template>
       <template #lead>
         <slot name="lead" />
       </template>

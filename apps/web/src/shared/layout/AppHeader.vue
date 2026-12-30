@@ -194,7 +194,14 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
         Where the bar is narrow the same words stand under it instead.
       -->
       <h2
-        v-if="title"
+        v-if="title && $slots.currency"
+        :class="[titled.beside, titleSize]"
+        class="col-start-2 min-w-0 text-center text-[1.0625rem] leading-[1.2rem] font-semibold tracking-[-0.01em] text-balance wrap-anywhere md:me-auto"
+      >
+        <slot name="currency" :title="title" testid="page-title" />
+      </h2>
+      <h2
+        v-else-if="title"
         class="col-start-2 min-w-0 py-1.5 text-center text-[1.0625rem] leading-tight font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none md:hidden"
         :class="[titled.beside, titleSize]"
         data-testid="page-title"
@@ -205,7 +212,7 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
       </h2>
 
       <!-- The wordmark goes home, but it is not a tab: the Home tab is what says where you are. -->
-      <RouterLink v-slot="{ href, navigate }" to="/" custom>
+      <RouterLink v-if="!$slots.currency" v-slot="{ href, navigate }" to="/" custom>
         <a
           :href="href"
           class="me-4 hidden text-base font-semibold outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring md:inline md:@max-[44rem]/bar:hidden"
@@ -315,10 +322,13 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
     <h2
       class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-[1.375rem] font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
       :class="[titled.under, titleSize]"
-      data-testid="page-title-under"
+      :data-testid="$slots.currency ? undefined : 'page-title-under'"
     >
-      <template v-for="(word, i) in words" :key="i">
-        {{ i ? ' ' : '' }}<span class="inline-block max-w-full transition-none">{{ word }}</span>
+      <slot v-if="$slots.currency" name="currency" :title="title" testid="page-title-under" />
+      <template v-else>
+        <template v-for="(word, i) in words" :key="i">
+          {{ i ? ' ' : '' }}<span class="inline-block max-w-full transition-none">{{ word }}</span>
+        </template>
       </template>
     </h2>
   </div>
