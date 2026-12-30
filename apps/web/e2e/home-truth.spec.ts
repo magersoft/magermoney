@@ -532,6 +532,7 @@ test('without a primary, Home follows the earliest personal schedule and remembe
 test('daily spending follows the account switch, a fresh balance and the selected payday', async ({
   page,
   person,
+  browserName,
 }) => {
   await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
   const account = await person.createAccount('Daily');
@@ -565,7 +566,7 @@ test('daily spending follows the account switch, a fresh balance and the selecte
   const visible = daily.locator('[data-amount] > [aria-hidden=true]');
   await expect(visible).toHaveText('$734,29');
   await expect(details).not.toContainText('без вычета списаний');
-  await page.getByTestId('payday-settings').press('Tab');
+  await page.getByTestId('payday-settings').press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await expect(details).toBeFocused();
   await expect(details).toHaveAccessibleName(/734,29.*1 счёт для трат.*Самый давний остаток на/);
   await expect(details).toHaveAttribute('href', '/accounts/' + account.id);
