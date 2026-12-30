@@ -16,6 +16,7 @@ const schema = z.object({
       message: 'PORT must be a whole number from 1 to 65535',
     })
     .transform(Number),
+  SPENDS_READ_ONLY: z.enum(['true', 'false']).optional(),
   DATABASE_URL: z.string().url(),
   // Either of the two verifies a Supabase JWT: the JWKS derived from
   // SUPABASE_URL (ES256/RS256) or the legacy shared secret (HS256).

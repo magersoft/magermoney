@@ -22,6 +22,7 @@ import type { InflowRepository } from './modules/inflows/application/inflow-repo
 import { expenseRoutes } from './modules/expenses/http/routes.js';
 import type { ExpenseCategoryRepository } from './modules/expenses/application/category-repository.js';
 import type { ExpenseRepository } from './modules/expenses/application/expense-repository.js';
+import { spendRoutes } from './modules/spends/http/routes.js';
 import { budgetRoutes } from './modules/budgets/http/routes.js';
 import type { SpendRepository } from './modules/spends/application/spend-repository.js';
 import type { BudgetRepository } from './modules/budgets/application/budget-repository.js';
@@ -81,6 +82,7 @@ export interface AppDeps {
   cronSecret: string;
   pushCronSecret?: string | undefined;
   push?: ReturnType<typeof pushService> | undefined;
+  spendsReadOnly?: boolean;
   exposeDocs?: boolean | undefined;
   /** Exact origins allowed to send credentialed requests. */
   corsOrigins?: string[] | undefined;
@@ -168,6 +170,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', inflowRoutes(deps));
   app.route('/', expenseRoutes(deps));
   app.route('/', budgetRoutes(deps));
+  app.route('/', spendRoutes(deps));
   app.route('/', goalRoutes(deps));
   app.route('/', assetRoutes(deps));
   app.route('/', snapshotRoutes(deps));

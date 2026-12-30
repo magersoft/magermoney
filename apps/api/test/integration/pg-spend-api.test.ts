@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { type AccountDto, type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
+import { reconcile } from '../../src/modules/spends/application/reconcile.js';
 import { createApp } from '../../src/app.js';
 import { testDeps } from '../helpers/deps.js';
 import { authed, SECRET } from '../helpers/http.js';
@@ -72,4 +73,94 @@ it('keeps the effective manual balance under movements and skips late entries', 
   }
   expect((await account()).balanceDeclaredAt).toBe('2026-12-28T00:00:00.000Z');
   expect((await balance('70')).fell).toBe('12');
+});
+it('B1, C1, C2: adjusts only the missing movement and refunds it once', async () => {
+  const { account, create, edit, remove, uid, a } = await fixture();
+  const first = await create();
+  expect((await account()).balance).toBe('1394.9');
+  await create({ amount: '30' });
+  expect((await account()).balance).toBe('1364.9');
+  const changed = await edit(first, { amount: '25' });
+  expect((await account()).balance).toBe('1357.9');
+  expect((await remove(changed)).status).toBe(204);
+  expect((await account()).balance).toBe('1382.9');
+  const entries = () => deps.repos.balances.listByAccount(uid, a.id, 100);
+  const before = await entries();
+  expect(before.map((e) => e.spent)).toEqual(['-25', '7', '30', '18', null]);
+  await deps.uow(async (repos) => {
+    const [locked] = await repos.accounts.lock(uid, [a.id]);
+    await (await reconcile(repos, uid, locked!))._unsafeUnwrap()();
+  });
+  expect(await entries()).toEqual(before);
+});
+
+it('C3–C5: a later statement absorbs a spend, but cannot go after even a date-only edit', async () => {
+  const { api, account, create, balance, edit } = await fixture();
+  const first = await create();
+  const undo = await balance('1300');
+  expect((await api('DELETE', '/balances/' + undo.id, undefined, version(undo))).status).toBe(204);
+  expect((await account()).balance).toBe('1394.9');
+  const held = await balance('1300');
+  const moved = await edit(first, { spentOn: '2026-12-25' });
+  expect(moved.knownAt).toBe(first.knownAt);
+  expect(
+    (
+      await result<{ code: string }>(
+        api('DELETE', '/balances/' + held.id, undefined, version(held)),
+        409,
+      )
+    ).code,
+  ).toBe('balance_has_spends');
+  await edit(moved, { amount: '25' });
+  expect((await account()).balance).toBe('1300');
+  const top = await balance('1320');
+  expect((await api('DELETE', '/balances/' + top.id, undefined, version(top))).status).toBe(204);
+  const later = await account();
+  expect(
+    (
+      await result<{ code: string }>(
+        api('PATCH', '/balances/' + held.id, { recordedAt: first.createdAt }, version(held)),
+        409,
+      )
+    ).code,
+  ).toBe('balance_has_spends');
+  expect(await account()).toEqual(later);
+  expect(
+    (await api('PATCH', '/balances/' + held.id, { amount: '1320', note: 'Fixed' }, version(held)))
+      .status,
+  ).toBe(200);
+});
+
+it('B2: counted, idempotency, stale seen and the queued exception', async () => {
+  const { account, api, quick, create } = await fixture();
+  const original = await quick({ way: 'counted', spentOn: '2026-12-25' });
+  const headers = key();
+  const post = (body: object, h: Record<string, string>) => api('POST', '/spends', body, h);
+  expect((await post(original, {})).status).toBe(400);
+  const saved = await result<SpendDto>(post(original, headers));
+  expect((await account()).balance).toBe('1412.90');
+  await create();
+  expect(await result(post(original, headers))).toEqual(saved);
+  expect((await post({ ...original, seen: (await quick()).seen }, headers)).status).toBe(422);
+  expect((await post(original, key())).status).toBe(409);
+  expect((await post({ ...original, queued: true }, key())).status).toBe(201);
+});
+
+it('a fallback deployment reads the journal and protects it with spend writes off', async () => {
+  const { uid, a, create, quick } = await fixture();
+  const s = await create();
+  const fallback = createApp({ ...testDeps({ ...deps, jwtSecret: SECRET }), spendsReadOnly: true });
+  const rows = await result<BalanceEntryDto[]>(
+    authed(fallback, 'GET', '/accounts/' + a.id + '/balances', undefined, uid),
+    200,
+  );
+  expect(rows[0]).toMatchObject({ origin: 'manual', bySpend: true, spent: '18', spendId: s.id });
+  expect(
+    (await authed(fallback, 'DELETE', '/balances/' + rows[0]!.id, undefined, uid)).status,
+  ).toBe(409);
+  expect((await authed(fallback, 'POST', '/spends', await quick(), uid, key())).status).toBe(404);
+  expect((await authed(fallback, 'DELETE', '/spends/' + s.id, {}, uid, version(s))).status).toBe(
+    404,
+  );
+  expect((await deps.repos.accounts.findById(uid, a.id))?.balance).toBe('1394.9');
 });

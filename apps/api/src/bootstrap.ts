@@ -58,6 +58,7 @@ export function depsFromEnv(env: Env): AppDeps {
     push: configuredPush(sql, env),
     cronSecret: env.CRON_SECRET,
     pushCronSecret: env.PUSH_CRON_SECRET,
+    spendsReadOnly: env.SPENDS_READ_ONLY === 'true',
     exposeDocs: env.NODE_ENV !== 'production',
     corsOrigins: env.CORS_ORIGINS,
     allowVercelPreviews: env.ALLOW_VERCEL_PREVIEWS,

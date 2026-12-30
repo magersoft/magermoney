@@ -74,6 +74,7 @@ export class MemoryBalanceRepository implements BalanceRepository {
       userId,
       createdAt: nextInstant(),
     };
+    if (row.origin === 'spend' && row.createdAt > row.recordedAt) row.recordedAt = row.createdAt;
     this.rows.push(this.afterItsMoment(row));
     return row;
   }
