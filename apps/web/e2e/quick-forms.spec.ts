@@ -879,8 +879,8 @@ for (const op of ['balance', 'inflow', 'transfer'] as const)
   test(
     'a journal sheet leaves with its answer before the lists return: ' + op,
     async ({ page, person, environment }) => {
-      const a = await person.createAccount('First');
-      const b = await person.createAccount('Second');
+      const a = await writtenDaysAgo(person, 'First', 2);
+      const b = await writtenDaysAgo(person, 'Second', 2);
       await person.api('POST', '/income-sources', {
         name: 'Work',
         grossAmount: '50',
@@ -913,7 +913,7 @@ for (const op of ['balance', 'inflow', 'transfer'] as const)
           written = res.ok();
           return route.fulfill({ response: res });
         }
-        if (written && method === 'GET') {
+        if (written && method === 'GET' && route.request().url().endsWith('/accounts')) {
           reading = true;
           await hold.promise;
         }
@@ -927,8 +927,38 @@ for (const op of ['balance', 'inflow', 'transfer'] as const)
           op === 'balance' ? '800,00' : op === 'inflow' ? '745,29' : '723,29',
         );
         if (op === 'transfer') await expect(row(b.id)).toContainText('745,29');
+        // Let the guard against a second tap on Save pass before reopening "+".
+        await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+        await plus(page);
+        await kind(page, 'spend');
+        const account = page.getByTestId('spend-account').locator('select');
+        await account.selectOption(a.id);
+        await amountOf(page).fill('18');
+        if (op === 'balance') {
+          // A manual entry already has a local id which the journal resolves.
+          await page.getByTestId('spend-question').getByRole('radio').last().check();
+          await expect(confirmOf(page)).toBeEnabled();
+          await confirmOf(page).click();
+        } else {
+          await expect(confirmOf(page)).toBeDisabled({ timeout: 1000 });
+          await expect(confirmOf(page)).toHaveAccessibleDescription('Обновляем остаток');
+          await account.selectOption(b.id);
+          if (op === 'transfer') await expect(confirmOf(page)).toBeDisabled();
+          else await expect(confirmOf(page)).toBeEnabled();
+          await account.selectOption(a.id);
+        }
       } finally {
         hold.resolve();
       }
+      if (op !== 'balance') {
+        await expect(confirmOf(page)).toBeEnabled();
+        await confirmOf(page).click();
+      }
+      await expect(sheetOf(page)).toBeHidden();
+      await expect(row(a.id)).toContainText(
+        op === 'balance' ? '782,00' : op === 'inflow' ? '727,29' : '705,29',
+      );
+      const { items } = await (await person.api('GET', '/spends')).json();
+      expect(items).toMatchObject([{ accountId: a.id, way: 'debit' }]);
     },
   );
