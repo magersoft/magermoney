@@ -5,6 +5,8 @@ import { requestId } from 'hono/request-id';
 import type { JWTVerifyGetKey } from 'jose';
 import type { Clock, CurrencyLookup } from '@magermoney/domain';
 import { mountOpenApi } from './shared/openapi.js';
+import { makeRecord } from '@magermoney/error-report';
+import { environment, release } from './shared/release.js';
 import { logger } from './shared/logger.js';
 import { watchErrors, type ReportError } from './shared/errors/report.js';
 import { refuseInvalid } from './shared/errors/validation.js';
@@ -141,7 +143,10 @@ export function createApp(deps: AppDeps) {
   });
   app.notFound((c) => c.json({ code: 'NOT_FOUND', message: 'Route not found' }, 404));
   app.onError((e, c) => {
-    logger.error({ err: e, requestId: c.get('requestId') }, 'unhandled');
+    // Postgres errors can include the entire rejected row, including notes.
+    const failure = makeRecord({ app: 'api', environment, release }, { error: e, at: Date.now() });
+    const id = c.get('requestId');
+    logger.error({ failure, requestId: z.uuid().safeParse(id).data }, 'unhandled');
     return c.json({ code: 'INTERNAL', message: 'Unexpected error' }, 500);
   });
 

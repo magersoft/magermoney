@@ -186,3 +186,30 @@ describe('an unexpected failure of the API', () => {
     reach.mockRestore();
   });
 });
+
+it('keeps spend amounts, notes and the rejected row out of both log and report', async () => {
+  const app = appWith();
+  const res = await authed(
+    app,
+    'POST',
+    '/spends',
+    {
+      accountId: SECRETS.userId,
+      amount: SECRETS.amount,
+      note: SECRETS.note,
+      currency: 'USD',
+      spentOn: '2026-01-03',
+      way: 'debit',
+      seen: { current: null, stated: null },
+    },
+    SECRETS.userId,
+    { 'idempotency-key': crypto.randomUUID() },
+  );
+  expect(res.status).toBe(500);
+  await sent();
+  expect(service.requests()).toBe(1);
+  expect(leaksIn(service.text())).toEqual([]);
+  const calls = vi.mocked(logger.error).mock.calls;
+  expect(calls.length).toBeGreaterThan(0);
+  expect(leaksIn(JSON.stringify(calls))).toEqual([]);
+});
