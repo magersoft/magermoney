@@ -12,6 +12,7 @@ import { announced } from '../../lib/announce';
 
 <template>
   <p aria-live="polite" class="sr-only top-0 left-0 fixed" data-slot="announcer">
-    {{ announced }}
+    <!-- A new piece of the page each time: one that only keeps its words is not read out again. -->
+    <span :key="announced.turn">{{ announced.text }}</span>
   </p>
 </template>

@@ -145,4 +145,57 @@ describe('a button that waits', () => {
     expect(said.text()).toBe('');
     await slow.setProps({ pending: false });
   });
+
+  /** Every time words came into the page: what a screen reader goes by. */
+  function hearing() {
+    mount(LiveAnnouncer, { attachTo: document.body });
+    const heard: string[] = [];
+    const place = document.querySelector('[data-slot="announcer"]')!;
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(place, { subtree: true, characterData: true, childList: true });
+    return () => {
+      const words = place.textContent!.trim();
+      if (observer.takeRecords().length && words) heard.push(words);
+      return heard;
+    };
+  }
+
+  it('is heard again at the second try, however soon after the first it comes', async () => {
+    const heard = hearing();
+    const w = button({ pending: true });
+    await pass(PENDING_AFTER);
+    expect(heard()).toEqual(['Saving…']);
+    await w.setProps({ pending: false });
+    await pass(PENDING_FOR);
+    expect(heard()).toHaveLength(1);
+    /* The words of the first try are still there. */
+    await w.setProps({ pending: true });
+    await pass(PENDING_AFTER);
+    expect(heard()).toEqual(['Saving…', 'Saving…']);
+    await pass(1000);
+    expect(heard()).toHaveLength(2);
+  });
+
+  it('is heard once in a try, also where two parts of the screen say it', async () => {
+    const heard = hearing();
+    button({ pending: true });
+    button({ pending: true });
+    await pass(PENDING_AFTER);
+    expect(heard()).toEqual(['Saving…']);
+    await pass(1000);
+    expect(heard()).toHaveLength(1);
+  });
+
+  it('is drawn a fifth of a second after the press, for two fifths at least', async () => {
+    const w = button({ pending: true });
+    await pass(199);
+    expect(shown(w)).toBe(false);
+    await pass(1);
+    expect(shown(w)).toBe(true);
+    await w.setProps({ pending: false });
+    await pass(399);
+    expect(shown(w)).toBe(true);
+    await pass(1);
+    expect(shown(w)).toBe(false);
+  });
 });
