@@ -749,3 +749,42 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
     'oklch(0 0 0)',
   );
 });
+
+test('dark blue bank columns keep their hue and stand out without WebGL', async ({
+  page,
+  person,
+}) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+  const banks = [
+    ['PayPal', 261.42],
+    ['Nordea', 264.05],
+    ['Capital One', 238.5],
+  ] as const;
+  for (const [bank] of banks)
+    await person.api('POST', '/accounts', {
+      name: bank,
+      bank,
+      currency: 'USD',
+      country: 'PT',
+      kind: 'bank_account',
+      openingBalance: { amount: '100' },
+    });
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined }),
+  );
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const [name, hue] of banks) {
+    await page.goto('/accounts');
+    await page
+      .locator('[data-testid^="account-row-"] > span:first-child')
+      .getByText(name, { exact: true })
+      .first()
+      .click();
+    await expect(page.locator('[data-slot=relief-stage] g[fill]').first()).toHaveAttribute(
+      'fill',
+      new RegExp('^oklch\\(0.7 .* ' + hue + '\\)$'),
+    );
+  }
+});

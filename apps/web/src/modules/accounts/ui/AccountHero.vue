@@ -74,7 +74,7 @@ const dark = useDark();
  * relief needs this, in both the flat drawing and the lit scene. */
 function tint() {
   const { l, c, h } = fill;
-  if (l < 0.3) return { l: dark.value ? 0.7 : 0.45, c, h };
+  if (l < (dark.value ? 0.4 : 0.3)) return { l: dark.value ? 0.7 : 0.45, c, h };
   if (!dark.value && l > 0.8) return { l: 0.6, c: (c * 0.6) / l, h };
   return fill;
 }
