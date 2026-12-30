@@ -108,6 +108,25 @@ describe('a spend in the journal queue', () => {
       seen: { current: stamp, stated: stamp },
     });
   });
+  it('retries a lost reply and an expired session with the original stamps and key', async () => {
+    const request = vi
+      .fn<ApiClient['fetch']>()
+      .mockRejectedValueOnce(new TypeError('Load failed'))
+      .mockResolvedValueOnce(response({ code: 'UNAUTHORIZED', message: 'Expired' }, 401))
+      .mockResolvedValueOnce(response(spend));
+    const qc = client(request);
+    qc.setQueryData(ACCOUNTS_KEY, [account]);
+    qc.setQueryData(listKey, []);
+    await run(qc, CREATE_SPEND_KEY, vars);
+    expect(request).toHaveBeenCalledTimes(3);
+    for (const [path, init] of request.mock.calls) {
+      expect(path).toBe('/spends');
+      expect(new Headers(init?.headers).get('idempotency-key')).toBe(key);
+      expect(typedBody(init?.body)).toEqual(input);
+    }
+    expect(qc.getQueryData<SpendDto[]>(listKey)?.map((s) => s.id)).toEqual([spend.id]);
+    expect(qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY)?.[0]?.balance).toBe('82');
+  });
   it('does not silently apply a debit after a refused statement', async () => {
     const fetch = vi.fn(async () => response(spend));
     const qc = client(fetch);

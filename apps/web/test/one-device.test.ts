@@ -13,6 +13,8 @@ import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { unsavedWrites, watchUnsavedWrites } from '../src/shared/api/unsaved-writes.js';
 import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
+import { useQuickSpend } from '../src/modules/spends/application/use-quick-spend';
+import { seenOf } from '../src/modules/spends/application/spend-on-account';
 import { useAccounts } from '../src/modules/accounts/application/use-accounts.js';
 import {
   useDeleteBalance,
@@ -160,6 +162,7 @@ async function phone() {
         inflows: useInflows({}).dtos,
         transfers: useTransfers().transfers,
         balance: useRecordBalance(),
+        purchase: useQuickSpend(),
         editBalance: useEditBalance(),
         deleteBalance: useDeleteBalance(),
         inflow: useCreateInflow(),
@@ -189,6 +192,7 @@ async function phone() {
     for (const go of gates.splice(0)) go();
   };
   return {
+    api,
     ids: { east, west, source },
     screen: () => app.screen,
     unsaved: () => unsavedWrites(app.qc),
@@ -350,6 +354,61 @@ async function chain(seed: number) {
 }
 
 describe('one person with one phone', () => {
+  it.each([false, true])(
+    'recognises this phone’s purchase but shows a later correction from elsewhere, edited %s',
+    async (edited) => {
+      const app = await phone();
+      await app.settle();
+      const { east } = app.ids;
+      const account = app.screen().accounts.value.find((a) => a.id === east)!;
+      app.network('lost');
+      void app
+        .screen()
+        .purchase.create(
+          {
+            accountId: east,
+            way: 'debit',
+            spentOn: '2026-12-10',
+            amount: '18',
+            currency: 'EUR',
+            budgetId: null,
+            seen: seenOf(account),
+            queued: true,
+          },
+          '18',
+        );
+      await tasks(5);
+      later(13000);
+      void app.screen().balance.record(east, { amount: '850' });
+      await tasks(5);
+      later(13000);
+      app.restart();
+
+      if (edited) {
+        // When the purchase reaches the journal, hold the balance back just long
+        // enough for a correction from another device.
+        app.network('slow');
+        await tasks(10);
+        app.free();
+        await vi.waitFor(async () => expect(await app.held(east)).toBe('882'));
+        later(13000);
+        const [s] = (await (await app.api('/spends')).json()).items;
+        const now = (await (await app.api('/accounts')).json()).find(
+          (a: AccountDto) => a.id === east,
+        );
+        const changed = await app.api('/spends/' + s.id, {
+          method: 'PATCH',
+          headers: { 'record-version': s.version },
+          body: JSON.stringify({ amount: '20', seen: seenOf(now) }),
+        });
+        expect(changed.ok).toBe(true);
+      }
+      app.network('there');
+      await app.settle();
+      expect(asked(app)).toHaveLength(edited ? 1 : 0);
+      expect(await app.held(east)).toBe(edited ? '880' : '850');
+    },
+  );
   it.each(Array.from({ length: 12 }, (_, i) => i))(
     'is asked nothing in any chain of what they do: %i',
     async (group) => {
