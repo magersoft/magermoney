@@ -42,7 +42,7 @@ An Account the user chose to see in the row of cards under the Home total. With 
 _Avoid_: Favourite, primary (that is the Income source's word). The star is the icon; «pinned» is still the word, in code and in prose.
 
 **Balance entry**:
-A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. An entry made by a Transfer or an Inflow is changed only through that Transfer or Inflow. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer or an Inflow moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and only one figure depends on it: with an old Spending account there is a Plan without fact. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
+A dated statement "Account X held amount Y". An Account's current balance is its latest Balance entry; earlier entries are kept. Balances are declared, not computed from transactions. Only the newest entry of an Account may be edited or deleted; older ones are history. One written by hand cannot be deleted once Spends of the Account have changed after it, only corrected. An entry made by a Transfer, an Inflow or a Spend is changed only through that record. An Account counts as updated on the day its owner last wrote its balance down: an entry made by a Transfer, an Inflow or a Spend moves the balance and is not an update. A balance is old from the thirtieth day after that update, by the owner's own calendar, or when none was ever written: the app offers to put it right, and only one figure depends on it: with an old Spending account there is a Plan without fact. An entry its owner wrote with the balance the Account already had confirms it: it is an entry and an update like any other, but nothing moved, so it is no operation. An entry made in a round over old balances is for an active Account: it is refused when the Account went to the archive before it was made, not when it only arrived later.
 _Avoid_: Transaction, adjustment, update
 
 **Transfer**:
@@ -81,8 +81,12 @@ The one group an Expense belongs to in the Plan. Essentials («Обязател�
 _Avoid_: Essential flag, minimum
 
 **Budget**:
-A variable spending category (groceries, restaurants, taxi) with a monthly limit chosen by the user. Unlike an Expense, the actual amount is not known in advance, and it is never recorded: what a month actually cost is its Outflows, one figure for the whole month (ADR 0019).
+A variable spending category (groceries, restaurants, taxi) with a monthly limit chosen by the user. Unlike an Expense, the actual amount is not known in advance: it is the sum of the Spends recorded under the Budget in the Plan period, each at the rate of its day (ADR 0040). The limit is for one Plan period: it does not grow when the month is closed late, and what is left of it is not carried over. With no month closed in the app a Budget counts the calendar month.
 _Avoid_: Allowance, envelope, category (on its own)
+
+**Spend**:
+Money already spent, recorded by the person: an amount in a currency, a day, an Account, a Budget or none, and a note. On screen «Трата». A balance is never computed from Spends. One given in answer to «На что ушло» is in that balance already and never moves the Account. A quick one, from «+», is taken off when its day is after the last balance written by hand and not when before; on the same day the person says which. A later change or deletion adds a Balance entry with the difference, unless a balance was written by hand since. It belongs to a Budget's period by its day, and on the day of a Month close by the moment it was recorded (ADR 0040).
+_Avoid_: Expense (that is planned and repeats), transaction, purchase, «расход» on screen
 
 **Planned monthly outgo**:
 Sum of monthly-normalised Expenses plus sum of Budget limits.
@@ -99,8 +103,8 @@ What a Plan period costs: every charge dated in it, the yearly ones in full, plu
 The twelfths of the yearly Expenses that are not charged in this Plan period. Neither gone nor free.
 
 **Outflows to date**:
-What has gone from the Accounts since the last Month close: what they held then, plus personal Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates.
-_Avoid_: Spent (nobody records spending)
+What has gone from the Accounts since the last Month close: what they held then, plus personal Inflows, less what they hold now, at today's rates. On screen «Ушло». A Transfer between own Accounts and the price of an Asset bought are not in it. True for the day of the oldest balance among the Spending accounts, and that day is always shown with it. Becomes the month's Outflows at the close, which may differ by the move of the rates. Known from the balances only. What is recorded by Budgets is another fact, and the two are never added up or subtracted (ADR 0040).
+_Avoid_: Spent (that is what a Budget has, the sum of its Spends)
 
 **Free**:
 What may still be spent before the Plan period ends: the smaller of what the plan leaves and what the Spending accounts hold over the charges before the next pay day. On screen «Свободно». Never money that has not come yet, and a charge counts as not gone until the balances show it: a doubt makes it smaller, not larger.
@@ -146,7 +150,7 @@ _Avoid_: FX, market, unrealised gain
 
 **Outflows**:
 The remainder of a month's capital change after personal Inflows and Revaluation (personal Inflows minus Saved): spending and purchases. One figure per month, set against the Planned monthly outgo frozen in its Snapshot; never split by Budget.
-_Avoid_: Expenses (those are the planned recurring obligations)
+_Avoid_: Expenses (those are the planned recurring obligations), Spends (those are recorded by the person)
 
 ### On the device
 

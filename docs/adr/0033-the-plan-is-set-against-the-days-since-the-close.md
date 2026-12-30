@@ -2,6 +2,11 @@
 
 Status: accepted · 2026-12-28 · TASK-180
 
+Amended by ADR 0040 (2026-12-30): spending is recorded by Budget. What has gone is
+still known from the balances only and Free is worked out as here, with two
+corrections: a recorded Spend is no evidence that a charge has gone
+(`chargesBetween`, `unpaid`), and the pace leaves out Spends of later days.
+
 ## Context
 
 Home is to show how the month's plan is doing: how much has gone, what is still
