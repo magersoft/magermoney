@@ -4,7 +4,7 @@ import {
   type BalanceEntryDto,
   type RecordBalanceInput,
 } from '@magermoney/contracts';
-import { Money, type UnknownCurrencyError } from '@magermoney/domain';
+import { Decimal, Money, type UnknownCurrencyError } from '@magermoney/domain';
 import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { latestOf, writtenAt, type WrittenAt } from '../../../shared/written-at.js';
@@ -111,6 +111,11 @@ export const recordBalance =
         transferId: null,
         note: input.note ?? null,
       });
-      return ok(toBalanceDto(row));
+      const fell =
+        account.balance !== null &&
+        (!account.balanceRecordedAt || row.recordedAt >= account.balanceRecordedAt)
+          ? new Decimal(account.balance).minus(row.amount)
+          : null;
+      return ok({ ...toBalanceDto(row), fell: fell?.gt(0) ? fell.toFixed() : null });
     });
   };

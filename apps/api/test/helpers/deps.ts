@@ -51,6 +51,11 @@ export function memoryRepos(
   const transfers = new MemoryTransferRepository(accounts);
   const incomeSources = new MemoryIncomeSourceRepository();
   const inflows = new MemoryInflowRepository(incomeSources, accounts);
+  balances.movement = (entry) => {
+    const t = transfers.rows.find((t) => t.id === entry.transferId);
+    if (t) return t.fromAccountId === entry.accountId ? '-' + t.amountSent : t.amountReceived;
+    return inflows.rows.find((i) => i.id === entry.inflowId)?.creditedAmount ?? '0';
+  };
   const expenses = new MemoryExpenseRepository();
   const expenseCategories = new MemoryExpenseCategoryRepository(expenses);
   const valuations = new MemoryValuationRepository();

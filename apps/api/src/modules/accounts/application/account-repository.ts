@@ -27,6 +27,8 @@ export interface AccountRow {
   /** The link managed by older clients. */
   goalId: string | null;
   goalIds?: string[];
+  current?: { id: string; version: string } | null;
+  stated?: { id: string; version: string; amount: string; at: string } | null;
   /** Latest balance entry, joined. */
   balance: string | null;
   balanceRecordedAt: string | null;
@@ -50,6 +52,8 @@ export type NewAccount = Omit<
   | 'archivedAt'
   | 'goalId'
   | 'goalIds'
+  | 'current'
+  | 'stated'
   | 'balance'
   | 'balanceRecordedAt'
   | 'balanceDeclaredAt'

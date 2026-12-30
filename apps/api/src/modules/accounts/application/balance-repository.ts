@@ -1,4 +1,4 @@
-export type BalanceOrigin = 'manual' | 'transfer' | 'inflow';
+export type BalanceOrigin = 'manual' | 'transfer' | 'inflow' | 'spend';
 
 export interface BalanceEntryRow {
   /** Which state of the row this is; the repository says it (ADR 0031). */
@@ -9,6 +9,8 @@ export interface BalanceEntryRow {
   amount: string;
   recordedAt: string; // ISO
   origin: BalanceOrigin;
+  spendId?: string | null;
+  spent?: string | null;
   transferId: string | null;
   /** Set exactly when origin = 'inflow'. */
   inflowId: string | null;

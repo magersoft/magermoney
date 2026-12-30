@@ -9,8 +9,14 @@ export const toBalanceDto = ({
   userId: _u,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   createdAt: _c,
+  origin,
+  spendId,
+  spent,
   ...row
-}: BalanceEntryRow): BalanceEntryDto => row;
+}: BalanceEntryRow): BalanceEntryDto =>
+  origin === 'spend'
+    ? { ...row, origin: 'manual', bySpend: true, spendId: spendId ?? null, spent: spent! }
+    : { ...row, origin };
 
 /** Nothing may be dated after now: a balance "as of next week" is a guess, not a statement. */
 export const notInFuture = (iso: string, now: Date): boolean =>

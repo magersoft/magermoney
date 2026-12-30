@@ -61,7 +61,11 @@ async function recordOf(
   const { transferId, inflowId, accountId } = entry;
   const transfer = transferId ? await repos.transfers.findById(userId, transferId) : null;
   const inflow = inflowId ? await repos.inflows.findById(userId, inflowId) : null;
-  const moves = transfer ? movedBy(transfer, accountId) : (inflow?.creditedAmount ?? null);
+  const moves = entry.spent
+    ? new Decimal(entry.spent).negated().toFixed()
+    : transfer
+      ? movedBy(transfer, accountId)
+      : (inflow?.creditedAmount ?? null);
   return { entry, transfer, inflow, moves };
 }
 
@@ -88,6 +92,17 @@ const Credited = InflowDtoSchema.pick({ accountId: true, creditedAmount: true })
  * balance, which is a number and not a movement.
  */
 function putOn(accountId: string, answer: unknown): string | null {
+  if (
+    typeof answer === 'object' &&
+    answer &&
+    'way' in answer &&
+    answer.way === 'debit' &&
+    'accountId' in answer &&
+    answer.accountId === accountId &&
+    'accountAmount' in answer &&
+    typeof answer.accountAmount === 'string'
+  )
+    return new Decimal(answer.accountAmount).negated().toFixed();
   const transfer = MovedTransfer.safeParse(answer).data;
   if (transfer)
     return [transfer.fromAccountId, transfer.toAccountId].includes(accountId)
@@ -124,7 +139,7 @@ async function notTheirOwn(
   return since.flatMap((unseen) => {
     const { entry, moves } = unseen;
     if (made.has(entry.id)) return [];
-    const id = entry.transferId ?? entry.inflowId;
+    const id = entry.transferId ?? entry.inflowId ?? entry.spendId;
     const answer = made.get(id);
     /* Any of its changes: the later one may have been refused, and what is there is the earlier. */
     const changes = edits.filter((edit) => edit.id === id);
@@ -197,6 +212,9 @@ export async function toldOf(
       : inflow && (await repos.incomeSources.findById(userId, inflow.incomeSourceId));
     since.push({
       kind: transfer ? 'transfer' : inflow ? 'inflow' : 'balance',
+      ...(entry.spent
+        ? { bySpend: true as const, spendId: entry.spendId ?? null, spent: entry.spent }
+        : {}),
       edited,
       amount: moves ?? entry.amount,
       name: named?.name ?? null,

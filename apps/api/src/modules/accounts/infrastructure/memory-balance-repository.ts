@@ -1,3 +1,4 @@
+import { Decimal } from '@magermoney/domain';
 import { randomUUID } from 'node:crypto';
 import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import {
@@ -27,6 +28,21 @@ export class MemoryBalanceRepository implements BalanceRepository {
   }
   async latest(userId: string, accountId: string) {
     return (await this.listByAccount(userId, accountId, 1))[0] ?? null;
+  }
+  movement: (row: BalanceEntryRow) => string = () => '0';
+  stated(rows: BalanceEntryRow[]) {
+    let expected = new Decimal(rows[0]?.amount ?? '0');
+    let oldest: string | undefined;
+    for (const row of rows) {
+      if (row.origin === 'manual') {
+        if (expected.eq(row.amount) && (!oldest || row.createdAt <= oldest))
+          return { id: row.id, version: row.version!, amount: row.amount, at: row.recordedAt };
+      } else if (row.origin === 'spend') {
+        if (!oldest || row.createdAt < oldest) oldest = row.createdAt;
+        expected = expected.plus(row.spent!);
+      } else expected = expected.minus(this.movement(row));
+    }
+    return null;
   }
   /** The newest entry the owner wrote themselves; the pg repository joins it in its account query. */
   async latestDeclared(userId: string, accountId: string) {

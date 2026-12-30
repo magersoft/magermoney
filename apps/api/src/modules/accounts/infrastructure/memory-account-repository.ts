@@ -32,6 +32,10 @@ export class MemoryAccountRepository implements AccountRepository {
     return {
       ...row,
       versionWithAmount: `${row.version}.${latest?.version ?? ''}`,
+      current: latest ? { id: latest.id, version: latest.version! } : null,
+      stated: this.balances.stated(
+        await this.balances.listByAccount(row.userId, row.id, Number.MAX_SAFE_INTEGER),
+      ),
       balance: latest?.amount ?? null,
       balanceRecordedAt: latest?.recordedAt ?? null,
       balanceDeclaredAt: declared?.recordedAt ?? null,

@@ -18,7 +18,7 @@ const fromRaw = (r: Raw): BalanceEntryRow => ({
   createdAt: iso(r.createdAt),
 });
 const COLS =
-  'id, xmin::text as version, user_id, account_id, amount::text as amount, recorded_at, origin, transfer_id, inflow_id, note, created_at';
+  'id, xmin::text as version, user_id, account_id, amount::text as amount, recorded_at, origin, transfer_id, inflow_id, note, created_at, spend_id, spent';
 
 export class PgBalanceRepository implements BalanceRepository {
   constructor(private readonly sql: Sql) {}

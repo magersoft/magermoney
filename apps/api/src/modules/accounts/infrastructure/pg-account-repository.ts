@@ -1,3 +1,4 @@
+import { journal } from './statement.js';
 import type { Sql } from '../../../shared/db/client.js';
 import type {
   AccountPatch,
@@ -34,16 +35,23 @@ const SELECT = `
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
          array(select ga.goal_id from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id order by ga.goal_id) as goal_ids,
+         case when b.id is not null then json_build_object('id', b.id, 'version', b.version::text) end as current,
+         case when s.id is not null then json_build_object('id', s.id, 'version', s.version, 'amount', s.amount::text,
+            'at', to_char(s.recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end as stated,
          b.amount::text as balance, b.recorded_at as balance_recorded_at,
          d.recorded_at as balance_declared_at,
          f.amount::text as first_amount, f.created_at as first_created_at
   from accounts a
   left join lateral (
-    select xmin as version, amount, recorded_at from balance_entries e
+    select id, xmin as version, amount, recorded_at from balance_entries e
     where e.account_id = a.id and e.user_id = a.user_id
     order by e.recorded_at desc, e.created_at desc, e.id desc
     limit 1
   ) b on true
+  left join lateral (
+    ${journal}
+    select * from trail where is_stated order by position limit 1
+  ) s on true
   left join lateral (
     select recorded_at from balance_entries e
     where e.account_id = a.id and e.user_id = a.user_id and e.origin = 'manual'
