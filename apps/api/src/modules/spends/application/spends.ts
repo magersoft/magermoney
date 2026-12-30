@@ -39,6 +39,14 @@ function changed(account: AccountRow, seen: SpendSeen | undefined, queued = fals
 }
 
 type Price = Omit<Spend, 'budgetAmount' | 'accountAmount'>;
+// READ COMMITTED can see a later rate on the next query. A distribution
+// prices all rows together, with no lookup for a single currency.
+function ratesFor(registry: CurrencyLookup, repos: Repos, user: string, day: string) {
+  let table: RateTable | undefined;
+  return async () =>
+    (table ??= new RateTable(day, await ratesOn(repos.rates, user, day), registry));
+}
+
 async function price(
   registry: CurrencyLookup,
   repos: Repos,
@@ -46,6 +54,7 @@ async function price(
   account: AccountRow,
   input: Price,
   old?: Spend,
+  rates = ratesFor(registry, repos, user, input.spentOn),
 ): Answer<Spend> {
   const { currency, amount, budgetId, spentOn } = input;
   const budget = budgetId ? await repos.budgets.findById(user, budgetId) : null;
@@ -64,18 +73,17 @@ async function price(
     new Decimal(old.amount).eq(amount) &&
     old.currency === currency &&
     old.spentOn === spentOn;
-  const table = new RateTable(spentOn, await ratesOn(repos.rates, user, spentOn), registry);
-  const convert = (to: string) =>
-    table
-      .convert(money, to)
-      .map((value) => (to === currency ? value.toString() : value.round().toString()));
-  const inAccount = samePrice ? ok(old.accountAmount) : convert(account.currency);
+  const convert = async (to: string) =>
+    to === currency
+      ? ok(money.toString())
+      : (await rates()).convert(money, to).map((value) => value.round().toString());
+  const inAccount = samePrice ? ok(old.accountAmount) : await convert(account.currency);
   if (inAccount.isErr()) return err(inAccount.error);
   const inBudget = !budget
     ? ok(null)
     : samePrice && old.budgetId === budgetId
       ? ok(old.budgetAmount)
-      : convert(budget.currency);
+      : await convert(budget.currency);
   if (inBudget.isErr()) return err(inBudget.error);
   if (
     new Decimal(inAccount.value).isZero() ||
@@ -229,18 +237,27 @@ export function distribute(
       user,
       input.rows.map((r) => r.budgetId),
     );
+    const rates = ratesFor(deps.registry, repos, user, input.spentOn);
     const rows: Spend[] = [];
     for (const row of input.rows) {
-      const result = await price(deps.registry, repos, user, account, {
-        id: randomUUID(),
-        accountId: account.id,
-        amount: row.amount,
-        currency: account.currency,
-        way: 'balance',
-        budgetId: row.budgetId,
-        note: null,
-        spentOn: input.spentOn,
-      });
+      const result = await price(
+        deps.registry,
+        repos,
+        user,
+        account,
+        {
+          id: randomUUID(),
+          accountId: account.id,
+          amount: row.amount,
+          currency: account.currency,
+          way: 'balance',
+          budgetId: row.budgetId,
+          note: null,
+          spentOn: input.spentOn,
+        },
+        undefined,
+        rates,
+      );
       if (result.isErr()) return err(result.error);
       rows.push(result.value);
     }

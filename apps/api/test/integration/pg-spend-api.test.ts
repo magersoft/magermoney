@@ -1,5 +1,6 @@
 import { Decimal } from '@magermoney/domain';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { PgRateRepository } from '../../src/modules/rates/infrastructure/pg-rate-repository.js';
 import { type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
 import { reconcile } from '../../src/modules/spends/application/reconcile.js';
 import { createApp } from '../../src/app.js';
@@ -605,4 +606,33 @@ it('retains the smallest unit when debiting or distributing over twenty signific
   expect(
     (await p.api('POST', '/spends/from-balance', { entry, spentOn: day, rows }, key())).status,
   ).toBe(400);
+});
+
+it('uses one rate for the entire distribution even if a rate arrives between rows', async () => {
+  const p = await fixture('100');
+  const food = await budget(p, 'Food', 'EUR');
+  const taxi = await budget(p, 'Taxi', 'EUR');
+  const entry = await p.balance('80');
+  const rate = (value: string) =>
+    deps.repos.rates.upsertMany([
+      { base: 'EUR', date: day, userId: p.uid, source: 'manual', value },
+    ]);
+  await rate('2');
+  const read = PgRateRepository.prototype.latestOnOrBefore;
+  const spy = vi
+    .spyOn(PgRateRepository.prototype, 'latestOnOrBefore')
+    .mockImplementationOnce(async function (this: PgRateRepository, date, user) {
+      const rates = await read.call(this, date, user);
+      await rate('1');
+      return rates;
+    });
+  try {
+    const rows = [food, taxi].map((b) => ({ budgetId: b.id, amount: '10' }));
+    const saved = await result<SpendDto[]>(
+      p.api('POST', '/spends/from-balance', { entry, spentOn: day, rows }, key()),
+    );
+    expect(saved.map((s) => s.budgetAmount)).toEqual(['5', '5']);
+  } finally {
+    spy.mockRestore();
+  }
 });
