@@ -62,6 +62,42 @@ function api(
 }
 
 describe('InflowSheet', () => {
+  it('keeps the sheet open on a replayed receipt until the accounts have been read', async () => {
+    const held = Promise.withResolvers<void>();
+    const serve = api([]);
+    let replayed = false;
+    let reading = false;
+    const fetch = apiOf(async (path, init) => {
+      if (path === '/accounts' && replayed) {
+        reading = true;
+        await held.promise;
+      }
+      const res = await serve(path, init);
+      if (path === '/inflows' && init?.method === 'POST') {
+        replayed = true;
+        res.headers.set('idempotent-replayed', 'true');
+      }
+      return res;
+    });
+    const { wrapper } = await mountAt(InflowSheet, '/', fetch, {
+      props: { open: true, sourceId: SOURCE_ID },
+    });
+    try {
+      await flushPromises();
+      await amount().setValue('500');
+      await confirm().trigger('click');
+      await flushPromises();
+      expect(reading).toBe(true);
+      expect(wrapper.emitted('update:open')).toBeUndefined();
+      held.resolve();
+      await flushPromises();
+      expect(wrapper.emitted('update:open')).toEqual([[false]]);
+    } finally {
+      held.resolve();
+      wrapper.unmount();
+    }
+  });
+
   it('keeps No account selected when switching between two sources with newer balances', async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const first = { ...sourceDto, defaultAccountId: USD_ACC };
