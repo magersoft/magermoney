@@ -1,0 +1,389 @@
+import type { Page } from '@playwright/test';
+import type { AccountDto, SpendDto, SpendsPage } from '@magermoney/contracts';
+import { Decimal } from '@magermoney/domain';
+import { expect, test, type Person } from './fixtures/local';
+import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
+
+test.use({ serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: true });
+const sheet = (page: Page) => page.getByTestId('distribution');
+const save = (page: Page) => page.locator('[data-slot="quick-action-confirm"]');
+const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
+const rest = (page: Page) => page.getByTestId('distribution-rest');
+const problem = (page: Page) => page.getByTestId('distribution-error');
+const skip = (page: Page) => page.getByTestId('distribution-skip');
+const undo = (page: Page) => page.getByTestId('recorded-undo');
+const field = (page: Page) => page.getByRole('textbox', { name: /Продукты/ });
+const choose = (page: Page) => page.getByRole('button', { name: /Продукты/ });
+const day = (date: Date) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+const ago = (days: number) => {
+  const at = new Date();
+  at.setDate(at.getDate() - days);
+  return at;
+};
+async function card(person: Person, name: string, currency = 'EUR', days = 1, marked = true) {
+  const res = await person.api('POST', '/accounts', {
+    name,
+    bank: 'Test',
+    country: 'PT',
+    currency,
+    kind: 'bank_account',
+    isSpending: marked,
+    openingBalance: { amount: '1412.90', recordedAt: ago(days).toISOString() },
+  });
+  return (await res.json()) as AccountDto;
+}
+async function setup(person: Person, api: string, days = 1, marked = true) {
+  await person.api('PATCH', '/me', { defaultCurrency: 'EUR', reportingCurrencies: ['EUR', 'USD'] });
+  const { id } = await card(person, 'На каждый день', 'EUR', days, marked);
+  const add = async (name: string, currency = 'EUR') =>
+    (await (
+      await person.api('POST', '/budgets', {
+        name,
+        currency,
+        monthlyLimit: '500',
+        activeFrom: '2024-01-01',
+      })
+    ).json()) as { id: string };
+  const food = await add('Продукты');
+  await add('Рестораны');
+  const account = async () =>
+    ((await (await person.api('GET', '/accounts')).json()) as AccountDto[]).find(
+      (a) => a.id === id,
+    )!;
+  const seen = async () => {
+    const { current, stated } = await account();
+    const stamp = (entry: typeof current) => entry && { id: entry.id, version: entry.version };
+    return { current: stamp(current), stated: stamp(stated) };
+  };
+  const send = async (method: string, path: string, body?: object, version?: string) => {
+    const res = await fetch(api + path, {
+      method,
+      headers: {
+        authorization: 'Bearer ' + (await person.session()).access_token,
+        'content-type': 'application/json',
+        ...(version ? { 'record-version': version } : { 'idempotency-key': crypto.randomUUID() }),
+      },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBeLessThan(300);
+  };
+  return {
+    id,
+    food,
+    account,
+    add,
+    seen,
+    send,
+    spend: async () =>
+      send('POST', '/spends', {
+        way: 'counted',
+        accountId: id,
+        budgetId: food.id,
+        amount: '282.40',
+        currency: 'EUR',
+        spentOn: day(new Date()),
+        seen: await seen(),
+      }),
+    list: async () => ((await (await person.api('GET', '/spends')).json()) as SpendsPage).items,
+    write: async () => person.api('POST', '/accounts/' + id + '/balances', { amount: '1160' }),
+    change: async (method = 'PATCH') => {
+      const current = (await account()).current!;
+      await send(
+        method,
+        '/balances/' + current.id,
+        method === 'DELETE' ? undefined : { amount: '1312.90' },
+        current.version,
+      );
+    },
+  };
+}
+async function enter(page: Page, person: Person) {
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/');
+  await expect(page.getByTestId('home-hide-amounts')).toBeVisible();
+}
+async function open(page: Page, person: Person) {
+  await enter(page, person);
+  await page.getByTestId('quick-add').click();
+  await amount(page).fill('1292,90');
+  await save(page).click();
+  await expect(sheet(page)).toBeVisible();
+}
+const left = (rows: SpendDto[]) =>
+  rows.reduce((n, r) => n.minus(r.budgetAmount!), new Decimal(500)).toFixed(2);
+test('A1–A3, F9: distribute the fall, then correct a Spend on the other phone', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await model.spend();
+  await person.api('POST', '/income-sources', {
+    name: 'Зарплата',
+    grossAmount: '2000',
+    currency: 'EUR',
+    payDays: [ago(-6).getDate()],
+    isPrimary: true,
+    activeFrom: '2024-01-01',
+  });
+  await open(page, person);
+  const daily = page.getByTestId('dash-daily');
+  await expect(daily).toBeVisible();
+  const before = await daily.textContent();
+  await expect(
+    page.getByRole('dialog', { name: /Ушло.*120,00/ }).getByRole('heading'),
+  ).toBeFocused();
+  await expect(choose(page)).toContainText('217,60');
+  await expect(save(page)).toHaveCount(0);
+  await choose(page).click();
+  await expect(rest(page)).toContainText('0,00');
+  await field(page).fill('120,01');
+  await expect(rest(page)).toContainText(/0,01.*больше/);
+  await expect(save(page)).toBeDisabled();
+  await expect(rest(page)).toBeInViewport();
+  expect(left(await model.list())).toBe('217.60');
+  await field(page).fill('80');
+  await expect(rest(page)).toContainText(/Не из бюджетов.*40,00/);
+  await save(page).click();
+  await expect(sheet(page)).toBeHidden();
+  await expect(page.getByText(/Записано по бюджетам.*80,00/)).toHaveCount(1);
+  await expect(daily).toHaveText(before!);
+  const entries = await model.list();
+  expect(left(entries)).toBe('137.60');
+  const spend = entries.find((x) => x.way === 'balance')!;
+  expect(spend.spentOn).toBe(day(new Date()));
+  await model.send(
+    'PATCH',
+    '/spends/' + spend.id,
+    { amount: '150', seen: await model.seen() },
+    spend.version,
+  );
+  expect(left(await model.list())).toBe('67.60');
+  expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1292.90');
+  await page.reload();
+  await expect(daily).toHaveText(before!);
+});
+test('two taps allocate everything and a lost answer reuses the whole intent', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  const calls: { key: string | null; body: string | null }[] = [];
+  await page.route('**/spends/from-balance', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    calls.push({
+      key: await route.request().headerValue('idempotency-key'),
+      body: route.request().postData(),
+    });
+    if (calls.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await choose(page).tap();
+  await save(page).tap();
+  await expect(problem(page)).toContainText('Ответа нет');
+  await expect(field(page)).toBeDisabled();
+  await save(page).tap();
+  await expect(sheet(page)).toBeHidden();
+  expect(calls).toHaveLength(2);
+  expect(!!calls[0]!.key && !!calls[0]!.body).toBe(true);
+  expect(calls[0]).toEqual(calls[1]);
+  const entries = await model.list();
+  expect(entries).toHaveLength(1);
+  expect(left(entries)).toBe('380.00');
+});
+for (const how of ['changed', 'deleted'] as const)
+  test(
+    'a balance ' + how + ' remotely keeps the typed split',
+    async ({ page, person, environment }) => {
+      const model = await setup(person, environment.api);
+      await open(page, person);
+      await field(page).fill('80');
+      await model.change(how === 'deleted' ? 'DELETE' : 'PATCH');
+      await save(page).click();
+      await expect(problem(page)).toContainText(
+        how === 'deleted' ? /Этот остаток удалён/ : /Теперь ушло.*100,00/,
+      );
+      await expect(field(page)).toHaveValue(/^80/);
+      if (how === 'deleted') {
+        await expect(page.getByTestId('recorded-line')).toHaveCount(0);
+        await expect(save(page)).toHaveCount(0);
+        await skip(page).click();
+      } else {
+        await expect(rest(page)).toContainText('20,00');
+        await save(page).click();
+      }
+      await expect(sheet(page)).toBeHidden();
+      expect(await model.list()).toHaveLength(how === 'deleted' ? 0 : 1);
+    },
+  );
+for (const how of ['undo', 'protected', 'moved'] as const)
+  test('undo the balance: ' + how, async ({ page, person, environment }) => {
+    const model = await setup(person, environment.api);
+    await open(page, person);
+    if (how === 'protected') await model.spend();
+    if (how === 'moved') await model.write();
+    await undo(page).click();
+    if (how === 'undo') {
+      await expect(sheet(page)).toBeHidden();
+      expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1412.90');
+    } else {
+      await problem(page)
+        .getByRole('button', {
+          name: how === 'protected' ? 'Исправить сумму' : 'Записать новый остаток',
+        })
+        .click();
+      await expect(amount(page)).toHaveValue(how === 'protected' ? /1\s?292,9/ : '');
+      await amount(page).fill('1340');
+      await save(page).click();
+      await expect(page.getByTestId('balance-form')).toBeHidden();
+      await expect(sheet(page)).toBeHidden();
+      expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1340.00');
+    }
+  });
+test('while offline the draft stays, closing asks and skipping says nothing', async ({
+  page,
+  person,
+  environment,
+  context,
+}) => {
+  const model = await setup(person, environment.api, 1, false);
+  await open(page, person);
+  await field(page).fill('38');
+  await context.setOffline(true);
+  await expect(problem(page)).toContainText('Нужна сеть');
+  await expect(save(page)).toBeDisabled();
+  await page.locator('[data-slot="quick-action-close"]').click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(field(page)).toHaveValue(/^38/);
+  await skip(page).click();
+  await expect(sheet(page)).toBeHidden();
+  await context.setOffline(false);
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  expect(await model.list()).toHaveLength(0);
+});
+test('a queued balance is never asked about, even when it arrives', async ({
+  page,
+  person,
+  environment,
+  context,
+}) => {
+  const model = await setup(person, environment.api);
+  await enter(page, person);
+  await page.getByTestId('quick-add').click();
+  await amount(page).fill('1292,90');
+  await context.setOffline(true);
+  await save(page).click();
+  await expect(page.getByTestId('balance-form')).toBeHidden();
+  await expect(sheet(page)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect
+    .poll(async () => new Decimal((await model.account()).balance!).toFixed(2))
+    .toBe('1292.90');
+  await expect(sheet(page)).toHaveCount(0);
+});
+async function round(page: Page, person: Person, api: string) {
+  const model = await setup(person, api, 90);
+  await card(person, 'Наличные', 'USD', 60);
+  await model.add('Кафе', 'USD');
+  await enter(page, person);
+  await page.goto('/accounts?old=1');
+  await page.getByTestId('old-balance-' + model.id).click();
+  for (const name of ['На каждый день', 'Наличные']) {
+    await expect(page.getByTestId('balance-of')).toHaveText(name);
+    await expect(sheet(page)).toHaveCount(0);
+    await amount(page).fill('1292,90');
+    await save(page).click();
+  }
+  await expect(sheet(page)).toContainText('1 из 2 · На каждый день');
+  await expect(field(page)).toHaveAccessibleName(/EUR/);
+}
+for (const early of [false, true])
+  test(
+    'one question per account at the end of a round, early exit ' + early,
+    async ({ page, person, environment }) => {
+      await round(page, person, environment.api);
+      if (early) await page.locator('[data-slot="quick-action-close"]').click();
+      else {
+        await skip(page).click();
+        await expect(sheet(page)).toContainText('2 из 2 · Наличные');
+        await expect(page.getByRole('textbox', { name: /Кафе/ })).toHaveAccessibleName(/USD/);
+        await skip(page).click();
+      }
+      await expect(sheet(page)).toBeHidden();
+      await expect(page.getByTestId('old-balances')).toBeHidden();
+    },
+  );
+test('the rows and the action fit over a keyboard with twice the text size', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await withKeyboard(page, 245);
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  await textWithReducedMotion(page, '200%');
+  await field(page).fill('80');
+  await keyboardStands(page, 245);
+  await expect(save(page)).toBeEnabled();
+  const box = await save(page).boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(395);
+  expect(await sheet(page).evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+  const name = await choose(page).boundingBox();
+  const value = await field(page).boundingBox();
+  expect(name!.y + name!.height).toBeLessThanOrEqual(value!.y + 1);
+  await save(page).click();
+  await expect(sheet(page)).toBeHidden();
+  expect(left(await model.list())).toBe('420.00');
+});
+test('a budget without a rate cannot take part, the remaining rows still split exactly', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await model.add('Поездки', 'GEL');
+  await page.route('**/rates?date=*', (route) =>
+    route.fulfill({
+      json: [{ base: 'EUR', quote: 'USD', value: '1.2', date: day(new Date()), source: 'manual' }],
+    }),
+  );
+  await open(page, person);
+  const missing = page.getByRole('button', { name: /Поездки/ });
+  await expect(missing).toContainText('Нет курса для GEL');
+  await expect(missing).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: /Поездки/ })).toBeDisabled();
+  await field(page).fill('80');
+  const second = page.getByRole('button', { name: /Рестораны/ });
+  await second.press('Space');
+  const said = page.getByTestId('distribution-said');
+  await expect(said).toHaveAttribute('aria-live', 'polite');
+  await expect(said).toHaveText(/Рестораны.*40.*Не из бюджетов.*0/);
+  await second.press('Space');
+  await expect(rest(page)).toContainText('40,00');
+  await second.press('Space');
+  await save(page).press('Enter');
+  await expect(sheet(page)).toBeHidden();
+  const rows = await model.list();
+  expect(rows.map((r) => new Decimal(r.amount).toFixed(2)).sort()).toEqual(['40.00', '80.00']);
+});
+test('English words and no confirmation on skip', async ({ page, person, environment }) => {
+  await setup(person, environment.api);
+  await person.api('PATCH', '/me', { locale: 'en' });
+  await open(page, person);
+  await expect(sheet(page).getByRole('heading')).toContainText(/120.*What was it for/);
+  await expect(skip(page)).toHaveText('Skip');
+  await skip(page).click();
+  await expect(sheet(page)).toBeHidden();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+});

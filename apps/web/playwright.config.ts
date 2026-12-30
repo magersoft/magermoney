@@ -68,6 +68,7 @@ const config = defineConfig({
             grepInvert: process.platform === 'linux' ? /@half-written-date|@pinch/ : /@pinch/,
             testMatch: [
               '**/no-error-reports.spec.ts',
+              '**/distribution.spec.ts',
               '**/form-action.spec.ts',
               '**/page-scale.spec.ts',
               '**/pwa-webkit.spec.ts',
