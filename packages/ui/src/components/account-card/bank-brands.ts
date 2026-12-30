@@ -30,7 +30,7 @@ export const BANK_BRANDS = {
   'Millennium bcp': { l: 0.5354, c: 0.2146, h: 6.5, ink: 'light' }, // #d1005d
   Monzo: { l: 0.7183, c: 0.1756, h: 28.91, ink: 'dark' }, // #ff4f40
   N26: { l: 0.6857, c: 0.0982, h: 177.89, ink: 'dark' }, // #48ac98
-  Nickel: { l: 0.7972, c: 0.1217, h: 41.42, ink: 'dark' }, // #ff5f00
+  Nickel: { l: 0.7142, c: 0.1887, h: 41.42, ink: 'dark' }, // #ff5f00
   Nordea: { l: 0.3175, c: 0.22, h: 264.05, ink: 'light' }, // #00009f
   Nubank: { l: 0.4367, c: 0.2284, h: 303.74, ink: 'light' }, // #820ad1
   Openbank: { l: 0.5344, c: 0.2131, h: 15.52, ink: 'light' }, // #dc0949

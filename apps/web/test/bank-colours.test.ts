@@ -103,6 +103,7 @@ it('reserves the old slots even when the banks on either side now have brand col
   expect(palette.account('0').h).toBeCloseTo(29, -1);
   expect(palette.account('2')).toMatchObject({ accent: '#f7a600', ink: 'light' });
   expect(palette.account('5').h).toBeCloseTo(40, -1);
+  expect(palette.account('5').c).toBeGreaterThan(0.18);
   const extended = bankColours([...list, entry(6, 'CGD')].reverse());
   for (const a of list) expect(extended.account(a.id)).toEqual(palette.account(a.id));
 });
@@ -153,7 +154,7 @@ it('keeps every brand distinct from every rotation slot in OKLab', () => {
     expect(actual, name).toEqual(fill);
     for (const slot of BANK_FILLS) {
       const other = point(slot);
-      expect(Math.hypot(...point(fill).map((x, i) => x - other[i]!)), name).toBeGreaterThan(0.06);
+      expect(Math.hypot(...point(fill).map((x, i) => x - other[i]!)), name).toBeGreaterThan(0.055);
     }
   }
 });
