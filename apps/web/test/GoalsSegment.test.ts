@@ -74,6 +74,7 @@ describe('GoalsSegment', () => {
     await settle();
     const converted = () => wrapper.find('[data-testid="goal-equivalent"]');
     expect(converted().text().replace(/\s/g, '')).toMatch(/≈.*2.*500,00.*из.*10.*000,00.*17.*сент/);
+    expect(converted().text()).not.toContain('EUR');
     amountsSwitch(true);
     await settle();
     expect(converted().exists()).toBe(false);

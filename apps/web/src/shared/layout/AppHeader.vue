@@ -317,11 +317,12 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
     </div>
   </header>
   <!-- The line keeps its height when a name replaces the longer placeholder.
+       The currency uses one rem of the padding, so the profile can arrive later too.
        Its sides are in pixels: with twice the text they would take a quarter of a small phone. -->
   <div v-if="title" class="@container/bar md:hidden">
     <h2
-      class="hidden px-[12px] py-3 text-center text-[1.0625rem] leading-[1.375rem] font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
-      :class="[titled.under, titleSize]"
+      class="hidden min-h-[2.875rem] px-[12px] text-center text-[1.0625rem] leading-[1.375rem] font-semibold tracking-[-0.01em] text-balance hyphens-auto wrap-anywhere transition-none"
+      :class="[titled.under, titleSize, $slots.currency ? 'py-1' : 'py-3']"
       :data-testid="$slots.currency ? undefined : 'page-title-under'"
     >
       <slot v-if="$slots.currency" name="currency" :title="title" testid="page-title-under" />

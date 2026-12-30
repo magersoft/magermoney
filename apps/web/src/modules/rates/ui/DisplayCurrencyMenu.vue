@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronDownIcon } from '@lucide/vue';
 import {
+  announce,
   CurrencyIcon,
   DropdownMenu,
   DropdownMenuTrigger,
@@ -18,6 +19,11 @@ import { useRates } from '../application/use-rates';
 defineProps<{ title: string; testid: string }>();
 const { t, locale } = useI18n();
 const { options, current, set } = useDisplayCurrency();
+function choose(code: unknown) {
+  if (typeof code !== 'string' || code === current.value) return;
+  set(code);
+  announce(`${t('a11y.displayCurrency')} ${current.value}`);
+}
 const currencies = useCurrencyOptions(useCurrencies());
 const { rows, isLoading } = useRates();
 const items = computed(() =>
@@ -52,27 +58,25 @@ const items = computed(() =>
         <span :data-testid="testid" class="max-w-full wrap-anywhere">{{ title }}</span>
         <span
           class="flex items-center gap-1 font-mono text-xs font-medium tracking-wide text-accent-foreground"
-          aria-live="polite"
           >{{ current }}<ChevronDownIcon class="size-3" aria-hidden="true"
         /></span>
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent
       :aria-label="t('a11y.displayCurrency')"
+      align="center"
+      :side-offset="8"
       :collision-padding="8"
-      class="w-72 max-w-[calc(100vw-16px)] rounded-xl p-1.5 motion-reduce:animate-none"
+      class="w-72 max-w-[calc(100vw-16px)] rounded-xl p-[6px] motion-reduce:animate-none"
     >
-      <DropdownMenuRadioGroup
-        :model-value="current"
-        @update:model-value="(value) => typeof value === 'string' && set(value)"
-      >
+      <DropdownMenuRadioGroup :model-value="current" @update:model-value="choose">
         <DropdownMenuRadioItem
           v-for="item in items"
           :key="item.code"
           :value="item.code"
-          class="min-h-[44px] gap-2 rounded-lg py-2 data-[state=checked]:bg-surface-sunken data-[state=checked]:font-semibold focus:ring-2 focus:ring-inset focus:ring-ring"
+          class="min-h-[44px] gap-[8px] rounded-lg py-2 pl-[6px] pr-[max(32px,1.6rem)] data-[state=checked]:bg-surface-sunken data-[state=checked]:font-semibold focus:ring-2 focus:ring-inset focus:ring-ring"
         >
-          <span aria-hidden="true" class="shrink-0"
+          <span aria-hidden="true" class="shrink-0 [&_svg]:size-[20px]!"
             ><CurrencyIcon :code="item.code" :kind="item.kind" :size="20"
           /></span>
           <span

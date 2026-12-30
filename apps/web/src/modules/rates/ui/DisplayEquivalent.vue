@@ -6,10 +6,12 @@ import { Money } from '@magermoney/domain';
 import { amountsHidden } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
+import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { formatMoney } from '@/shared/money/format';
 import AmountText from '@/shared/money/AmountText.vue';
 import { useDisplayCurrency } from '../application/use-display-currency';
 import { useRates } from '../application/use-rates';
+import { createConvertToDisplay } from '../application/convert-to-display';
 import { oldestRate } from '../application/oldest-rate';
 
 const {
@@ -21,20 +23,21 @@ const {
 const { t, locale } = useI18n();
 const { current } = useDisplayCurrency();
 const { table, rows } = useRates();
+const inDisplay = createConvertToDisplay(table, current);
 const registry = useCurrencyRegistry();
 const values = computed(() => {
   if (amountsHidden() || !currency || currency === current.value || !table.value) return;
   const from = registry.value.get(currency).unwrapOr(undefined);
   const date = oldestRate(rows.value, [currency, current.value]);
   if (!from) return;
-  const convert = (n: string) =>
-    table.value!.convert(Money.of(n, from), current.value).unwrapOr(undefined);
+  const convert = (n: string) => inDisplay(Money.of(n, from)).unwrapOr(undefined);
   const first = convert(amount);
   const last = target === undefined ? undefined : convert(target);
   if (!date || !first || (target !== undefined && !last)) return null;
   const lang = locale.value as DateLocale;
+  const showCode = sharedSymbols([currency, current.value], lang)(current.value);
   const print = (m: Money) =>
-    formatMoney(m.toString(), m.currency.code, lang, { ...m.currency, showCode: true });
+    formatMoney(m.toString(), m.currency.code, lang, { ...m.currency, showCode });
   return { first: print(first), last: last && print(last), date: formatDayAndMonth(date, lang) };
 });
 </script>
