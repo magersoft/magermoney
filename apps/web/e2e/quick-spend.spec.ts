@@ -249,6 +249,28 @@ test('a second purchase waits for the account read of the first', async ({ page,
   expect(await model.balance()).toBe('1387.90');
 });
 
+// Keep both real taps in one gesture even when the runner takes longer than
+// DOUBLE_TAP_MS to check the intervening screen. The guards use both clocks:
+// when the pointer went down and when the page handled it. Timers keep running.
+async function doubleTap(page: Page, gesture: () => Promise<void>) {
+  const resume = await page.evaluateHandle(() => {
+    const at = performance.now();
+    const stamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp')!;
+    performance.now = () => at;
+    Object.defineProperty(Event.prototype, 'timeStamp', { get: () => at });
+    return () => {
+      Reflect.deleteProperty(performance, 'now');
+      Object.defineProperty(Event.prototype, 'timeStamp', stamp);
+    };
+  });
+  try {
+    await gesture();
+  } finally {
+    await resume.evaluate((restore) => restore());
+    await resume.dispose();
+  }
+}
+
 test('a second tap cannot accept the new balance after a 409', async ({ page, person }) => {
   const model = await setup(person, 3);
   await enter(page, person);
@@ -264,10 +286,12 @@ test('a second tap cannot accept the new balance after a 409', async ({ page, pe
   page.on('request', (r) => {
     if (r.url().endsWith('/spends') && r.method() === 'POST') posts++;
   });
-  await save(page).tap();
-  await expect(page.getByTestId('spend-error')).toContainText('Остаток изменился');
-  await expect(result(page)).toContainText('982,00');
-  await save(page).tap();
+  await doubleTap(page, async () => {
+    await save(page).tap();
+    await expect(page.getByTestId('spend-error')).toContainText('Остаток изменился');
+    await expect(result(page)).toContainText('982,00');
+    await save(page).tap();
+  });
   await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   expect(posts).toBe(1);
   expect(await model.list()).toHaveLength(0);
@@ -355,9 +379,11 @@ test('a second tap on the purchase close button cannot open the profile', async 
   const close = page.locator('[data-slot=spend-nav] [data-slot=quick-action-close]');
   const b = (await close.boundingBox())!;
   const tap = () => page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-  await tap();
-  await expect(form(page)).toBeHidden();
-  await tap();
+  await doubleTap(page, async () => {
+    await tap();
+    await expect(form(page)).toBeHidden();
+    await tap();
+  });
   await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   expect(new URL(page.url()).pathname).toBe('/');
   await page.getByTestId('home-avatar').tap();
