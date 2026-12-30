@@ -11,7 +11,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { daysBetween, type PlanItemRef } from '@magermoney/domain';
-import { Skeleton, amountsHidden } from '@magermoney/ui';
+import { amountsHidden } from '@magermoney/ui';
 import { BUDGETS_KEY } from '@/modules/budgets';
 import { CURRENCIES_KEY } from '@/modules/currencies';
 import { EXPENSES_KEY } from '@/modules/expenses';
@@ -20,6 +20,7 @@ import { RateNote, ratesKey, type RateGroup } from '@/modules/rates';
 import { useSnapshots } from '@/modules/snapshots';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderRule from '@/shared/money/RemainderRule.vue';
+import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import type { PlanSummary } from '../application/use-plan-summary';
 import { useToday } from '@/shared/dates/today';
@@ -32,7 +33,7 @@ const { of, summary, ledgerRates } = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { snapshots } = useSnapshots();
+const { snapshots, isLoading: closesLoading } = useSnapshots();
 const today = useToday();
 const plan = computed(() => summary?.plan);
 const remainingRates = computed(() =>
@@ -69,7 +70,7 @@ const since = computed(() => {
       :pending="retrying"
       @retry="retry"
     />
-    <template v-else-if="plan">
+    <template v-else-if="plan && !closesLoading">
       <RemainderRule :outgo-shown="of === 'expense'" :plan="plan" test-prefix="plan-remainder" />
       <RateNote v-for="group in remainingRates" :key="group.date" v-bind="group" />
       <p
@@ -83,6 +84,11 @@ const since = computed(() => {
         {{ t('dashboard.unconvertible', { codes: names }) }}
       </p>
     </template>
-    <Skeleton v-else class="h-20 w-full rounded-xl" />
+    <RemainderSkeleton
+      v-else
+      :captioned="of !== 'expense'"
+      :rated="of === 'budget'"
+      :noted="since !== null"
+    />
   </div>
 </template>

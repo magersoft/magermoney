@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  SkeletonRows,
   Switch,
   untilNextSheet,
   useToast,
@@ -176,10 +177,18 @@ async function signOut(): Promise<void> {
       @retry="retry"
     />
     <template v-else-if="state === 'loading'">
-      <div class="flex flex-col gap-4 md:mt-8">
-        <Skeleton class="h-11 w-full" />
-        <Skeleton class="h-11 w-full" />
-        <Skeleton class="h-32 w-full" />
+      <div
+        class="grid gap-6 md:mt-8 lg:grid-cols-[16rem_minmax(0,40rem)] lg:gap-10"
+        aria-hidden="true"
+      >
+        <div class="hidden lg:flex lg:flex-col lg:gap-1">
+          <Skeleton v-for="group in groups" :key="group.id" class="h-11 w-full rounded-lg" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-6 md:gap-8">
+          <SkeletonRows title lead="disc" :rows="1" />
+          <SkeletonRows title class="lg:hidden" />
+          <SkeletonRows title :rows="2" class="lg:hidden" />
+        </div>
       </div>
     </template>
 

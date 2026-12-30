@@ -23,6 +23,7 @@ import {
   SheetDescription,
   SheetTitle,
   Skeleton,
+  SkeletonFields,
 } from '@magermoney/ui';
 import ReloadButton from './ReloadButton.vue';
 
@@ -137,9 +138,7 @@ const hint = computed(() => {
       <div v-else role="status" aria-live="polite" class="flex flex-col gap-2">
         <span class="sr-only">{{ props.list ? t('unsaved.loading') : t('sheet.loading') }}</span>
         <Skeleton class="h-14 w-40" />
-        <Skeleton class="h-14 w-full rounded-lg" />
-        <Skeleton class="h-14 w-full rounded-lg" />
-        <Skeleton class="h-14 w-full rounded-lg" />
+        <SkeletonFields :fields="3" />
       </div>
     </SheetContent>
   </Sheet>

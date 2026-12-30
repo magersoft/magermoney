@@ -245,6 +245,8 @@ describe('what a goal says of itself', () => {
   it('does not judge before the history is here, nor without it', () => {
     const by = goal({ targetDate: '2027-12-15' });
     expect(say(by, held, null, { state: 'loading' }).verdict).toBe('Считаем темп');
+    expect(say(by, held, null, { state: 'loading' }).pending).toBe(true);
+    expect(say(by, held, null, { state: 'failed' }).pending).toBeUndefined();
     expect(say(by, held, null, { state: 'failed' }).verdict).toBe(
       'История остатков не загрузилась, поэтому темпа нет',
     );

@@ -19,15 +19,15 @@ import { CURRENCIES_KEY, useCurrencies } from '@/modules/currencies';
 import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
+  type AmountLocale,
   AmountLockup,
   Button,
   RowGroup,
-  Skeleton,
+  SkeletonRows,
   amountsHidden,
   revealFirst,
   untilNextSheet,
   useToast,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { RecordChangedError } from '@/shared/api/edits';
@@ -41,6 +41,7 @@ import { useShares, linkChange } from './use-shares';
 import { formatDay } from '@/shared/dates/format';
 import { useGoalProgress } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
+import GoalSkeleton from './GoalSkeleton.vue';
 import GoalSummary from './GoalSummary.vue';
 import LinkAccountSheet from './LinkAccountSheet.vue';
 
@@ -170,7 +171,7 @@ async function deleteGoal(record: GoalDto) {
       />
     </div>
 
-    <Skeleton v-else-if="state === 'loading'" class="h-48 w-full rounded-xl" />
+    <GoalSkeleton v-else-if="state === 'loading'" page />
 
     <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="goal-missing">
       {{ t('goals.form.missing') }}
@@ -224,7 +225,7 @@ async function deleteGoal(record: GoalDto) {
           :pending="fundingRetrying"
           @retry="retryFunding"
         />
-        <Skeleton v-else-if="fundingState === 'loading'" class="h-12 w-full" />
+        <SkeletonRows v-else-if="fundingState === 'loading'" :rows="2" />
         <p
           v-else-if="linked.length === 0"
           class="text-muted-foreground text-sm"

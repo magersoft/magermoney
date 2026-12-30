@@ -33,7 +33,13 @@ import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef, watch }
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import { useElementSize } from '@vueuse/core';
-import { announce, askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
+import {
+  SkeletonFields,
+  announce,
+  askUnfinished,
+  focusFirstInvalid,
+  revealFirst,
+} from '@magermoney/ui';
 import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -150,13 +156,14 @@ const reason = computed(() => {
   return props.error ? t('connection.offline') : t('form.offline');
 });
 
+/* There from the start: beside a long name it changes how the bar is laid, and the fields would jump. */
 usePageAction(() =>
-  shown.value === 'ready'
+  shown.value === 'ready' || shown.value === 'loading'
     ? {
         label: props.submitLabel.split(' ')[0]!,
         ariaLabel: props.submitLabel,
         form: formId,
-        disabled: held.value,
+        disabled: held.value || shown.value === 'loading',
         pending: writing.value,
         pendingLabel: props.pendingLabel,
         describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
@@ -282,9 +289,7 @@ function keepTheirs(changed: RecordChangedError) {
       </p>
       <slot name="missing" />
     </template>
-    <div v-else-if="shown === 'loading'" class="flex flex-col gap-2">
-      <Skeleton v-for="n in 4" :key="n" class="h-14 w-full rounded-lg" />
-    </div>
+    <SkeletonFields v-else-if="shown === 'loading'" />
     <ReadProblem
       v-else-if="shown !== 'ready'"
       :state="shown"

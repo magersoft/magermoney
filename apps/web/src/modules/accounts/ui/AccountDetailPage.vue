@@ -39,28 +39,30 @@ import { useRouter } from 'vue-router';
 import type { AccountDto, BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth } from '@magermoney/domain';
 import {
+  type AmountLocale,
   AmountLockup,
+  type AmountVariant,
   Button,
   DonutChart,
+  type DonutSegment,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  type FilterChipItem,
   FilterChipRow,
   PullToRefresh,
   Skeleton,
+  SkeletonLine,
+  SkeletonRows,
   StatTile,
   TransactionRow,
   amountsHidden,
-  revealFirst,
   formatAmountLockup,
   lockupLabel,
+  revealFirst,
   untilNextSheet,
   useToast,
-  type AmountLocale,
-  type AmountVariant,
-  type DonutSegment,
-  type FilterChipItem,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { useRefreshRates } from '@/modules/rates';
@@ -595,7 +597,7 @@ async function del(record: AccountDto) {
               @remove="dropChip"
             />
 
-            <Skeleton v-if="isLoading" class="h-24 w-full rounded-xl" />
+            <SkeletonRows v-if="isLoading" lead="day" :rows="2" />
 
             <!--
               An account with no journal at all is a different screen from a quiet month. Not while
@@ -701,7 +703,9 @@ async function del(record: AccountDto) {
         </div>
         <div class="flex flex-col gap-6">
           <section v-if="!journalFailed" class="flex flex-col gap-3">
-            <h2 class="flex min-h-11 items-center text-base font-medium">
+            <!-- Under a list nobody knows the length of yet: a heading there already would jump. -->
+            <SkeletonLine v-if="isLoading" size="base" class="my-2.5 w-44" />
+            <h2 v-else class="flex min-h-11 items-center text-base font-medium">
               {{ t('accounts.detail.change') }}
             </h2>
             <!--
@@ -803,7 +807,21 @@ async function del(record: AccountDto) {
       :pending="retrying"
       @retry="retry"
     />
-    <Skeleton v-else-if="state === 'loading'" class="h-24 w-full" />
+    <!-- The card, the year, the two buttons and the first operations. -->
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-6" aria-hidden="true">
+      <div class="flex flex-col gap-3 md:gap-5">
+        <Skeleton
+          class="-mx-4 -mt-[var(--rise,1.5rem)] h-40 max-w-none rounded-none rounded-b-2xl md:mx-0 md:mt-0 md:rounded-2xl"
+        />
+        <SkeletonLine size="base" class="my-2.5 w-40" />
+        <Skeleton class="h-[150px] w-full rounded-xl md:h-[200px] lg:h-[220px]" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <Skeleton class="h-11 rounded-lg" />
+        <Skeleton class="h-11 rounded-lg" />
+      </div>
+      <SkeletonRows title lead="day" />
+    </div>
     <p v-else class="mt-10 text-center text-sm text-muted-foreground">
       {{ t('readState.accountNotFound') }}
     </p>

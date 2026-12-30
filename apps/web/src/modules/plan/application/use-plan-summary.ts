@@ -5,6 +5,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { useIncomeSources } from '@/modules/income';
 import { rateNotes, useDisplayCurrency, useRates, type RateGroup } from '@/modules/rates';
+import { useSnapshots } from '@/modules/snapshots';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useToday } from '@/shared/dates/today';
 
@@ -22,6 +23,8 @@ export function usePlanSummary() {
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
   const today = useToday();
+  /* What is left says how long ago a month was closed: asked for with the rest, not after it. */
+  useSnapshots();
 
   return computed<PlanSummary | undefined>(() => {
     const table = rates.table.value;

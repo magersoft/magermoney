@@ -10,6 +10,8 @@ export interface GoalWords {
   advice: string | null;
   /** «ноября 2028», where the forecast is said beside the deadline and not in the verdict. */
   about: string | null;
+  /** The verdict is still being worked out, and will be longer than what is said now. */
+  pending?: boolean;
 }
 
 /** Longer than a year is said in years: «Опоздаете на 27 месяцев» has to be worked out. */
@@ -51,6 +53,7 @@ export function goalWords(
     verdict,
     advice,
     about: null,
+    ...(pace === 'loading' && verdict === t('goals.outlook.pending') ? { pending: true } : {}),
   });
 
   if (outlook.kind === 'reached')

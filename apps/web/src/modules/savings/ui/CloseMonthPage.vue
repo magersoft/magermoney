@@ -53,7 +53,16 @@ import {
   type Snapshot,
   type YearMonth,
 } from '@magermoney/domain';
-import { Button, Skeleton, amountsHidden, fadeUp, revealFirst, useToast } from '@magermoney/ui';
+import {
+  Button,
+  Skeleton,
+  SkeletonHead,
+  SkeletonRows,
+  amountsHidden,
+  fadeUp,
+  revealFirst,
+  useToast,
+} from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import {
   useClosableMonth,
@@ -327,8 +336,8 @@ watch(step, async () => {
     </div>
 
     <div v-else-if="view === 'loading'" class="flex flex-col gap-3">
-      <Skeleton class="h-6 w-full rounded-full" />
-      <Skeleton class="h-48 w-full rounded-xl" />
+      <Skeleton class="mb-7 h-1 w-full rounded-full" aria-hidden="true" />
+      <SkeletonRows title :rows="5" />
     </div>
 
     <div
@@ -418,7 +427,7 @@ watch(step, async () => {
             />
           </div>
           <template v-else-if="accountsState === 'loading'">
-            <Skeleton class="h-40 w-full rounded-xl" />
+            <SkeletonRows :rows="5" />
             <p v-if="!online" role="status" class="text-sm text-muted-foreground">
               {{ t('close.balances.waiting') }}
             </p>
@@ -453,7 +462,8 @@ watch(step, async () => {
             :online="online"
           />
           <template v-else>
-            <Skeleton class="h-56 w-full rounded-xl" />
+            <SkeletonHead label :lines="2" />
+            <SkeletonRows title />
             <p
               v-if="!online"
               role="status"

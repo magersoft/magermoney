@@ -32,7 +32,14 @@ import {
   type YearMonth,
 } from '@magermoney/domain';
 import { CircleCheckIcon, RotateCcwIcon, TrendingDownIcon, TrendingUpIcon } from '@lucide/vue';
-import { HeroAmount, RouteError, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import {
+  type AmountLocale,
+  HeroAmount,
+  RouteError,
+  SkeletonHead,
+  SkeletonRows,
+  amountsHidden,
+} from '@magermoney/ui';
 import { useDisplayCurrency } from '@/modules/rates';
 import {
   capitalTint,
@@ -216,7 +223,10 @@ usePageAction(() => {
       {{ t('results.missing') }}
     </p>
 
-    <Skeleton v-else-if="!result" class="h-56 w-full rounded-xl" />
+    <div v-else-if="!result" class="flex flex-col gap-6">
+      <SkeletonHead label :lines="2" />
+      <SkeletonRows title />
+    </div>
 
     <template v-else>
       <div v-if="justClosed" role="status" class="-mb-3 min-h-6" data-testid="month-just-closed">

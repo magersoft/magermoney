@@ -19,18 +19,20 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { netMonthly } from '@magermoney/domain';
 import {
+  type AmountLocale,
   Button,
   HeroAmount,
   RowGroup,
-  Skeleton,
+  SkeletonHead,
+  SkeletonRows,
   TransactionRow,
   listStagger,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import {
@@ -99,8 +101,18 @@ const schedule = (payDays: number[]) => {
       :pending="retrying"
       @retry="retry"
     />
-    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
-      <Skeleton v-for="i in 2" :key="i" class="h-24 w-full rounded-xl" />
+    <div
+      v-else-if="state === 'loading'"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+    >
+      <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
+        <SkeletonHead label class="pt-4 pb-2 [--hero-size:3rem] lg:[--hero-size:3.5rem]" />
+        <RemainderSkeleton captioned />
+      </div>
+      <div class="flex min-w-0 flex-col gap-5">
+        <SkeletonRows title :rows="2" />
+        <SkeletonRows title :rows="2" />
+      </div>
     </div>
 
     <div

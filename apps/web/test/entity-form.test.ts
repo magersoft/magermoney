@@ -199,25 +199,29 @@ describe('the form of an entity', () => {
 });
 
 describe('the form of an entity that is being fetched', () => {
-  const read = async (state: string) => {
+  const read = async (state: string, inShell = false) => {
     const onRetry = vi.fn();
-    const { wrapper } = await mountAt(
-      EntityForm as never,
-      '/',
-      apiOf(() => undefined),
-      {
-        props: {
+    const Fetched = () =>
+      h(
+        EntityForm as never,
+        {
           title: 'Изменить счёт',
           submitLabel: 'Сохранить',
           state,
           problem: 'Счёт не загрузился',
           missing: 'Счёт не найден',
           onRetry,
-        },
-        slots: { default: () => h('i', { 'data-testid': 'fields' }) },
-      } as never,
+        } as never,
+        { default: () => h('i', { 'data-testid': 'fields' }) },
+      );
+    const { wrapper } = await mountAt(
+      defineComponent(() => Fetched),
+      '/',
+      apiOf(() => undefined),
+      {},
+      inShell,
     );
-    return { wrapper: wrapper as never as Awaited<ReturnType<typeof open>>['wrapper'], onRetry };
+    return { wrapper, onRetry };
   };
 
   it.each(['loading', 'failed', 'offline', 'missing'])(
@@ -230,6 +234,15 @@ describe('the form of an entity that is being fetched', () => {
       expect(wrapper.get('h1').text()).toBe('Изменить счёт');
     },
   );
+
+  it('has the place of its button from the start, so nothing jumps when the fields come', async () => {
+    const mark = (w: Awaited<ReturnType<typeof read>>['wrapper']) =>
+      w.find('[data-testid="form-submit"]');
+    const { wrapper } = await read('loading', true);
+    expect(mark(wrapper).attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-slot="skeleton-fields"]').exists()).toBe(true);
+    expect(mark((await read('missing', true)).wrapper).exists()).toBe(false);
+  });
 
   it('says that the record is gone', async () => {
     expect((await read('missing')).wrapper.text()).toContain('Счёт не найден');

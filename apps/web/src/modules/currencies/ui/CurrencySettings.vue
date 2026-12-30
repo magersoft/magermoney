@@ -21,7 +21,14 @@ import { doubleTapGuard } from '@/shared/layout/double-tap';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { MAX_REPORTING_CURRENCIES, type CurrencyUsage } from '@magermoney/contracts';
-import { CurrencySelect, RowGroup, Skeleton, untilNextSheet, useToast } from '@magermoney/ui';
+import {
+  CurrencySelect,
+  RowGroup,
+  SkeletonFields,
+  SkeletonRows,
+  untilNextSheet,
+  useToast,
+} from '@magermoney/ui';
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
@@ -260,7 +267,10 @@ async function move(code: string, to: 'first' | -1 | 1) {
       :pending="retrying"
       @retry="retry"
     />
-    <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
+    <div v-else-if="state === 'loading'" class="mt-4 flex flex-col gap-6">
+      <SkeletonFields :fields="1" />
+      <SkeletonRows title lead="disc" />
+    </div>
 
     <div v-if="state === 'ready'" class="mt-4">
       <!-- No `:key` to force a remount: `onPick` clears `pending` itself, and

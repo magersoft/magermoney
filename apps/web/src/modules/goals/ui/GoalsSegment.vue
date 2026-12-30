@@ -20,14 +20,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
-import {
-  useToast,
-  revealFirst,
-  Button,
-  Skeleton,
-  amountsHidden,
-  listStagger,
-} from '@magermoney/ui';
+import { Button, amountsHidden, listStagger, revealFirst, useToast } from '@magermoney/ui';
 import { goalPriority, goalReached, type GoalProgress } from '@magermoney/domain';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
@@ -37,6 +30,7 @@ import { progressOf } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import { useUpdateGoal } from '../application/use-goal-mutations';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import GoalSkeleton from './GoalSkeleton.vue';
 import GoalCard from './GoalCard.vue';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
@@ -129,8 +123,8 @@ const linkedOf = (goalId: string) =>
     </div>
 
     <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
-      <Skeleton class="h-40 w-full rounded-xl" />
-      <Skeleton class="h-40 w-full rounded-xl" />
+      <GoalSkeleton />
+      <GoalSkeleton />
     </div>
 
     <div

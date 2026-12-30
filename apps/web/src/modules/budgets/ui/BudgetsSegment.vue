@@ -19,19 +19,21 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import type { Budget } from '@magermoney/domain';
 import {
+  type AmountLocale,
   Button,
   HeroAmount,
   RowGroup,
-  Skeleton,
+  SkeletonHead,
+  SkeletonRows,
   TransactionRow,
   amountsHidden,
   listStagger,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import {
@@ -105,9 +107,15 @@ const rows = computed<Budget[]>(() => {
       />
     </div>
 
-    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
-      <Skeleton class="h-40 w-full rounded-xl" />
-      <Skeleton class="h-56 w-full rounded-xl" />
+    <div
+      v-else-if="state === 'loading'"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+    >
+      <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
+        <SkeletonHead label :lines="0" class="pt-4 [--hero-size:3rem] lg:[--hero-size:3.5rem]" />
+        <RemainderSkeleton captioned rated />
+      </div>
+      <SkeletonRows :rows="4" />
     </div>
 
     <div

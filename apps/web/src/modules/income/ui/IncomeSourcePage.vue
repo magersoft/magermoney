@@ -11,7 +11,15 @@ import type { IncomeSourceDto, InflowDto } from '@magermoney/contracts';
 import { netMonthly } from '@magermoney/domain';
 import PaydayActions from './PaydayActions.vue';
 import { paydayOptions, usePaydayMark } from '../application/payday';
-import { AmountLockup, Badge, Button, Skeleton, revealFirst, useToast } from '@magermoney/ui';
+import {
+  AmountLockup,
+  Badge,
+  Button,
+  SkeletonHead,
+  SkeletonRows,
+  revealFirst,
+  useToast,
+} from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { MoneyText, useDisplayCurrency } from '@/modules/rates';
@@ -257,7 +265,7 @@ async function del(record: IncomeSourceDto) {
       :pending="inflowRetrying"
       @retry="inflowRetry"
     />
-    <Skeleton v-else-if="inflowState === 'loading'" class="mt-2 h-14 w-full" />
+    <SkeletonRows v-else-if="inflowState === 'loading'" lead="day" class="mt-2" />
     <p v-else-if="inflows.length === 0" class="mt-2 text-sm text-muted-foreground">
       {{ t('income.source.noInflows') }}
     </p>
@@ -324,9 +332,10 @@ async function del(record: IncomeSourceDto) {
     :pending="retrying"
     @retry="retry"
   />
-  <div v-else-if="state === 'loading'" class="space-y-4">
-    <Skeleton class="h-8 w-40" />
-    <Skeleton class="h-12 w-64" />
+  <!-- What it brings a month, how it pays, and what has come. -->
+  <div v-else-if="state === 'loading'" class="flex flex-col gap-8">
+    <SkeletonHead :lines="4" class="[--hero-size:2rem]" />
+    <SkeletonRows title lead="day" />
   </div>
   <!-- The list answered and this id is not in it: a stale link, or the source was just deleted. -->
   <div v-else class="mt-10 text-center">

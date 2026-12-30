@@ -9,7 +9,13 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import type { AccountDto } from '@magermoney/contracts';
 import { compareMonths, firstDayOf, type GoalProgress } from '@magermoney/domain';
-import { HeroAmount, Skeleton, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import {
+  type AmountLocale,
+  HeroAmount,
+  Skeleton,
+  SkeletonLine,
+  amountsHidden,
+} from '@magermoney/ui';
 import { RateNote, oldestRate, useRates } from '@/modules/rates';
 import { formatMonthName, formatMonthOf, type DateLocale } from '@/shared/dates/format';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -119,6 +125,7 @@ const drawn = computed(
       </p>
       <p v-if="deadline" class="text-muted-foreground text-sm" data-testid="goal-deadline">
         {{ deadline.whole }}
+        <SkeletonLine v-if="words?.pending" class="w-40" aria-hidden="true" />
       </p>
       <RouterLink
         v-else-if="underway"
@@ -155,7 +162,11 @@ const drawn = computed(
     <Skeleton v-else-if="pace === 'loading'" class="h-[256px] w-full rounded-xl md:h-[316px]" />
     <GoalRelief v-else-if="drawn" :goal="goal" :months="months" />
 
-    <div v-if="basis || ratesOf" class="flex flex-col gap-1">
+    <div v-if="basis || ratesOf || words?.pending" class="flex flex-col gap-1">
+      <template v-if="words?.pending">
+        <SkeletonLine class="w-72" aria-hidden="true" />
+        <SkeletonLine class="w-40" aria-hidden="true" />
+      </template>
       <p v-if="basis" class="text-muted-foreground text-sm text-pretty" data-testid="goal-basis">
         {{ basis }}
       </p>

@@ -20,7 +20,15 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import { firstDayOf, monthKey, parseMonthKey } from '@magermoney/domain';
-import { AmountFigure, Button, RouteError, Skeleton, amountsHidden } from '@magermoney/ui';
+import {
+  AmountFigure,
+  Button,
+  RouteError,
+  Skeleton,
+  SkeletonHead,
+  SkeletonRows,
+  amountsHidden,
+} from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { useIncomeSources, INCOME_SOURCES_KEY } from '@/modules/income';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -295,9 +303,15 @@ function openYear(year: number) {
       </section>
     </template>
 
-    <div v-else class="flex flex-col gap-4">
-      <Skeleton class="h-72 w-full rounded-xl" />
-      <Skeleton class="h-40 w-full rounded-xl" />
+    <!-- The years, what the year has put aside, its months as bars, then as rows. -->
+    <div v-else class="flex flex-col gap-5">
+      <div class="flex gap-3" aria-hidden="true">
+        <Skeleton class="h-14 w-24 rounded-xl" />
+        <Skeleton class="h-14 w-24 rounded-xl" />
+      </div>
+      <SkeletonHead label class="[--hero-size:2.75rem]" />
+      <Skeleton class="h-50 w-full rounded-xl md:h-66" aria-hidden="true" />
+      <SkeletonRows title />
     </div>
 
     <ReadProblem

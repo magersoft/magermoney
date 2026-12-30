@@ -13,7 +13,8 @@ import {
   Button,
   CurrencyIcon,
   PullToRefresh,
-  Skeleton,
+  SkeletonLine,
+  SkeletonRows,
   amountsHidden,
   hiddenAmountLabel,
   revealFirst,
@@ -165,6 +166,7 @@ async function removeManual(quote: RateDto | undefined) {
               : t('rates.noRate')
       }}
     </p>
+    <SkeletonLine v-else-if="state === 'loading'" size="xs" class="mt-1 w-56" />
     <!-- The list is what goes stale, so the list is what is pulled. -->
     <PullToRefresh :disabled="pressed" :busy-label="t('rates.refreshing')" @refresh="refreshRates">
       <ReadProblem
@@ -174,7 +176,7 @@ async function removeManual(quote: RateDto | undefined) {
         :pending="retrying"
         @retry="retry"
       />
-      <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
+      <SkeletonRows v-else-if="state === 'loading'" plain lead="disc" :rows="4" class="mt-4" />
       <ul v-else-if="rowList.length > 0" class="mt-4 divide-y divide-border/60">
         <li
           v-for="r in rowList"
@@ -240,7 +242,9 @@ async function removeManual(quote: RateDto | undefined) {
         </li>
       </ul>
     </PullToRefresh>
+    <!-- Not before the list: how long that is nobody knows, and the button would jump. -->
     <Button
+      v-if="state !== 'loading'"
       class="mt-6 h-auto min-h-11 w-full py-3 whitespace-normal wrap-anywhere"
       variant="outline"
       size="lg"

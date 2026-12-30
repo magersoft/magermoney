@@ -13,6 +13,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronRightIcon } from '@lucide/vue';
 import {
+  type AmountLocale,
   AmountLockup,
   Button,
   FormField,
@@ -21,9 +22,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  Skeleton,
+  SkeletonRows,
   amountsHidden,
-  type AmountLocale,
 } from '@magermoney/ui';
 import type { AccountDto } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
@@ -142,7 +142,7 @@ function toggle(a: AccountDto) {
             @retry="retry"
           />
         </div>
-        <Skeleton v-else-if="state === 'loading'" class="mx-3 h-14" />
+        <SkeletonRows v-else-if="state === 'loading'" plain class="px-3" />
         <p
           v-else-if="rows.length === 0 || noneFree"
           class="text-muted-foreground px-3 pb-2 text-sm"

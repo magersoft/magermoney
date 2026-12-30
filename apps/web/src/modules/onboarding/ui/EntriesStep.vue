@@ -11,7 +11,7 @@ import { RouterLink } from 'vue-router';
 import type { QueryKey } from '@tanstack/vue-query';
 import { ChevronRightIcon, PlusIcon } from '@lucide/vue';
 import type { Money } from '@magermoney/domain';
-import { AmountLockup, Button, RowGroup, Skeleton, type AmountLocale } from '@magermoney/ui';
+import { type AmountLocale, AmountLockup, Button, RowGroup, SkeletonRows } from '@magermoney/ui';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { pathOf, type Step } from '../domain/steps';
@@ -54,7 +54,7 @@ const words = (key: string) => t(`firstRun.${step}.${key}`);
       :pending="retrying"
       @retry="retry"
     />
-    <Skeleton v-else-if="state === 'loading'" class="h-16 w-full" />
+    <SkeletonRows v-else-if="state === 'loading'" :rows="1" />
     <template v-else>
       <slot name="picture" />
       <RowGroup v-if="some" :aria-label="words('list')" :data-testid="`first-run-${step}-list`">

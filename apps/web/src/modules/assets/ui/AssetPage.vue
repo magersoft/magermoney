@@ -14,14 +14,15 @@ import { formatOwnMoney } from '@/shared/money/format';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import type { AssetDto, ValuationDto } from '@magermoney/contracts';
 import {
+  type AmountLocale,
   AmountLockup,
-  HeroAmount,
   Button,
+  HeroAmount,
   RowGroup,
-  Skeleton,
+  SkeletonHead,
+  SkeletonRows,
   amountsHidden,
   useToast,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { deleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
@@ -170,7 +171,10 @@ async function dropValuation(record: ValuationDto) {
       />
     </div>
 
-    <Skeleton v-else-if="state === 'loading'" class="h-32 w-full rounded-xl" />
+    <div v-else-if="state === 'loading'" class="flex flex-col gap-5">
+      <SkeletonHead :lines="2" />
+      <SkeletonRows title />
+    </div>
 
     <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="asset-missing">
       {{ t('assets.form.missing') }}
@@ -220,7 +224,7 @@ async function dropValuation(record: ValuationDto) {
           :pending="journalRetrying"
           @retry="journalRetry"
         />
-        <Skeleton v-else-if="journalState === 'loading'" class="h-24 w-full rounded-xl" />
+        <SkeletonRows v-else-if="journalState === 'loading'" />
 
         <p
           v-else-if="journal.valuations.value.length === 0"
@@ -266,7 +270,7 @@ async function dropValuation(record: ValuationDto) {
         </RowGroup>
       </section>
 
-      <div class="pt-2">
+      <div v-if="journalState !== 'loading'" class="pt-2">
         <Button
           variant="destructive"
           class="min-h-11 rounded-xl px-4"

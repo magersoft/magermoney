@@ -12,7 +12,7 @@ import { useDisplayCurrency } from '@/modules/rates';
 import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
-import { AmountLockup, TransactionRow, Skeleton, amountsHidden } from '@magermoney/ui';
+import { AmountLockup, SkeletonRows, TransactionRow, amountsHidden } from '@magermoney/ui';
 import { useAccounts, useNamedAccounts } from '@/modules/accounts';
 import { formatDay, formatTime, type DateLocale } from '@/shared/dates/format';
 import { usePageTitle } from '@/shared/layout/page-bar';
@@ -81,7 +81,7 @@ function edit(tr: TransferDto) {
       :pending="retrying"
       @retry="retry"
     />
-    <Skeleton v-else-if="state === 'loading'" class="mt-4 h-12 w-full" />
+    <SkeletonRows v-else-if="state === 'loading'" lead="day" class="mt-4" />
     <p v-else-if="transfers.length === 0" class="mt-4 text-sm text-muted-foreground">
       {{ t('transfers.empty') }}
     </p>

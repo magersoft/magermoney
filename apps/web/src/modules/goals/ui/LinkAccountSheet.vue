@@ -15,7 +15,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  Skeleton,
+  SkeletonRows,
   revealFirst,
   untilNextSheet,
   useToast,
@@ -154,7 +154,7 @@ async function toggle(account: AccountDto) {
         :pending="retrying"
         @retry="retry"
       />
-      <Skeleton v-else-if="state === 'loading'" class="h-14 w-full rounded-lg" />
+      <SkeletonRows v-else-if="state === 'loading'" plain />
       <p
         v-else-if="rows.length === 0"
         class="text-muted-foreground p-3 text-sm"

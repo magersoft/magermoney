@@ -4,6 +4,7 @@
  * and what to do about it. The icon repeats the words, never says more.
  */
 import { CircleCheckIcon, TriangleAlertIcon } from '@lucide/vue';
+import { Skeleton } from '@magermoney/ui';
 import type { GoalWords } from './goal-words';
 
 const { words, size = 'md' } = defineProps<{ words: GoalWords; size?: 'sm' | 'md' | 'lg' }>();
@@ -32,9 +33,26 @@ const ICONS = { good: CircleCheckIcon, bad: TriangleAlertIcon, plain: null };
         the large size steps down, so that a line ends between words there too.
       -->
       <span class="min-w-0 flex-[1_1_8em] wrap-break-word">{{ words.verdict }}</span>
+      <!-- The answer is a line longer than this, as a rule, and so is the advice: what is under them stays. -->
+      <span
+        v-if="words.pending"
+        aria-hidden="true"
+        class="flex h-[1lh] basis-full items-center"
+        data-testid="goal-verdict-loading"
+      >
+        <Skeleton class="h-[0.65em] w-[8em]" />
+      </span>
     </p>
     <p v-if="words.advice" class="text-pretty" :class="size === 'lg' ? 'text-base' : 'text-sm'">
       {{ words.advice }}
     </p>
+    <span
+      v-if="words.pending"
+      aria-hidden="true"
+      class="-mt-1 flex h-[1lh] items-center"
+      :class="size === 'lg' ? 'text-base' : 'text-sm'"
+    >
+      <Skeleton class="h-[0.65em] w-[12em]" />
+    </span>
   </div>
 </template>

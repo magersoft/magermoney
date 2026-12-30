@@ -15,12 +15,12 @@ import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { assetsTotal } from '@magermoney/domain';
 import {
+  type AmountLocale,
   AmountLockup,
   Button,
   RowGroup,
-  Skeleton,
+  SkeletonRows,
   listStagger,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { RateNote, conversionRates, useDisplayCurrency, useRates } from '@/modules/rates';
@@ -74,10 +74,7 @@ const total = computed(() => {
       />
     </div>
 
-    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
-      <Skeleton class="h-24 w-full rounded-xl" />
-      <Skeleton class="h-24 w-full rounded-xl" />
-    </div>
+    <SkeletonRows v-else-if="state === 'loading'" lead="disc" :rows="2" />
 
     <div
       v-else-if="isEmpty"

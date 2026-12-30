@@ -6,19 +6,21 @@ import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from '@lucide/vue'
 import { useBudgets, BUDGETS_KEY } from '@/modules/budgets';
 import { sharesOf } from './shares';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import type { Expense } from '@magermoney/domain';
 import { addDays, addMonthsToDay, firstOfMonth, lastOfMonth } from '@magermoney/domain';
 import {
+  AmountFigure,
+  type AmountLocale,
   AmountLockup,
   Button,
-  AmountFigure,
+  RowGroup,
+  SkeletonLine,
+  SkeletonRows,
   TransactionRow,
   amountsHidden,
-  RowGroup,
-  Skeleton,
-  type AmountLocale,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import {
@@ -232,9 +234,22 @@ const STEP =
       />
     </div>
 
-    <div v-else-if="state === 'loading'" class="flex flex-col gap-3">
-      <Skeleton class="h-48 w-full rounded-xl" />
-      <Skeleton class="h-72 w-full rounded-xl" />
+    <div
+      v-else-if="state === 'loading'"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+    >
+      <div class="flex min-w-0 flex-col gap-4 lg:gap-5" aria-hidden="true">
+        <div>
+          <SkeletonLine class="my-3 w-36" />
+          <!-- The ring of categories. -->
+          <div
+            class="border-muted mx-auto aspect-square max-w-60 animate-pulse rounded-full border-[2rem]"
+          />
+          <SkeletonLine class="mx-auto mt-1 w-40" />
+        </div>
+        <RemainderSkeleton />
+      </div>
+      <SkeletonRows :rows="4" />
     </div>
 
     <div
