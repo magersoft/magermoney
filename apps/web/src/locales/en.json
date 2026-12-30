@@ -210,6 +210,7 @@
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
+      "asOf": "Oldest balance as of",
       "daily": "a day",
       "debt": "overdrawn",
       "from": "From",

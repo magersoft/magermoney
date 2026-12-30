@@ -1069,8 +1069,8 @@ describe('DashboardPage', () => {
           sources: [sourceDto],
           accounts: [{ ...account, balance: '950', balanceRecordedAt: '2026-09-16T16:00:00.000Z' }],
         });
-        expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
         expect(at(w, 'dash-spending')).toContain('17 сентября');
+        expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       }));
 
     const transfer = (n: number, day: string) => ({
@@ -1575,7 +1575,10 @@ describe('DashboardPage', () => {
     it('distinguishes an actual zero from a negative total', async () => {
       const zero = await open({ ...data, accounts: [{ ...account, balance: '0' }] });
       expect(at(zero, 'dash-daily')).toMatch(/\$0,00\s*в день/);
-      const debt = await open({ ...data, accounts: [{ ...account, balance: '-900' }, other] });
+      const debt = await open({
+        ...data,
+        accounts: [{ ...account, kind: 'card', cardType: 'credit', balance: '-900' }, other],
+      });
       expect(at(debt, 'dash-payday')).toMatch(/−\$780,00.*в минусе/i);
       expect(debt.find(daily).exists()).toBe(false);
       expect(at(debt, 'dash-calendar')).not.toContain('в день');
@@ -1588,12 +1591,23 @@ describe('DashboardPage', () => {
         expect(w.find(details).exists() || w.find(daily).exists()).toBe(false);
     });
     it('reveals neither amount nor sign through the caption or accessible names', async () => {
-      const hidden = amountsSwitch(true);
+      const hidden = amountsSwitch(false);
       try {
         const states = [];
         for (const balance of ['8642392', '-8642392', '0']) {
-          const w = await open({ ...data, accounts: [{ ...account, balance }] });
+          const w = await open({
+            ...data,
+            accounts: [{ ...account, kind: 'card', cardType: 'credit', balance }],
+          });
           const cal = w.get('[data-testid="dash-calendar"]');
+          if (!hidden.value) {
+            for (const value of ['8642392', '1080299'])
+              expect(leaks(cal.element, [value])).toContain('text');
+            hidden.value = true;
+            await flushPromises();
+          }
+          for (const row of [daily, details])
+            expect(w.get(row).get('.sr-only').text()).toContain('Сумма скрыта');
           expect(leaks(cal.element, ['8642392', '1080299'])).toEqual([]);
           states.push([
             norm(cal.text()),
@@ -1617,7 +1631,7 @@ describe('DashboardPage', () => {
         onlineManager.setOnline(false);
         const offline = mountPage(data, undefined, client, 'en');
         await flushPromises();
-        expect(at(offline, 'dash-daily')).toMatch(/\$100.00\s*a day/);
+        expect(at(offline, 'dash-daily')).toMatch(/\$100\.00\s*a day/);
         vi.setSystemTime(new Date(2026, 8, 18, 0, 1));
         document.dispatchEvent(new Event('visibilitychange'));
         await flushPromises();
@@ -1640,6 +1654,8 @@ describe('DashboardPage', () => {
     it('counts the days to the pay and shows what falls on a day', async () => {
       const w = await open({ ...month, sources: [sourceDto] });
       expect(at(w, 'dash-days')).toBe('До зарплаты 8 дней');
+      expect(at(w, 'dash-daily')).toMatch(/\$100,00\s*в день/);
+      expect(w.text().match(/в день/g)).toHaveLength(1);
       expect(at(w, 'dash-payday')).toContain('+$1 500');
       expect(at(w, 'dash-day')).toMatch(/^25 сентября ?Job.*\+\$1 500$/);
       const second = w.get('[data-testid="dash-day-2026-10-02"]');

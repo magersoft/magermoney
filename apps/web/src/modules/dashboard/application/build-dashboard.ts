@@ -130,6 +130,7 @@ export interface DashboardModel {
   asOf: IsoDate | null;
   spending: {
     count: number;
+    currency: Currency;
     total: Money | null;
     missingRate: boolean;
     asOf: IsoDate | null;
@@ -316,6 +317,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     asOf,
     spending: {
       count: spending.length,
+      currency: display,
       total: capital.availableUntilPayday,
       missingRate: capital.unconvertible.some((a) => a.isSpending),
       asOf: oldest ? asOf : null,
