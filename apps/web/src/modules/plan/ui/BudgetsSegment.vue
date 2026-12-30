@@ -13,11 +13,11 @@
  * rates, and what the rates cannot price is named. A Budget that has not started and one
  * that is over are in groups of their own, with their limit and their day.
  */
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, shallowRef, useId, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { Motion } from 'motion-v';
 import { ChevronDownIcon } from '@lucide/vue';
-import { firstDayOf } from '@magermoney/domain';
+import { firstDayOf, type Money } from '@magermoney/domain';
 import {
   type AmountLocale,
   Button,
@@ -118,7 +118,13 @@ const late = computed(() => {
   };
 });
 
-const goneTold = ref(false);
+const gone = shallowRef<Money | null>(null);
+const showWhy = computed(() => {
+  const recorded = tab.value?.recorded;
+  if (late.value || !gone.value || !recorded) return false;
+  // SumRow rounds each amount separately. The mask must not reveal a match.
+  return amountsHidden() || gone.value.round().compare(recorded.round()).unwrapOr(1) !== 0;
+});
 const whyId = useId();
 const whyOpen = ref(false);
 
@@ -226,7 +232,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
             class="rounded-xl bg-surface p-1 shadow-card empty:hidden"
             data-testid="budgets-sums"
           >
-            <GoneFromAccounts v-if="!late" @told="goneTold = $event" />
+            <GoneFromAccounts v-if="!late" @told="gone = $event" />
             <SumRow
               v-if="tab?.recorded && tab.period"
               :label="t('spends.recorded')"
@@ -236,7 +242,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
               :locale="amountLocale"
               data-testid="budgets-recorded"
             />
-            <template v-if="goneTold && !late && tab?.recorded">
+            <template v-if="showWhy">
               <Button
                 variant="ghost"
                 size="sm"

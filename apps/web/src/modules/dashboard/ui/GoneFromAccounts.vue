@@ -7,6 +7,7 @@
  */
 import { computed, watch } from 'vue';
 import { RefreshCwIcon } from '@lucide/vue';
+import type { Money } from '@magermoney/domain';
 import { SkeletonLine, type AmountLocale } from '@magermoney/ui';
 import { OldBalances } from '@/modules/accounts';
 import { InflowSheet } from '@/modules/income';
@@ -58,8 +59,8 @@ const fact = computed(() => {
     asOf,
   };
 });
-const emit = defineEmits<{ told: [told: boolean] }>();
-watch(fact, (now) => emit('told', now !== null), { immediate: true });
+const emit = defineEmits<{ told: [amount: Money | null] }>();
+watch(fact, (now) => emit('told', now?.amount ?? null), { immediate: true });
 /** The source is known when it is its pay day that has passed. */
 const inflowSource = computed(() =>
   why.value?.code === 'missing-inflow' ? why.value.sources[0] : undefined,

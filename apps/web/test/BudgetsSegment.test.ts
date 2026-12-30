@@ -76,6 +76,30 @@ describe('BudgetsSegment', () => {
     expect(wrapper.text()).not.toMatch(/всего|итого|вместе/i);
   });
 
+  it.each([
+    ['EUR', '1218.97', '1 218,97', false],
+    ['USD', '1523.71', '1 218,97', false], // €1 218.968
+    ['USD', '1523.72', '1 218,98', true], // €1 218.976
+  ] as const)(
+    'compares the two displayed sums for %s %s only when shown',
+    async (currency, budgetAmount, shown, differs) => {
+      const hidden = amountsSwitch(true);
+      const { has, said } = await open({
+        budgets: [budgetDto(FOOD, 'Продукты', '2000', { currency })],
+        spends: [spendDto(1, { way: 'balance', budgetId: FOOD, amount: '1218.97', budgetAmount })],
+      });
+      expect(has('budgets-why')).toBe(true);
+      hidden.value = false;
+      await settled();
+      expect(said('gone-from-accounts')).toContain('−€1 218,97');
+      expect(said('budgets-recorded')).toContain('−€' + shown);
+      expect(has('budgets-why')).toBe(differs);
+      hidden.value = true;
+      await settled();
+      expect(has('budgets-why')).toBe(true);
+    },
+  );
+
   it('explains on a press why the two sums differ', async () => {
     const { wrapper } = await open();
     const why = wrapper.get(by('budgets-why'));
