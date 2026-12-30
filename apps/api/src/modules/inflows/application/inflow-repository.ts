@@ -1,3 +1,4 @@
+import type { LegacyIncomeDto } from '@magermoney/contracts';
 export interface InflowRow {
   /** Which state of the row this is; the repository says it (ADR 0031). */
   version?: string | undefined;
@@ -27,6 +28,7 @@ export interface InflowFilter {
 }
 
 export interface InflowRepository {
+  legacy(userId: string): Promise<LegacyIncomeDto[]>;
   hasCredit(userId: string, sourceId: string): Promise<boolean>;
   list(userId: string, filter: InflowFilter): Promise<InflowRow[]>;
   findById(userId: string, id: string): Promise<InflowRow | null>;

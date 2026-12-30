@@ -40,6 +40,11 @@ const manualRate = (id: string) => sql`
 const evidence: [string, (id: string) => Promise<unknown>][] = [
   ['Account', account],
   [
+    'legacy income alone',
+    (id) => sql`insert into legacy_income (user_id, month, usd, eur, rub, usd_rub, eur_usd)
+      values (${id}, '2020-03-01', 1.25, 1, 100, 80, 1.25)`,
+  ],
+  [
     'archived Account',
     async (id) => {
       const row = await account(id);

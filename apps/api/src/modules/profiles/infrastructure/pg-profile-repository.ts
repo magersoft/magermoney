@@ -31,6 +31,7 @@ export class PgProfileRepository implements ProfileRepository {
           or exists (select 1 from goals where user_id = ${userId})
           or exists (select 1 from assets where user_id = ${userId})
           or exists (select 1 from rates where user_id = ${userId} and source = 'manual')
+          or exists (select 1 from legacy_income where user_id = ${userId})
           or exists (select 1 from snapshots where user_id = ${userId}) as found`;
     return row!.found;
   }

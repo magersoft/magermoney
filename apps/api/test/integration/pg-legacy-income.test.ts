@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { asUser, newDbUser, sql } from './helpers.js';
+import { asUser, deps, newDbUser, sql } from './helpers.js';
 
 it('legacy income is private even via SQL and read-only for the owner', async () => {
   const owner = await newDbUser();
@@ -12,4 +12,8 @@ it('legacy income is private even via SQL and read-only for the owner', async ()
   await expect(asUser(owner, (tx) => tx`delete from legacy_income`)).rejects.toMatchObject({
     code: '42501',
   });
+  expect(await deps.repos.inflows.legacy(owner)).toEqual([
+    { month: '2020-03-01', usd: '1.25', eur: '1', rub: '100', usdRub: '80', eurUsd: '1.25' },
+  ]);
+  expect(await deps.repos.inflows.legacy(other)).toEqual([]);
 });

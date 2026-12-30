@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   CreatedInflowSchema,
+  LegacyIncomeSchema,
   DeleteInflowQuerySchema,
   CreateInflowInputSchema,
   IdempotencyKeyHeaderSchema,
@@ -33,6 +34,16 @@ export function inflowRoutes(deps: AppDeps) {
     registry: deps.registry,
     clock: deps.clock,
   };
+  r.use('/legacy-income', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/legacy-income',
+      security: [{ bearer: [] }],
+      responses: { 200: json(z.array(LegacyIncomeSchema), 'Imported calendar months'), ...ERRORS },
+    }),
+    async (c) => c.json(await deps.repos.inflows.legacy(c.var.userId), 200),
+  );
   r.use('/inflows', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
   r.use('/inflows/*', requireUser({ jwks: deps.jwks, secret: deps.jwtSecret }));
 

@@ -1,3 +1,4 @@
+import type { LegacyIncomeDto } from '@magermoney/contracts';
 import { randomUUID } from 'node:crypto';
 import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import type { MemoryAccountRepository } from '../../accounts/infrastructure/memory-account-repository.js';
@@ -12,6 +13,10 @@ import {
 } from '../application/inflow-repository.js';
 
 export class MemoryInflowRepository implements InflowRepository {
+  readonly legacyMonths = new Map<string, LegacyIncomeDto[]>();
+  async legacy(userId: string) {
+    return this.legacyMonths.get(userId) ?? [];
+  }
   public rows: InflowRow[] = [];
   /** Stands in for the two `on delete restrict` foreign keys: sources and accounts ask how many inflows name them. */
   constructor(sources?: MemoryIncomeSourceRepository, accounts?: MemoryAccountRepository) {

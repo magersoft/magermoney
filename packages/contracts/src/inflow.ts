@@ -113,3 +113,15 @@ export const InflowsQuerySchema = z.object({
     .optional(),
 });
 export type InflowsQuery = z.infer<typeof InflowsQuerySchema>;
+
+export const LegacyIncomeSchema = z
+  .object({
+    month: IsoDateSchema,
+    usd: DecimalString,
+    eur: DecimalString,
+    rub: DecimalString,
+    usdRub: PositiveDecimalString,
+    eurUsd: PositiveDecimalString,
+  })
+  .openapi('LegacyIncome');
+export type LegacyIncomeDto = z.infer<typeof LegacyIncomeSchema>;

@@ -1,3 +1,4 @@
+import type { LegacyIncomeDto } from '@magermoney/contracts';
 import type { Sql } from '../../../shared/db/client.js';
 import {
   parseInflowCursor,
@@ -17,6 +18,11 @@ const fromRaw = (r: Raw): InflowRow => ({ ...r, createdAt: r.createdAt.toISOStri
 
 export class PgInflowRepository implements InflowRepository {
   constructor(private readonly sql: Sql) {}
+  async legacy(userId: string) {
+    return this.sql<LegacyIncomeDto[]>`
+      select to_char(month, 'YYYY-MM-DD') as month, usd, eur, rub, usd_rub, eur_usd
+      from legacy_income where user_id = ${userId} order by month`;
+  }
   async hasCredit(userId: string, sourceId: string) {
     const [row] = await this.sql<
       { found: boolean }[]
