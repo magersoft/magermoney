@@ -384,3 +384,44 @@ test('data that is here stays while newer is asked for, and it is said quietly',
   await expect(mark).not.toHaveAttribute('data-mark', 'refreshing');
   await expect(page.getByText('Alpha').first()).toBeVisible();
 });
+
+test('a retry reaches the sheet when the wait ends under the pointer', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  await page.clock.install();
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${id}`);
+  await page.getByTestId('account-record').click();
+  await page.locator('[data-slot="quick-action-amount"] input').fill('20');
+  const confirm = page.locator('[data-slot="quick-action-confirm"]');
+  const path = `/accounts/${id}/balances`;
+  const url = environment.api + path;
+  const server = await hold(page, url);
+  await page.clock.pauseAt(Date.now() + 2_000);
+  await confirm.click();
+  await expect.poll(server.sent).toBe(1);
+  await page.clock.fastForward(APPEARS + 1);
+  await expect(confirm.locator(RINGS)).toBeVisible();
+  server.answer({
+    status: 400,
+    json: { code: 'refused', message: '' },
+    headers: { 'access-control-allow-origin': '*' },
+  });
+  await expect(confirm).toBeEnabled();
+  await page.unroute(url);
+  /* The button is already free. Only the minimum reading time of the ring remains. */
+  const position = await confirm.boundingBox();
+  await page.mouse.move(position!.x + position!.width / 2, position!.y + position!.height / 2);
+  await page.mouse.down();
+  await expect(confirm.locator(RINGS)).toBeVisible();
+  await page.clock.fastForward(STAYS + 1);
+  await expect(confirm.locator(RINGS)).toHaveCount(0);
+  await page.mouse.up();
+  await page.clock.resume();
+  await expect(confirm).toHaveCount(0);
+  expect(await count(person, path)).toBe(2);
+});

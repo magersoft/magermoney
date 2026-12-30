@@ -90,10 +90,12 @@ function hold(event: Event) {
     </span>
     <slot v-else />
     <template v-if="look && !asChild">
+      <!-- A retry can start while the ring is still visible. WebKit drops the click
+           if the element under the pointer disappears before release. -->
       <span
         aria-hidden="true"
         data-slot="button-pending"
-        class="absolute inset-0 flex items-center gap-[0.35em] [justify-content:inherit] [padding-inline:inherit]"
+        class="pointer-events-none absolute inset-0 flex items-center gap-[0.35em] [justify-content:inherit] [padding-inline:inherit]"
       >
         <slot name="pending">
           <PendingRing :class="look === 'ring' && 'size-[min(100%,2.25rem)]'" />
