@@ -580,66 +580,88 @@ test.describe('One finger over the accounts', () => {
   });
 });
 
-test('the archive holds its colour across the list, sheets, detail, form and offline Home', async ({
-  page,
-  person,
-  whileOffline,
-}) => {
-  test.setTimeout(60_000);
-  await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-  const daysAgo = new Date();
-  daysAgo.setDate(daysAgo.getDate() - 50);
-  const add = async (bank: string, name: string, colorway: string | null) => {
-    const response = await person.api('POST', '/accounts', {
-      name,
-      bank,
-      country: 'PT',
-      currency: 'USD',
-      kind: 'bank_account',
-      colorway,
-      openingBalance: { amount: '1', recordedAt: daysAgo.toISOString() },
-    });
-    return ((await response.json()) as { id: string }).id;
-  };
-  const archived = await add('A', 'Past', null);
-  const active = await add('B', 'Daily', null);
-  const chosen = await add('B', 'Trip', 'red');
-  await person.api('POST', '/accounts/' + archived + '/archive');
-  await page.goto('/sign-in');
-  // Stay here through the install. WebKit can lose a worker if this document leaves too soon.
-  await expect
-    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 28_000 })
-    .toBe(true);
-  await person.openSession(page);
-  await page.goto('/accounts');
-  const mark = (id: string) => page.getByTestId(id).locator('[data-slot=account-kind-mark]');
-  const bank = /--mm-card-hue:\s*335/;
-  const red = /--mm-card-hue:\s*29;/;
-  const check = async (prefix: string) => {
-    await expect(mark(prefix + active)).toHaveAttribute('style', bank);
-    await expect(mark(prefix + chosen)).toHaveAttribute('style', red);
-  };
-  await check('account-row-');
-  await page.getByTestId('old-balances').click();
-  await check('old-balance-');
-  await page.keyboard.press('Escape');
-  await row(page, active).click();
-  await expect(card(page)).toHaveAttribute('style', bank);
-  await page.goto('/accounts/' + active + '/edit');
-  await expect(page.getByTestId('colorway-preview')).toHaveAttribute('style', bank);
-  await page.goto('/');
-  const daily = page.getByTestId('dash-card').filter({ hasText: 'Daily' });
-  const trip = page.getByTestId('dash-card').filter({ hasText: 'Trip' });
-  await expect(daily).toHaveAttribute('style', bank);
-  await expect(trip).toHaveAttribute('style', red);
-  await page.getByTestId('quick-add').click();
-  await page.getByTestId('segment-balance').click();
-  await check('balance-pick-');
-  await whileOffline(async () => {
-    await page.reload();
+for (const provider of ['B', 'Bybit']) {
+  test(`the archive holds its colour across the list, sheets, detail, form and offline Home (${provider})`, async ({
+    page,
+    person,
+    whileOffline,
+  }) => {
+    test.setTimeout(60_000);
+    await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
+    const daysAgo = new Date();
+    daysAgo.setDate(daysAgo.getDate() - 50);
+    const add = async (bank: string, name: string, colorway: string | null) => {
+      const response = await person.api('POST', '/accounts', {
+        name,
+        bank,
+        country: 'PT',
+        currency: 'USD',
+        kind: 'bank_account',
+        colorway,
+        openingBalance: { amount: '1', recordedAt: daysAgo.toISOString() },
+      });
+      return ((await response.json()) as { id: string }).id;
+    };
+    const archived = await add('A', 'Past', null);
+    const active = await add(provider, 'Daily', null);
+    const chosen = await add(provider, 'Trip', 'red');
+    if (provider === 'Bybit') await add('Harbour', 'Reserve', null);
+    await person.api('POST', '/accounts/' + archived + '/archive');
+    await page.goto('/sign-in');
+    // Stay here through the install. WebKit can lose a worker if this document leaves too soon.
+    await expect
+      .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 28_000 })
+      .toBe(true);
+    await person.openSession(page);
+    await page.goto('/accounts');
+    const mark = (id: string) => page.getByTestId(id).locator('[data-slot=account-kind-mark]');
+    const bank = provider === 'Bybit' ? /--mm-card-band:.*#f7a600/ : /--mm-card-hue:\s*335/;
+    const red = /--mm-card-hue:\s*29;/;
+    const check = async (prefix: string) => {
+      await expect(mark(prefix + active)).toHaveAttribute('style', bank);
+      await expect(mark(prefix + chosen)).toHaveAttribute('style', red);
+    };
+    await check('account-row-');
+    if (provider === 'Bybit') {
+      const stripe = /247, 166, 0/;
+      const slider = page.getByRole('slider', { name: 'Доли банков' });
+      await expect(slider).toHaveCSS('column-gap', '2px');
+      await expect(slider.locator(':scope > span[style*="--mm-card-band"]')).toHaveCSS(
+        'background-image',
+        stripe,
+      );
+      await expect(
+        page
+          .getByTestId('account-provider')
+          .filter({ hasText: 'Bybit' })
+          .locator('h2 span')
+          .first(),
+      ).toHaveCSS('background-image', stripe);
+      await expect(mark('account-row-' + active)).toHaveCSS('background-image', stripe);
+      await expect(mark('account-row-' + active)).toHaveCSS('background-image', /radial-gradient/);
+      await expect(mark('account-row-' + chosen)).not.toHaveCSS('background-image', stripe);
+    }
+    await page.getByTestId('old-balances').click();
+    await check('old-balance-');
+    await page.keyboard.press('Escape');
+    await row(page, active).click();
+    await expect(card(page)).toHaveAttribute('style', bank);
+    await page.goto('/accounts/' + active + '/edit');
+    await expect(page.getByTestId('colorway-preview')).toHaveAttribute('style', bank);
+    await page.goto('/');
+    const daily = page.getByTestId('dash-card').filter({ hasText: 'Daily' });
+    const trip = page.getByTestId('dash-card').filter({ hasText: 'Trip' });
     await expect(daily).toHaveAttribute('style', bank);
     await expect(trip).toHaveAttribute('style', red);
-    await daily.click();
-    await expect(card(page)).toHaveAttribute('style', bank);
+    await page.getByTestId('quick-add').click();
+    await page.getByTestId('segment-balance').click();
+    await check('balance-pick-');
+    await whileOffline(async () => {
+      await page.reload();
+      await expect(daily).toHaveAttribute('style', bank);
+      await expect(trip).toHaveAttribute('style', red);
+      await daily.click();
+      await expect(card(page)).toHaveAttribute('style', bank);
+    });
   });
-});
+}

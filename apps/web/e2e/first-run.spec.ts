@@ -142,7 +142,7 @@ test('a double tap is one step, and one on the button that saves opens nothing a
 
   await press(page, 'step-add');
   await page.locator('[data-testid="form-name"] input').fill('Карта');
-  await page.locator('[data-testid="form-bank"] input').fill('Банк');
+  await page.locator('[data-testid="form-bank"] input').fill('Wise');
   await press(page, 'form-country', 'button');
   await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
   await page.getByRole('option', { name: 'Португалия' }).click();
@@ -165,7 +165,7 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   await expect(page).toHaveURL(at('accounts'));
   await expect(row.locator('[data-slot=account-kind-mark]')).toHaveAttribute(
     'style',
-    /--mm-card-hue:\s*242/,
+    /--mm-card-hue:\s*134\.56/,
   );
   expect((await accountsOf(person)).map((a) => a.name)).toEqual(['Карта']);
 });

@@ -94,7 +94,7 @@ it('uses the instant, even for an older record without milliseconds', () => {
 });
 
 it('reserves the old slots even when the banks on either side now have brand colours', () => {
-  const list = ['Alfa-Bank', 'North Lake', 'Bybit', 'BCA', 'Meadow', 'Nickel'].map((name, i) =>
+  const list = ['Alfa-Bank', 'North Lake', 'Bybit', 'Chase', 'Meadow', 'Nickel'].map((name, i) =>
     entry(i, name),
   );
   const palette = bankColours(list);
@@ -104,17 +104,22 @@ it('reserves the old slots even when the banks on either side now have brand col
   expect(palette.account('2')).toMatchObject({ accent: '#f7a600', ink: 'light' });
   expect(palette.account('5').h).toBeCloseTo(40, -1);
   expect(palette.account('5').c).toBeGreaterThan(0.18);
-  const extended = bankColours([...list, entry(6, 'CGD')].reverse());
+  const extended = bankColours([...list, entry(6, 'Nordea')].reverse());
   for (const a of list) expect(extended.account(a.id)).toEqual(palette.account(a.id));
 });
 it('matches only complete names, including in an unsaved preview', () => {
   const p = bankColours([]);
   for (const variants of [
     ['Alfa-Bank', '  Альфа‑БАНК ', 'банк Альфа', 'ALFA bank', 'Alfa'],
+    ['American Express', 'amex', 'Американ Экспресс'],
+    ['Lloyds Bank', 'lloyds', 'Банк Ллойдс'],
     ['Nickel', 'никель', 'Bank Nickel'],
     ['Caixa Geral de Depósitos', 'Caixa Geral de Depositos', 'CGD', 'банк СГД'],
     ['BCA', 'Bank Central Asia', 'бисиэй'],
     ['Bybit', 'байбит', 'BY-BIT'],
+    ['PayPal', 'Пэйпал', 'Pay-Pal'],
+    ['Santander', 'Сантандер', 'Santander Bank'],
+    ['Wise', 'Вайз', 'TransferWise'],
   ]) {
     const fill = p.bank(variants[0]!);
     expect(fill).not.toEqual(BANK_FILLS[0]);
