@@ -150,6 +150,7 @@ const cardLine = computed(() =>
     <header
       data-testid="account-card"
       :style="paint"
+      :class="fill.l === 0 && 'border'"
       class="bg-card-fill card-gloss text-card-ink border-card-edge -mx-4 -mt-[var(--rise,1.5rem)] flex flex-col overflow-hidden rounded-b-2xl px-4 pt-4 pb-3 md:mx-0 md:mt-0 md:rounded-2xl md:border md:px-6 md:pt-5 md:pb-5"
     >
       <!-- The two buttons go under the text where enlarged letters need the whole line. -->

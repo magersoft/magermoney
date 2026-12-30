@@ -104,7 +104,7 @@ function drag(e: PointerEvent) {
         v-for="(part, i) in model.segments"
         :key="part.index"
         aria-hidden="true"
-        class="basis-0 border border-card-edge transition-opacity duration-fast motion-reduce:transition-none"
+        class="basis-0 border border-card-edge first:rounded-s-lg last:rounded-e-lg transition-opacity duration-fast motion-reduce:transition-none"
         :class="[
           part.index < 0
             ? 'bg-muted-foreground min-w-[24px]'

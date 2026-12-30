@@ -38,12 +38,10 @@ export interface CardFill {
   h: number;
   /** Which ink clears AA on this fill. */
   ink: CardInk;
-  /** A narrow band below the ink for a two-colour identity. */
-  accent?: string;
 }
 
 /*
- * A card fill is never near-black or near-white: outside this band a colour
+ * A generated fill is never near-black or near-white: outside this band a colour
  * stops reading as a colour, and the gamut is so narrow there that a chroma
  * which is nominally huge is, in sRGB, a rounding error away from grey.
  */
@@ -241,8 +239,7 @@ export function cardFillStyle(
     '--mm-card-c': `${fill.c}`,
     '--mm-card-hue': `${fill.h}`,
     '--mm-card-ink': CARD_INK[fill.ink],
-    ...(fill.accent && {
-      '--mm-card-band': `linear-gradient(to top, ${fill.accent} 4px, transparent 4px)`,
-    }),
+    // The usual translucent edge on black all but matches the dark surface.
+    ...(fill.l === 0 && { '--mm-card-edge': 'light-dark(transparent, var(--mm-line-strong))' }),
   };
 }

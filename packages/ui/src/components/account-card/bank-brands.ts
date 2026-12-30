@@ -9,7 +9,7 @@ export const BANK_BRANDS = {
   Barclays: { l: 0.708, c: 0.1489, h: 234.36, ink: 'dark' }, // #00aeef
   BCA: { l: 0.4432, c: 0.1337, h: 252.22, ink: 'light' }, // #0060af
   bunq: { l: 0.4932, c: 0.1253, h: 153.7, ink: 'light' }, // #008145
-  Bybit: { l: 0.1831, c: 0.004, h: 285.99, ink: 'light', accent: '#f7a600' }, // #121214
+  Bybit: { l: 0, c: 0, h: 0, ink: 'light' }, // #000000 (TASK-224)
   'Caixa Geral de Depósitos': { l: 0.4397, c: 0.1257, h: 250.37, ink: 'light' }, // #0072c6
   'Capital One': { l: 0.3192, c: 0.0708, h: 238.5, ink: 'light' }, // #013d5b
   'Cash App': { l: 0.7859, c: 0.2646, h: 142.81, ink: 'dark' }, // #00e013
