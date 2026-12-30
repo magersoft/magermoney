@@ -33,7 +33,7 @@ _Avoid_: Institution, group
 Whether a card Account is debit or credit. Only a credit card may hold a negative balance.
 
 **Spending account**:
-An Account whose balance is what is available until payday. Everything not flagged is treated as savings.
+An Account whose balance is what is available until payday. Everything not flagged is treated as savings. Home divides the combined balance of active Spending accounts by the days to the next pay day, including today and excluding the pay day. This needs no Month close.
 _Avoid_: Card, current account
 _Avoid_: Card (a card is a kind of Account), balance (that is the Account's amount)
 
@@ -169,7 +169,7 @@ _Avoid_: Biometrics (the app never sees them)
 ### Views (not stored)
 
 **Dashboard**:
-The home screen: a read model assembled from Accounts, Assets, Income sources, Inflows, Expenses, Budgets, Snapshots and Rates. Shows total capital with what was Saved and what the rates did since the last close; what is Free of the Plan period as a vessel, and why there is no fact when there is none; the days until payday with five weeks of payouts and charges; Saved by month; and the Accounts by currency. The history of the money on the Accounts is not here but in Savings analytics. Has no data of its own.
+The home screen: a read model assembled from Accounts, Assets, Income sources, Inflows, Expenses, Budgets, Snapshots and Rates. Shows total capital with what was Saved and what the rates did since the last close; what is Free of the Plan period as a vessel, and why there is no fact when there is none; the daily amount and days until payday with five weeks of payouts and charges; Saved by month; and the Accounts by currency. The history of the money on the Accounts is not here but in Savings analytics. Has no data of its own.
 
 **Savings analytics**:
 A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast. The money on the Accounts month by month stands under them.

@@ -79,8 +79,7 @@ stands with a line under Free and a way to record the Inflow (`payToday`), and
 nothing is called on plan.
 On a pay day, until its pay is recorded and whatever day the balances are from
 (`payDue`), what has gone may be too little by all of the pay. So nothing that
-stands on it is said: neither «less than planned» nor «as planned», nor «on plan»,
-nor an amount a day. «More than planned» stays, because pay that is not recorded
+stands on it is said, neither «less than planned» nor «as planned» nor «on plan». «More than planned» stays, because pay that is not recorded
 can only make it more.
 
 **Pay that came before its pay day is noticed in the journal** (`earlyPay`).
@@ -107,7 +106,7 @@ when all of this holds:
 Home does not wait for the journals. While they are needed and are not there (on
 the way, refused, or older than a balance written without a connection) it shows
 Free and says nothing it might take back: it is as silent as on a pay day. The
-place of «on plan» and of the amount a day is kept, so on most days nothing moves
+place of «on plan» is kept, so on most days nothing moves
 when they come; where the pay is noticed the card grows by the line and its button.
 
 A line on an ordinary day is worse than none, so the rule errs towards silence.
@@ -129,6 +128,11 @@ still ahead.
 and what the Spending accounts have over the charges before the next pay day.
 Money that has not come is not counted. A charge that cannot have gone through,
 because less has gone than was due, stays ahead.
+
+**Daily spending until payday (TASK-206).** Only the countdown shows a daily
+amount. It uses the balances on Spending accounts before deductions and the
+days on the dial. The vessel no longer divides Free by the days of a different
+period. Free itself, the pace and the reasons for withholding them stay the same.
 
 **A plan only**, with the reason, when:
 
