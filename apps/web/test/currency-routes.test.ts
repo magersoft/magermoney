@@ -15,6 +15,7 @@ it('requires a decision about display conversion on every new screen', () => {
       'transfers',
       'plan',
       'income-source',
+      'income-history',
       'savings',
       'goal',
       'close-month',

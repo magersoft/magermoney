@@ -82,7 +82,11 @@ const quickOpen = ref(false);
   <RevealPrompt />
   <AppShell @quick="quickOpen = true">
     <template v-if="switchable" #currency="heading">
-      <DisplayCurrencyMenu v-bind="heading" :key="route.path" />
+      <DisplayCurrencyMenu
+        v-bind="heading"
+        :key="route.path"
+        :note="route.name === 'income-history' ? t('money.historyDisplay') : undefined"
+      />
     </template>
     <template #lead>
       <RouterLink

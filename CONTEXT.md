@@ -173,3 +173,6 @@ The home screen: a read model assembled from Accounts, Assets, Income sources, I
 
 **Savings analytics**:
 A read model over Snapshots and Inflows (the Итоги segment): per closed month Saved, Revaluation, Inflows and Outflows; for the year, Saved so far, the monthly average and a year-end forecast. The money on the Accounts month by month stands under them.
+
+**Income history**:
+A calendar view of personal and separate income by year and month («Доход по годам», ADR 0039). It uses the same display currency as the Dashboard. For a month from the sheet it reads the saved total in that currency (USD, EUR or RUB). A month with Inflows uses those receipts and their dated rates. Changing the currency preserves the selected year and the open months.

@@ -25,7 +25,7 @@ import { useReadRegion } from '@/shared/query/screen-state';
 
 export function useIncomeHistory() {
   const today = useToday();
-  const { current, options, set } = useDisplayCurrency();
+  const { current } = useDisplayCurrency();
   const registry = useCurrencyRegistry();
   const { dtos: sources } = useIncomeSources();
   const { inflows, dtos } = useInflows({});
@@ -90,5 +90,5 @@ export function useIncomeHistory() {
       historyOn: complete ? () => complete : savedRateHistory(client, registry.value),
     });
   });
-  return { ...read, state, book, savedAt, today, current, options, set };
+  return { ...read, state, book, savedAt, today, current };
 }

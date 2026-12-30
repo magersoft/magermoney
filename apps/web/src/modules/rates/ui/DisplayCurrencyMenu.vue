@@ -16,7 +16,7 @@ import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { useDisplayCurrency } from '../application/use-display-currency';
 import { useRates } from '../application/use-rates';
 
-defineProps<{ title: string; testid: string }>();
+const { note } = defineProps<{ title: string; testid: string; note?: string }>();
 const { t, locale } = useI18n();
 const { options, current, set } = useDisplayCurrency();
 function choose(code: unknown) {
@@ -25,23 +25,23 @@ function choose(code: unknown) {
   announce(`${t('a11y.displayCurrency')} ${current.value}`);
 }
 const currencies = useCurrencyOptions(useCurrencies());
-const { rows, isLoading } = useRates();
+// The menu is keyed by route. Historical totals never depend on today's table.
+const rates = note ? undefined : useRates();
+function rateNote(code: string) {
+  if (!rates) return;
+  if (code === 'USD') return t('money.quoteBase');
+  const date = rates.rows.value.find((row) => row.base === code)?.date;
+  if (date) return t('rates.note.at', { date: formatDay(date, locale.value as DateLocale) });
+  return rates.isLoading.value ? '…' : t('rates.noRate');
+}
 const items = computed(() =>
   options.value.map((code) => {
     const currency = currencies.value.find((c) => c.code === code);
-    const date = rows.value.find((row) => row.base === code)?.date;
     return {
       code,
       name: currency?.name ?? code,
       kind: currency?.kind ?? 'fiat',
-      note:
-        code === 'USD'
-          ? t('money.quoteBase')
-          : date
-            ? t('rates.note.at', { date: formatDay(date, locale.value as DateLocale) })
-            : isLoading.value
-              ? '…'
-              : t('rates.noRate'),
+      note: rateNote(code),
     };
   }),
 );
@@ -84,12 +84,15 @@ const items = computed(() =>
           >
             <span v-if="item.name !== item.code">{{ item.name }}</span>
             <span class="font-mono text-xs">{{ item.code }}</span>
-            <span class="basis-full text-xs font-normal text-muted-foreground">{{
+            <span v-if="item.note" class="basis-full text-xs font-normal text-muted-foreground">{{
               item.note
             }}</span>
           </span>
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
+      <p v-if="note" class="px-2 py-1.5 text-xs text-muted-foreground wrap-anywhere">
+        {{ note }}
+      </p>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

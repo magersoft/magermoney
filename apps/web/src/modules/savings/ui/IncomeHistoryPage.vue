@@ -44,8 +44,7 @@ usePageAction(() => ({
   iconOnly: true,
   onSelect: () => void hide(!amountsHidden()),
 }));
-const { book, today, current, options, set, state, retry, retrying, refreshFailed, savedAt } =
-  useIncomeHistory();
+const { book, today, current, state, retry, retrying, refreshFailed, savedAt } = useIncomeHistory();
 const years = computed(() => book.value?.years ?? []);
 const chosen = ref<number>();
 const at = computed(() => {
@@ -142,60 +141,37 @@ const lines = computed(() => {
       <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-12">
         <div class="min-w-0 space-y-5">
           <div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex max-w-full items-center">
-                <button
-                  class="grid size-[44px] shrink-0 place-items-center rounded-full hover:bg-surface-sunken disabled:text-muted-foreground"
-                  :aria-label="t('annual.prev')"
-                  :disabled="at === 0"
-                  @click="choose(at - 1)"
-                >
-                  <ChevronLeftIcon class="size-5" aria-hidden="true" />
-                </button>
-                <label
-                  class="relative flex min-h-11 items-center gap-1 text-[min(1.375rem,10vw)] whitespace-nowrap font-semibold text-accent-foreground tabular-nums has-focus-visible:outline-2"
-                >
-                  {{ row.year }}<ChevronDownIcon class="size-4" aria-hidden="true" />
-                  <select
-                    class="absolute inset-0 w-full cursor-pointer text-base opacity-0"
-                    data-testid="income-year"
-                    :aria-label="t('annual.year')"
-                    :value="row.year"
-                    @change="chosen = Number(($event.target as HTMLSelectElement).value)"
-                  >
-                    <option v-for="y in years" :key="y.year" :value="y.year">{{ y.year }}</option>
-                  </select>
-                </label>
-                <button
-                  class="grid size-[44px] shrink-0 place-items-center rounded-full hover:bg-surface-sunken disabled:text-muted-foreground"
-                  :aria-label="t('annual.next')"
-                  :disabled="at === years.length - 1"
-                  @click="choose(at + 1)"
-                >
-                  <ChevronRightIcon class="size-5" aria-hidden="true" />
-                </button>
-              </div>
-              <div
-                v-if="options.length > 1"
-                role="group"
-                :aria-label="t('a11y.displayCurrency')"
-                class="flex flex-wrap rounded-[24px] bg-surface-sunken p-0.5"
+            <div class="flex max-w-full items-center">
+              <button
+                class="grid size-[44px] shrink-0 place-items-center rounded-full hover:bg-surface-sunken disabled:text-muted-foreground"
+                :aria-label="t('annual.prev')"
+                :disabled="at === 0"
+                @click="choose(at - 1)"
               >
-                <button
-                  v-for="code in options"
-                  :key="code"
-                  :aria-pressed="current === code"
-                  class="min-h-[44px] min-w-[44px] rounded-full px-[8px] font-mono text-xs"
-                  :class="
-                    current === code
-                      ? 'bg-surface-raised text-accent-foreground shadow-card'
-                      : 'text-muted-foreground hover:text-ink'
-                  "
-                  @click="set(code)"
+                <ChevronLeftIcon class="size-5" aria-hidden="true" />
+              </button>
+              <label
+                class="relative flex min-h-11 items-center gap-1 text-[min(1.375rem,10vw)] whitespace-nowrap font-semibold text-accent-foreground tabular-nums has-focus-visible:outline-2"
+              >
+                {{ row.year }}<ChevronDownIcon class="size-4" aria-hidden="true" />
+                <select
+                  class="absolute inset-0 w-full cursor-pointer text-base opacity-0"
+                  data-testid="income-year"
+                  :aria-label="t('annual.year')"
+                  :value="row.year"
+                  @change="chosen = Number(($event.target as HTMLSelectElement).value)"
                 >
-                  {{ code }}
-                </button>
-              </div>
+                  <option v-for="y in years" :key="y.year" :value="y.year">{{ y.year }}</option>
+                </select>
+              </label>
+              <button
+                class="grid size-[44px] shrink-0 place-items-center rounded-full hover:bg-surface-sunken disabled:text-muted-foreground"
+                :aria-label="t('annual.next')"
+                :disabled="at === years.length - 1"
+                @click="choose(at + 1)"
+              >
+                <ChevronRightIcon class="size-5" aria-hidden="true" />
+              </button>
             </div>
             <div class="mt-2 space-y-1.5" aria-live="polite" aria-atomic="true">
               <span class="sr-only">{{ row.year }}</span>

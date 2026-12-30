@@ -5,7 +5,7 @@ import { flushPromises } from '@vue/test-utils';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { amountsSwitch } from './fixtures/hidden-amounts';
 import { INCOME_SOURCES_KEY, inflowsKey } from '@/modules/income';
-import { ratesKey, resetDisplayCurrency } from '@/modules/rates';
+import { ratesKey, resetDisplayCurrency, useDisplayCurrency } from '@/modules/rates';
 import { PRIVACY_KEY } from '@/shared/privacy';
 import { mountAt, json } from './fixtures/income-mount';
 import { closeApi, source, inflow, type CloseData } from './fixtures/snapshots';
@@ -21,6 +21,10 @@ afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
 });
+async function display(code: string) {
+  useDisplayCurrency().set(code);
+  await flushPromises();
+}
 async function history(data: CloseData, legacy: () => Response = () => json([])) {
   const api = closeApi(data, (path) => (path === '/legacy-income' ? legacy() : undefined));
   const result = await mountAt(
@@ -83,15 +87,15 @@ it('reads the sheet alone, drops geometry, rates and amounts on hide and restore
       },
     ]),
   );
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'EUR')!
-    .trigger('click');
+  expect(
+    wrapper.get('[data-testid=income-history]').find('[aria-label="Валюта показа"]').exists(),
+  ).toBe(false);
+  await display('EUR');
+  expect(wrapper.get('[data-testid=income-total]').text().replace(/\s/g, '')).toContain(
+    '158100,00',
+  );
   expect(wrapper.text()).toMatch(/Средний курс за 2020 год.*120/);
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'USD')!
-    .trigger('click');
+  await display('USD');
   expect(wrapper.text()).toContain('Июнь');
   expect(wrapper.text()).toContain('Нет данных');
   expect(wrapper.get('[role=slider]').attributes('aria-valuenow')).toBe('2020');
@@ -134,8 +138,7 @@ it('does not make the all-time total out of just what can be priced', async () =
   expect(wrapper.find('[data-testid=income-total]').exists()).toBe(false);
   await wrapper.get('[data-testid=income-year]').setValue('2023');
   expect(wrapper.get('[data-testid=income-total]').text()).toContain('20,00');
-  const gbp = wrapper.findAll('button').find((b) => b.text() === 'GBP')!;
-  await gbp.trigger('click');
+  await display('GBP');
   expect(wrapper.text()).toContain('Суммы из таблицы есть только в USD, EUR и RUB');
   expect(wrapper.find('[data-testid=income-total]').exists()).toBe(false);
   expect(wrapper.get('[role=slider]').attributes('aria-valuetext')).toContain('USD, EUR');
@@ -244,15 +247,9 @@ it('keeps the previous amount as context only in an expanded journal month', asy
     .find((b) => b.text().includes('Март'))!
     .trigger('click');
   expect(wrapper.text().replace(/\s/g, '')).toMatch(/Втаблицезаэтотмесяцбыло.*234560,00/);
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'GBP')!
-    .trigger('click');
+  await display('GBP');
   expect(wrapper.text()).toContain('Суммы из таблицы есть только в USD, EUR и RUB');
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'USD')!
-    .trigger('click');
+  await display('USD');
   expect(wrapper.text()).toContain(label);
   hidden.value = true;
   await flushPromises();

@@ -1349,6 +1349,7 @@
   },
   "money": {
     "changeDisplay": "{title}. Валюта показа {code}. Сменить валюту",
+    "historyDisplay": "Для месяцев из таблицы берём сохранённые суммы. Для поступлений — курс на день получения.",
     "quoteBase": "Базовая валюта курсов",
     "equivalent": "≈ {amount}",
     "goalEquivalent": "≈ {amount} из {target}",

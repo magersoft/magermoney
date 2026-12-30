@@ -117,7 +117,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/results/income',
     name: 'income-history',
     component: () => import('@/modules/savings').then((m) => m.IncomeHistoryPage),
-    meta: { title: 'results.income.title', wide: true },
+    meta: { displayCurrency: true, title: 'results.income.title', wide: true },
   },
   {
     path: '/results/:month',
