@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
+import { addDays, type IsoDate } from '@magermoney/domain';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { isReplayed } from '@/shared/api/replayed';
 import { NO_BUDGET, type SpendsSince, type SpendsUnder } from '../infrastructure/spends-api';
@@ -13,6 +14,15 @@ export const SPENDS_KEY = [...ACCOUNTS_KEY, 'spends'] as const;
 export const spendsSinceKey = (since: SpendsSince) => [...SPENDS_KEY, since] as const;
 export const spendsUnderKey = (budgetId: string) => [...SPENDS_KEY, { budgetId }] as const;
 export const spendKey = (id: string) => [...SPENDS_KEY, 'one', id] as const;
+
+/**
+ * The Spends of a day or later, or learnt of since it began. A day earlier: there it may
+ * still be the day before in Greenwich.
+ */
+export const spendsFrom = (day: IsoDate): SpendsSince => ({
+  from: day,
+  knownAfter: `${addDays(day, -1)}T00:00:00.000Z`,
+});
 
 const newestFirst = (a: SpendDto, b: SpendDto) =>
   b.spentOn.localeCompare(a.spentOn) ||

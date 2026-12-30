@@ -91,6 +91,10 @@
         "early": "If the money is already in the balance, no account is needed.",
         "any": "If the money is already in the balance, no account is needed. If the balance was written before it came, choose the account and it will be added."
       }
+    },
+    "goneFromAccounts": {
+      "title": "Gone from accounts",
+      "asOf": "by {date}"
     }
   }
 }

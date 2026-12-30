@@ -19,7 +19,7 @@ import AccountsPage from '../src/modules/accounts/ui/AccountsPage.vue';
 import AccountsScreen from '../src/modules/accounts/ui/AccountsScreen.vue';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
 import AssetsSegment from '../src/modules/assets/ui/AssetsSegment.vue';
-import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
+import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
 import ExpensesSegment from '../src/modules/expenses/ui/ExpensesSegment.vue';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import GoalsSegment from '../src/modules/goals/ui/GoalsSegment.vue';
@@ -73,6 +73,7 @@ const data = apiOf((path) => {
   if (path === '/assets') return json([asset]);
   if (path === '/expenses') return json([expense]);
   if (path === '/budgets') return json([budget]);
+  if (path.startsWith('/spends')) return json({ items: [], next: null });
   if (path === '/income-sources') return json([{ ...sourceDto, name }]);
   if (path.startsWith('/transfers?')) return json([transfer]);
   return undefined;
@@ -268,7 +269,8 @@ for (const [screen, path] of [
       await flushPromises();
       await wrapper.get('[role="alert"] button').trigger('click');
       await flushPromises();
-      expect(calls).toBe(2);
+      /* What appears with the answer asks again: here nothing is fresh for long. */
+      expect(calls).toBe(screen === BudgetsSegment ? 3 : 2);
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
       expect(wrapper.text()).toContain(name);
     } finally {

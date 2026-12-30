@@ -11,7 +11,9 @@
  * The data stays where it is. The Plan owns no query of its own: it composes
  * three siblings through their public barrels, and each of them decides what
  * its own month, filters and empty screen are. What only the three together
- * know, the money the plan leaves, goes into whichever is open.
+ * know, the money the plan leaves, goes into the two ledgers of the plan itself. The
+ * budgets answer another question, how much more may be spent under them, and have
+ * their own figure for it.
  */
 import { computed, ref } from 'vue';
 import { PlusIcon } from '@lucide/vue';
@@ -19,11 +21,11 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Motion } from 'motion-v';
 import { TabBar, fadeUp } from '@magermoney/ui';
-import { BudgetsSegment } from '@/modules/budgets';
 import { ExpensesSegment } from '@/modules/expenses';
 import { IncomeSegment } from '@/modules/income';
 import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
 import { usePlanSummary } from '../application/use-plan-summary';
+import BudgetsSegment from './BudgetsSegment.vue';
 import PlanRemainder from './PlanRemainder.vue';
 
 const TABS = ['income', 'expenses', 'budgets'] as const;
@@ -136,11 +138,7 @@ usePageAction(() =>
           />
         </template>
       </ExpensesSegment>
-      <BudgetsSegment v-else :plan-rates="summary?.notes ?? []" @empty="empty = $event">
-        <template #remainder="{ ledgerRates }">
-          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="budget" />
-        </template>
-      </BudgetsSegment>
+      <BudgetsSegment v-else @empty="empty = $event" />
     </Motion>
   </section>
 </template>

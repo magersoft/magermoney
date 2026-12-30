@@ -37,7 +37,7 @@ export function useNoFact(
     reminder: CloseReminder | null;
     /** The names of accounts, assets and sources, by id. */
     names: ReadonlyMap<string, string>;
-  },
+  } | null,
   retry: () => void,
 ) {
   const { t, locale } = useVesselWords();
@@ -45,13 +45,13 @@ export function useNoFact(
 
   /* Under the mask a reason that an amount decides is not told apart from a fact. */
   const plan = computed(() => {
-    const { progress } = of();
-    if (progress.kind !== 'plan') return null;
+    const progress = of()?.progress;
+    if (progress?.kind !== 'plan') return null;
     return amountsHidden() && toldByAmounts(progress.why) ? null : progress;
   });
   const why = computed(() => plan.value?.why ?? null);
   const omitted = computed(() => plan.value?.unconvertible.map((x) => x.name).join(', ') ?? '');
-  const named = (ids: readonly string[]) => ids.map((id) => of().names.get(id) ?? '').join(', ');
+  const named = (ids: readonly string[]) => ids.map((id) => of()?.names.get(id) ?? '').join(', ');
   /** Written already, and only the server has not got it: asked for again, it would be there twice. */
   const inflowUnsaved = useUnsavedInflow();
   const whyText = computed(() => {
@@ -59,7 +59,7 @@ export function useNoFact(
     if (!reason) return '';
     const say = (key: string, args: Record<string, unknown> = {}) =>
       t(`dashboard.vessel.why.${key}`, args);
-    const { model, today } = of();
+    const { model, today } = of()!;
     switch (reason.code) {
       case 'old-balances': {
         const n = model.asOf ? daysBetween(model.asOf, today) : null;
@@ -115,7 +115,7 @@ export function useNoFact(
   /** The sheet for money that arrived. */
   const inflowOpen = ref(false);
   const month = computed(() => {
-    const { closable } = of().progress;
+    const closable = of()?.progress.closable;
     return closable ? formatMonthName(firstDayOf(closable), dateLocale.value) : '';
   });
   const action = computed<Action | null>(() => {
@@ -123,7 +123,7 @@ export function useNoFact(
     if (!reason) return null;
     const label = (key: string, args: Record<string, unknown> = {}) =>
       t(`dashboard.vessel.do.${key}`, args);
-    const { model, progress, reminder } = of();
+    const { model, progress, reminder } = of()!;
     switch (reason.code) {
       case 'no-close':
       case 'late-close':

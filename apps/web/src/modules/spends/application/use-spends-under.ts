@@ -2,6 +2,7 @@ import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
 import { useAccounts } from '@/modules/accounts';
+import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi } from '../infrastructure/spends-api';
 import { listedSpend, spendKey, spendsUnderKey } from './spend-lists';
@@ -21,10 +22,13 @@ function useSome() {
  */
 export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
   spends: ComputedRef<SpendDto[] | undefined>;
+  /** It is on its way, and the server has not been silent for too long. */
+  isLoading: ComputedRef<boolean>;
   /** What a region of the screen waits for. */
   keys: () => readonly (readonly unknown[])[];
 } {
   const api = spendsApi(useApi());
+  const client = useQueryClient();
   const { some, sure } = useSome();
   const key = () => spendsUnderKey(toValue(budgetId));
   const query = useQuery(
@@ -39,6 +43,13 @@ export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
   );
   return {
     spends: computed(() => (some.value ? query.data.value : [])),
+    isLoading: computed(
+      () =>
+        some.value &&
+        query.isPending.value &&
+        query.fetchStatus.value !== 'paused' &&
+        !isLateAt(client, key()),
+    ),
     keys: () => (some.value ? [key()] : []),
   };
 }

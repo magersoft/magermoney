@@ -1,177 +1,335 @@
-import { describe, expect, it } from 'vitest';
-import { flushPromises } from '@vue/test-utils';
+import { leaks } from '@magermoney/ui/test/leaks';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { enableAutoUnmount } from '@vue/test-utils';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
-import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
-import { apiOf, json, mountAt } from './fixtures/income-mount.js';
+import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
+import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
+import { amountsSwitch, settled, stillClock, wholePage } from './fixtures/hidden-amounts.js';
+import { cur, json, mountAt } from './fixtures/income-mount.js';
+import {
+  BUDGETS,
+  CLOTHES,
+  FOOD,
+  OUT,
+  SPENDS,
+  TAXI,
+  budgetDto,
+  budgetWorld,
+  cardDto,
+  spendDto,
+} from './fixtures/spends.js';
 
-const EUR_TO_USD = [{ base: 'EUR', quote: 'USD', value: '1.2', date: '2026-09-17', source: 'api' }];
+enableAutoUnmount(afterEach);
+beforeEach(() => {
+  resetDisplayCurrency();
+  stillClock(new Date('2026-12-30T12:00:00.000Z'));
+  amountsSwitch(false);
+});
+afterEach(() => amountsSwitch(false));
+
 /** Amounts group thousands with a no-break space. */
 const norm = (text: string) => text.replace(/\s/g, ' ');
-const budget = (id: string, over: object = {}) => ({
-  id,
-  name: id,
-  icon: null,
-  monthlyLimit: '100',
-  currency: 'USD',
-  activeFrom: '2020-01-01',
-  activeTo: null,
-  ...over,
-});
+const by = (id: string) => `[data-testid="${id}"]`;
 
-const mountSegment = (budgets: unknown[], status = 200) => {
-  resetDisplayCurrency();
-  return mountAt(
-    BudgetsSegment,
-    '/plan',
-    apiOf((path) => {
-      if (path.startsWith('/rates')) return json(EUR_TO_USD);
-      if (path === '/budgets') return json(budgets, status);
-      return undefined;
-    }),
-  );
-};
+async function open(over: Parameters<typeof budgetWorld>[0] = {}) {
+  const { now, fetch } = budgetWorld(over);
+  const { wrapper, router } = await mountAt(BudgetsSegment, '/plan?tab=budgets', fetch);
+  await settled();
+  await settled();
+  const said = (id: string) => norm(wrapper.get(by(id)).text());
+  return { now, wrapper, router, said, has: (id: string) => wrapper.find(by(id)).exists() };
+}
 
-const A = '11111111-1111-4111-8111-111111111111';
-const B = '22222222-2222-4222-8222-222222222222';
-const C = '33333333-3333-4333-8333-333333333333';
+const refused = () => json({ error: { code: 'INTERNAL', message: 'x' } }, 500);
 
 describe('BudgetsSegment', () => {
-  it('lists current budgets and totals their limits in the display currency', async () => {
-    const { wrapper } = await mountSegment([
-      budget(A, { monthlyLimit: '1000', currency: 'EUR' }),
-      budget(B),
-      budget(C, { activeTo: '2021-01-01' }),
-    ]);
-    await flushPromises();
-    expect(wrapper.findAll('[data-testid^="budget-row-"]')).toHaveLength(2);
-    /* The profile counts in euros: 1 000 EUR + 100 USD at 1 EUR = 1.2 USD. */
-    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€1 083,33');
-    const row = wrapper.get(`[data-testid="budget-row-${A}"]`);
-    expect(norm(row.text())).toContain('€1 000,00');
-    expect(row.text()).not.toContain('EUR');
-    /* Its own currency, because it is not the one the screen counts in. */
-    expect(wrapper.get(`[data-testid="budget-row-${B}"]`).text()).toContain('USD');
-    expect(row.attributes('href')).toBe(`/plan/budgets/${A}/edit`);
-    expect(wrapper.get('[data-testid="budgets-rate-note"]').text()).toMatch(/EUR.*17 сентября/);
-
-    const toggle = wrapper.get('[data-testid="budgets-ended-toggle"]');
-    expect(toggle.attributes('aria-expanded')).toBe('false');
-    await toggle.trigger('click');
-    expect(wrapper.find(`[data-testid="budget-row-${C}"]`).exists()).toBe(true);
-    wrapper.unmount();
+  it('says once how much is left, till when, and beside it two sums with a day each', async () => {
+    const { wrapper, said } = await open();
+    expect(said('budgets-left')).toContain('€465,33');
+    expect(said('budgets-until')).toBe('до 12 января');
+    expect(said('gone-from-accounts')).toMatch(/^Ушло со счетовк 26 декабря/);
+    expect(said('gone-from-accounts')).toContain('−€1 218,97');
+    expect(said('budgets-recorded')).toMatch(/^Записано по бюджетамс 13 декабря/);
+    expect(said('budgets-recorded')).toContain('−€494,67');
+    expect(norm(wrapper.text()).match(/465,33/g)).toHaveLength(2);
+    expect(wrapper.text()).not.toMatch(/всего|итого|вместе/i);
   });
 
-  it('is the breakdown itself: every limit once, the largest first, with no ring beside it', async () => {
-    const { wrapper } = await mountSegment([
-      budget(C, { name: 'Монета', currency: 'BTC' }),
-      budget(B, { name: 'Такси', monthlyLimit: '120' }),
-      budget(A, { name: 'Продукты', icon: '🛒', monthlyLimit: '1000', currency: 'EUR' }),
+  it('explains on a press why the two sums differ', async () => {
+    const { wrapper } = await open();
+    const why = wrapper.get(by('budgets-why'));
+    const said = wrapper.get(`[id="${why.attributes('aria-controls')}"]`);
+    expect([why.attributes('aria-expanded'), said.isVisible()]).toEqual(['false', false]);
+    await why.trigger('click');
+    expect([why.attributes('aria-expanded'), said.isVisible()]).toEqual(['true', true]);
+    expect(said.text()).toContain('платежи вне бюджетов');
+  });
+
+  it('tells the same «Ушло» as Home', async () => {
+    const { said } = await open();
+    const home = await mountAt(DashboardPage, '/', budgetWorld().fetch);
+    await settled();
+    await settled();
+    /* There in whole units, here to the cent, beside the other sum. */
+    expect(norm(home.wrapper.get(by('vessel-gone')).text())).toMatch(/€1 219(?!\d)/);
+    expect(said('gone-from-accounts')).toContain('−€1 218,97');
+  });
+
+  it('has a row a Budget, the largest limit first: what is left, the limit, the bar', async () => {
+    const { wrapper } = await open();
+    const rows = wrapper.findAll('[data-testid^="budget-row-"]');
+    expect(rows.map((r) => r.attributes('data-testid'))).toEqual(
+      [FOOD, OUT, CLOTHES, TAXI].map((id) => `budget-row-${id}`),
+    );
+    const out = rows[1]!;
+    expect(out.attributes('href')).toBe(`/plan/budgets/${OUT}`);
+    expect(norm(out.text())).toContain('из € 300,00');
+    expect(norm(out.text())).toContain('€136,23');
+    expect(norm(out.attributes('aria-label')!)).toBe('Рестораны, осталось 136,23 € из 300,00 €');
+    expect(out.get(`${by('budget-bar')} > span`).attributes('style')).toMatch(/scaleX\(0\.5459/);
+    expect(rows[2]!.get(`${by('budget-bar')} > span`).attributes('style')).toBe(
+      'transform: scaleX(0);',
+    );
+    /* A Budget without an icon has no empty circle. */
+    expect(rows.map((r) => r.find(by('budget-icon')).exists())).toEqual([
+      true,
+      false,
+      false,
+      false,
     ]);
-    await flushPromises();
-    expect(wrapper.find('[data-slot="donut"]').exists()).toBe(false);
-    expect(
-      wrapper.findAll('[data-testid^="budget-row-"]').map((r) => r.attributes('data-testid')),
-    ).toEqual([A, B, C].map((id) => `budget-row-${id}`));
-    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€1 100,00');
-    expect(wrapper.text()).toContain('Нет курса для: Монета');
-    expect(wrapper.text()).not.toMatch(/потрачено/i);
-    wrapper.unmount();
+    expect([...wrapper.get('[data-slot="row-group-list"]').element.children].length).toBe(4);
+  });
+
+  it('says in a word that more than the limit is recorded', async () => {
+    const { wrapper, said } = await open({
+      spends: [...SPENDS, spendDto(6, { budgetId: FOOD, amount: '257.60' })],
+    });
+    const row = wrapper.get(by(`budget-row-${FOOD}`));
+    expect(norm(row.text())).toContain('−€40,00');
+    expect(row.text()).toContain('перерасход');
+    expect(norm(row.attributes('aria-label')!)).toBe(
+      'Продукты, перерасход 40,00 €, лимит 500,00 €',
+    );
+    expect(row.get(`${by('budget-bar')} > span`).classes()).toContain('bg-negative');
+    expect(said('budgets-left')).toContain('€207,73');
+    expect(wrapper.get(by(`budget-row-${OUT}`)).text()).not.toContain('перерасход');
+  });
+
+  it('has a zero recorded and whole limits while there are no Spends', async () => {
+    const asked: string[] = [];
+    const { said, has } = await open({
+      accounts: [cardDto({ hasSpends: false })],
+      spends: [],
+      own: (path) => void asked.push(path),
+    });
+    expect(said('budgets-left')).toContain('€960,00');
+    expect(said('budgets-recorded')).toContain('€0,00');
+    expect(has('spends-loose')).toBe(false);
+    expect(asked).not.toContain('/spends');
+  });
+
+  it('puts the reason and its button in the place of «Ушло», and the rest stands', async () => {
+    const old = '2026-11-20T18:00:00.000Z';
+    const { said, has, wrapper } = await open({
+      accounts: [cardDto({ balanceRecordedAt: old, balanceDeclaredAt: old })],
+    });
+    expect(wrapper.get(by('gone-unknown')).attributes('data-reason')).toBe('old-balances');
+    expect(said('gone-unknown')).toContain('Ушло со счетов');
+    expect(said('gone-action')).toContain('Обновить остатки');
+    expect([has('gone-from-accounts'), has('budgets-why')]).toEqual([false, false]);
+    expect(said('budgets-left')).toContain('€465,33');
+    expect(said('budgets-recorded')).toContain('€494,67');
+  });
+
+  it('keeps the limits when the Spends do not come, and asks for them again', async () => {
+    const { now, wrapper, said, has } = await open({
+      own: (path) => (path === '/spends' ? refused() : undefined),
+    });
+    expect(said('spends-error')).toContain('Траты не загрузились');
+    expect(['budgets-left', 'budgets-recorded', 'budget-bar'].map(has)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    const row = wrapper.get(by(`budget-row-${OUT}`));
+    expect(norm(row.text())).toContain('€300,00');
+    expect(row.attributes('aria-label')).toBeUndefined();
+    now.own = () => undefined;
+    await wrapper.get(`${by('spends-error')} button`).trigger('click');
+    await settled();
+    await settled();
+    expect(has('spends-error')).toBe(false);
+    expect(said('budgets-left')).toContain('€465,33');
+  });
+
+  it('is a skeleton, and no zero, while the Spends are on their way', async () => {
+    const { has } = await open({
+      own: (path) => (path === '/spends' ? new Promise<Response>(() => {}) : undefined),
+    });
+    expect([has('budgets-loading'), has('budgets-left')]).toEqual([true, false]);
+  });
+
+  it('calls to close the month where the limits have run past their day', async () => {
+    stillClock(new Date('2027-01-29T12:00:00.000Z'));
+    const { wrapper, said, has } = await open({
+      spends: [...SPENDS, spendDto(6, { budgetId: FOOD, amount: '257.60', spentOn: '2027-01-20' })],
+    });
+    expect(said('budgets-late')).toContain(
+      'Декабрь не закрыт, и траты здесь уже за 48 дней. Закройте его, и лимиты начнутся заново.',
+    );
+    expect(wrapper.get(by('budgets-close')).text()).toBe('Закрыть декабрь');
+    expect(wrapper.get(by('budgets-close')).attributes('href')).toBe('/close');
+    expect(said('budgets-until')).toBe('Срок вышел 12 января');
+    /* The same limit of 500, and not two of them. */
+    expect(norm(wrapper.get(by(`budget-row-${FOOD}`)).text())).toContain('−€40,00');
+    expect([has('gone-from-accounts'), has('gone-unknown')]).toEqual([false, false]);
+  });
+
+  it('goes by the calendar month until the first close, and offers it', async () => {
+    const { said, has } = await open({ snapshots: [] });
+    expect(said('budgets-until')).toBe('до 31 декабря');
+    expect(has('budgets-late')).toBe(false);
+    expect(said('gone-unknown')).toMatch(/закр/i);
+    expect(said('budgets-recorded')).toContain('с 1 декабря');
+  });
+
+  it('names what has no rate and leaves it out of the sums', async () => {
+    const lari = '00000000-0000-4000-8000-000000000074';
+    const { wrapper, said } = await open({
+      budgets: [...BUDGETS, budgetDto(lari, 'Отпуск', '900', { currency: 'GEL' })],
+      own: (path) =>
+        path === '/me/currencies' ? json(['USD', 'EUR', 'GEL'].map((c) => cur(c))) : undefined,
+    });
+    expect(said('budgets-left')).toContain('€465,33');
+    expect(wrapper.text()).toContain('Нет курса для: Отпуск. Они не вошли в итог.');
+    expect(norm(wrapper.get(by(`budget-row-${lari}`)).text())).toMatch(/900,00.*GEL|GEL.*900,00/);
+  });
+
+  it('counts a Budget of another currency by the rate, and says at which', async () => {
+    const dollars = '00000000-0000-4000-8000-000000000074';
+    const { wrapper, said } = await open({
+      budgets: [...BUDGETS, budgetDto(dollars, 'Подписки', '125', { currency: 'USD' })],
+    });
+    expect(said('budgets-left')).toContain('€565,33');
+    expect(wrapper.get(by(`budget-row-${dollars}`)).text()).toContain('USD');
+    expect(said('budgets-rate-note')).toContain('30 декабря');
+  });
+
+  describe('the Spends without a Budget', () => {
+    const past = spendDto(7, { spentOn: '2026-10-02', amount: '9' });
+
+    it('lead to their list with what was recorded in the period', async () => {
+      const { wrapper, said } = await open({
+        spends: [...SPENDS, past, spendDto(8, { amount: '12' })],
+      });
+      expect(said('spends-loose')).toContain('Траты без бюджета');
+      expect(said('spends-loose')).toContain('−€12,00');
+      expect(wrapper.get(by('spends-loose')).attributes('href')).toBe('/plan/budgets/none');
+      /* They are no part of what was recorded under the Budgets. */
+      expect(said('budgets-recorded')).toContain('€494,67');
+    });
+
+    it('stay in sight for a past one, and where there is no Budget at all', async () => {
+      expect((await open({ spends: [...SPENDS, past] })).said('spends-loose')).toContain('€0,00');
+      const { has, said } = await open({ budgets: [], spends: [past] });
+      expect([has('budgets-empty'), has('spends-loose'), has('budgets-sums')]).toEqual([
+        true,
+        true,
+        false,
+      ]);
+      expect(said('budgets-empty')).toContain('Пока ни одного бюджета');
+    });
+
+    it('are not spoken of while there is none', async () => {
+      const { has, wrapper } = await open({ budgets: [], spends: [] });
+      expect(has('spends-loose')).toBe(false);
+      expect(wrapper.get(by('budgets-add')).attributes('href')).toBe('/plan/budgets/new');
+    });
+  });
+
+  it('keeps the ones to come and the ones that are over apart, with their limit and their day', async () => {
+    const { wrapper, said, has } = await open({
+      budgets: [
+        ...BUDGETS.filter((b) => b.id !== TAXI && b.id !== CLOTHES),
+        budgetDto(CLOTHES, 'Одежда', '100', { activeFrom: '2099-01-01' }),
+        budgetDto(TAXI, 'Такси', '60', { activeTo: '2026-12-25' }),
+      ],
+    });
+    expect(said('budgets-left')).toContain('€353,83');
+    /* What was recorded under the one that ended in the period was recorded all the same. */
+    expect(said('budgets-recorded')).toContain('€494,67');
+    expect(said('budgets-later')).toContain('Начнётся 1 января 2099');
+    expect(wrapper.get(by('budgets-later')).get('a').attributes('href')).toBe(
+      `/plan/budgets/${CLOTHES}`,
+    );
+    expect(has(`budget-row-${TAXI}`)).toBe(false);
+    await wrapper.get(by('budgets-ended-toggle')).trigger('click');
+    expect(said(`budget-row-${TAXI}`)).toContain('Закончился 25 декабря');
   });
 
   it('says there are no limits now when all of them have ended', async () => {
-    const { wrapper } = await mountSegment([budget(A, { activeTo: '2021-01-01' })]);
-    await flushPromises();
-    expect(wrapper.get('[data-testid="budgets-none-now"]').text()).toBe('Лимитов пока нет');
-    wrapper.unmount();
-  });
-
-  it('shows each row as the name and the limit, with no bar and no zero spent', async () => {
-    const { wrapper } = await mountSegment([
-      budget(A, { name: 'Продукты', icon: '🛒', monthlyLimit: '250', currency: 'EUR' }),
-      budget(B, { name: 'Такси' }),
-    ]);
-    await flushPromises();
-    const row = wrapper.get(`[data-testid="budget-row-${A}"]`);
-    expect(row.text()).toContain('Продукты');
-    expect(norm(row.text())).toContain('€250,00');
-    expect(row.find('[data-slot="category-row-bar"]').exists()).toBe(false);
-    expect(row.find('[data-slot="category-row-pair"]').exists()).toBe(false);
-    expect(norm(row.text())).not.toMatch(/(^|\s)0(,00)?\s*(\/|из)/);
-    /* The rows are the list's items, so a screen reader counts the categories. */
-    const items = [...wrapper.get('[data-slot="row-group-list"]').element.children];
-    expect(items.map((el) => el.tagName)).toEqual(['LI', 'LI']);
-    /* The emoji sits in the row's icon; a budget without one has no empty circle. */
-    expect(row.get('[data-slot="transaction-row-icon"]').text()).toBe('🛒');
-    expect(
-      wrapper
-        .get(`[data-testid="budget-row-${B}"]`)
-        .find('[data-slot="transaction-row-icon"]')
-        .exists(),
-    ).toBe(false);
-    wrapper.unmount();
-  });
-
-  it('keeps a budget that has not started in a group of its own, with its day, and out of the total', async () => {
-    const { wrapper } = await mountSegment([
-      budget(A, { name: 'Отпуск', monthlyLimit: '600', activeFrom: '2099-01-01' }),
-      budget(B, { currency: 'EUR' }),
-    ]);
-    await flushPromises();
-    expect(norm(wrapper.get('[data-testid="budgets-total"]').text())).toContain('€100,00');
-    const later = wrapper.get('[data-testid="budgets-later"]');
-    expect(later.text()).toContain('Начнутся позже');
-    expect(norm(later.get(`[data-testid="budget-row-${A}"]`).text())).toContain(
-      'Начнётся 1 января 2099',
-    );
-    expect(later.find(`[data-testid="budget-row-${B}"]`).exists()).toBe(false);
-    wrapper.unmount();
+    const { said, has } = await open({
+      budgets: [budgetDto(TAXI, 'Такси', '60', { activeTo: '2026-01-31' })],
+      spends: [],
+    });
+    expect(said('budgets-none-now')).toBe('Лимитов пока нет');
+    expect(has('budgets-left')).toBe(false);
   });
 
   it('says the list did not load instead of showing an empty plan', async () => {
-    const { wrapper } = await mountSegment([], 500);
-    await flushPromises();
-    expect(wrapper.find('[data-testid="budgets-empty"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="budgets-error"]').text()).toContain('бюджеты');
-    wrapper.unmount();
+    const { said, has } = await open({
+      own: (path) => (path === '/budgets' ? refused() : undefined),
+    });
+    expect(has('budgets-empty')).toBe(false);
+    expect(said('budgets-error')).toContain('бюджеты');
   });
 
-  it('offers to add the first budget when there are none', async () => {
-    const { wrapper } = await mountSegment([]);
-    await flushPromises();
-    expect(wrapper.get('[data-testid="budgets-empty"]').text()).toContain('Пока ни одного бюджета');
-    expect(wrapper.get('[data-testid="budgets-add"]').attributes('href')).toBe('/plan/budgets/new');
-    wrapper.unmount();
+  it('is the same page hidden, whatever was recorded', async () => {
+    amountsSwitch(true);
+    const pages: string[] = [];
+    for (const amount of ['1001.25', '4717.60', '9017.60']) {
+      const { wrapper } = await open({
+        budgets: BUDGETS.map((b) => (b.id === FOOD ? { ...b, monthlyLimit: '5000' } : b)),
+        spends: [...SPENDS, spendDto(6, { budgetId: FOOD, amount })],
+      });
+      expect(wrapper.find(by('budget-bar')).exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('перерасход');
+      /* By name: the order would tell which limit is the larger. */
+      expect(
+        wrapper
+          .findAll('[data-testid^="budget-row-"]')
+          .map((r) => r.attributes('data-testid')!.slice(11)),
+      ).toEqual([CLOTHES, FOOD, OUT, TAXI]);
+      expect(leaks(document, [amount.replace('.', ''), '500000', '121897'])).toEqual([]);
+      pages.push(wholePage());
+      wrapper.unmount();
+    }
+    expect(new Set(pages).size).toBe(1);
+  });
+
+  it('would have told them apart shown, so the page above proves something', async () => {
+    const pages: string[] = [];
+    for (const amount of ['1', '900']) {
+      const { wrapper } = await open({
+        spends: [...SPENDS, spendDto(6, { budgetId: FOOD, amount })],
+      });
+      pages.push(wholePage());
+      wrapper.unmount();
+    }
+    expect(new Set(pages).size).toBe(2);
   });
 });
 
-/**
- * The spend placeholders are gone for good (ADR 0019), so their keys must not
- * come back in either locale, and nothing under `budgets` may promise a figure
- * that arrives later.
- */
+/** Nothing under `budgets` may promise a figure that arrives later. */
 describe('budgets copy', () => {
-  const locales = { ru, en } as const;
-  const leaves = (node: unknown, prefix = ''): [string, string][] =>
-    typeof node === 'string'
-      ? [[prefix, node]]
-      : Object.entries((node ?? {}) as Record<string, unknown>).flatMap(([k, v]) =>
-          leaves(v, prefix ? `${prefix}.${k}` : k),
-        );
-
-  it.each(Object.keys(locales) as (keyof typeof locales)[])(
-    'has no spend placeholder in %s',
-    (code) => {
-      const budgets = leaves(locales[code].budgets, 'budgets');
-      const keys = budgets.map(([k]) => k);
-      expect(keys).not.toContain('budgets.spentOf');
-      expect(keys).not.toContain('budgets.spendNote');
-      expect(keys).not.toContain('budgets.over');
-      const promises = budgets.filter(([, v]) =>
-        /закроете месяц|появится|пока везде ноль|close the month|arrives|until then/i.test(v),
-      );
-      expect(promises).toEqual([]);
-    },
-  );
+  const leaves = (node: unknown): string[] =>
+    typeof node === 'string' ? [node] : Object.values(node as object).flatMap(leaves);
+  it.each([ru, en])('promises nothing', ({ budgets }) => {
+    const promises = leaves(budgets).filter((v) =>
+      /закроете месяц|появится|пока везде ноль|close the month|arrives|until then/i.test(v),
+    );
+    expect(promises).toEqual([]);
+  });
 });

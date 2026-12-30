@@ -5,7 +5,7 @@ import { defineComponent, h } from 'vue';
 import { ACCOUNTS_KEY, useCreateAccount } from '../src/modules/accounts/index.js';
 import { ASSETS_KEY, useCreateAsset } from '../src/modules/assets/index.js';
 import { BUDGETS_KEY, useCreateBudget } from '../src/modules/budgets/index.js';
-import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
+import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
 import { EXPENSES_KEY, useCreateExpense } from '../src/modules/expenses/index.js';
 import { useCategoryMutations } from '../src/modules/expenses/application/use-category-mutations.js';
 import { EXPENSE_CATEGORIES_KEY } from '../src/modules/expenses/application/use-expense-categories.js';
@@ -379,7 +379,7 @@ describe('the answer to a repeated create', () => {
     ({ wrapper } = (await mountAt(Both, '/plan', api, {}, false, qc)) as never);
     stop = () => undefined;
     await flushPromises();
-    const total = () => wrapper.get('[data-testid="budgets-total"]').text();
+    const total = () => wrapper.get('[data-testid="budgets-left"]').text();
     expect(total()).toContain('100');
     const before = total();
     await create();

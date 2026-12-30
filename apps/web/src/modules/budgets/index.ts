@@ -13,6 +13,5 @@ export {
   type BudgetSlice,
   type BudgetSummary,
 } from './application/budget-summary';
-export { default as BudgetsSegment } from './ui/BudgetsSegment.vue';
 /** Routed screen, async: the Plan screen imports this barrel statically. */
 export const BudgetFormPage = routeForm(() => import('./ui/BudgetFormPage.vue'));

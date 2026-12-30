@@ -1,9 +1,10 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
-import { Money, addDays, type IsoDate, type SpendOnAccount } from '@magermoney/domain';
+import { Money, type IsoDate, type SpendOnAccount } from '@magermoney/domain';
 import { useAccounts } from '@/modules/accounts';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { PENDING_IDS_KEY, pendingId } from '@/shared/api/pending-ids';
+import { spendsFrom } from './spend-lists';
 import { useSpends } from './use-spends';
 import { useWaitingSpends } from './waiting-spends';
 
@@ -19,11 +20,7 @@ export function useSpendsSince(from: MaybeRefOrGetter<IsoDate>): {
   const client = useQueryClient();
   const { accounts } = useAccounts();
   const registry = useCurrencyRegistry();
-  const read = useSpends(() => {
-    const day = toValue(from);
-    /* A day earlier: it may still be the day before in Greenwich. */
-    return { from: day, knownAfter: `${addDays(day, -1)}T00:00:00.000Z` };
-  });
+  const read = useSpends(() => spendsFrom(toValue(from)));
   const waiting = useWaitingSpends();
   const money = (amount: string, code: string) =>
     registry.value

@@ -8,3 +8,5 @@ export {
   type DashboardInput,
 } from './application/build-dashboard';
 export const DashboardPage = routeComponent(() => import('./ui/DashboardPage.vue'));
+/** What has gone from the accounts, for the Budgets tab: the same number as on Home. */
+export { default as GoneFromAccounts } from './ui/GoneFromAccounts.vue';

@@ -14,8 +14,8 @@ vi.mock('@/modules/income', () => ({
 vi.mock('@/modules/expenses', () => ({
   ExpensesSegment: { template: '<div data-testid="seg-expenses" />' },
 }));
-vi.mock('@/modules/budgets', () => ({
-  BudgetsSegment: { template: '<div data-testid="seg-budgets" />' },
+vi.mock('../src/modules/plan/ui/BudgetsSegment.vue', () => ({
+  default: { template: '<div data-testid="seg-budgets" />' },
 }));
 
 import PlanPage from '../src/modules/plan/ui/PlanPage.vue';

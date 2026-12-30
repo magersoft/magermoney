@@ -11,6 +11,8 @@ import enCountry from '../src/locales/country.en.json';
 import ruCountry from '../src/locales/country.ru.json';
 import enEntry from '../src/locales/en.json';
 import ruEntry from '../src/locales/ru.json';
+import enSpends from '../src/locales/spends.en.json';
+import ruSpends from '../src/locales/spends.ru.json';
 import enVessel from '../src/locales/vessel.en.json';
 import ruVessel from '../src/locales/vessel.ru.json';
 import { dynamicTranslationKeys } from './locale-families';
@@ -25,6 +27,7 @@ const ru = {
   ...ruHistory,
   ...ruNotifications,
   ...ruCountry,
+  ...ruSpends,
   goals: { ...ruEntry.goals, ...ruFunding.goals },
   dashboard: { ...ruEntry.dashboard, ...ruVessel.dashboard },
 };
@@ -33,6 +36,7 @@ const en = {
   ...enHistory,
   ...enNotifications,
   ...enCountry,
+  ...enSpends,
   goals: { ...enEntry.goals, ...enFunding.goals },
   dashboard: { ...enEntry.dashboard, ...enVessel.dashboard },
 };

@@ -1,5 +1,6 @@
 /** Public API of the spends module: what was bought, under which Budget and from which Account. */
 export { useSpendsSince } from './application/use-spends-since';
+export { spendsFrom } from './application/spend-lists';
 export { useSpends } from './application/use-spends';
 export { useSpend, useSpendsUnder } from './application/use-spends-under';
 export { NO_BUDGET } from './infrastructure/spends-api';
