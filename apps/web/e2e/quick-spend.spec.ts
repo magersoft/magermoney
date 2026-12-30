@@ -3,6 +3,8 @@ import type { AccountDto, SpendsPage } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 
+import { storageState } from './support/demo-user';
+import { silentServer, throughServer } from './support/silent-server';
 import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap';
 import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
 
@@ -628,4 +630,60 @@ test('an offline currency without a quote is kept unpriced across a restart', as
   expect(new Decimal(item.amount).eq('18')).toBe(true);
   expect(new Decimal(item.accountAmount).gt('0')).toBe(true);
   expect(await model.balance()).toBe(new Decimal('1412.90').minus(item.accountAmount).toFixed(2));
+});
+
+// After the restart the sheet is never opened. Only the restored queue can send
+// the purchase, and the worker has to supply its sender even after the API returns.
+test.describe('installed app', () => {
+  test.use({ serviceWorkers: 'allow' });
+
+  test('a purchase starts offline and drains without fetching another script', async ({
+    page,
+    context,
+    environment,
+    person,
+    browserName,
+  }) => {
+    test.setTimeout(60_000);
+    const model = await setup(person);
+    let down = false;
+    const server = await silentServer(environment.api, () => (down ? 'cut' : undefined));
+    try {
+      await throughServer(context, environment.api);
+      await canLose(context, environment.api);
+      await page.goto(server.origin + '/sign-in');
+      await expect
+        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
+        .toBe(true);
+      await page.evaluate(
+        ({ name, value }) => localStorage.setItem(name, value),
+        storageState(await person.session()).origins[0]!.localStorage[0]!,
+      );
+      await page.goto(server.origin + '/');
+      const total = page.getByTestId('dash-capital');
+      await expect(page.getByTestId('capital-total')).toBeVisible();
+      await open(page);
+      await budget(page).selectOption(model.food.id);
+      await amount(page).fill('18');
+      down = true;
+      await lose(page);
+      // WebKit's offline flag also blocks the worker. Cutting the static
+      // server above still forces it to serve the new page from its cache.
+      if (browserName === 'chromium') await context.setOffline(true);
+      await record(page);
+      await expect(total).toContainText(/примерно/i);
+      await page.goto('about:blank');
+      await page.goto(server.origin + '/');
+      await expect(total).toContainText(/примерно/i);
+      expect(await model.list()).toHaveLength(0);
+      if (browserName === 'chromium') await context.setOffline(false);
+      await find(page);
+      await expect.poll(async () => (await model.list()).length, { timeout: 15000 }).toBe(1);
+      await expect(total).not.toContainText(/примерно/i);
+      expect(await model.balance()).toBe('1394.90');
+      expect(await model.list()).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
 });
