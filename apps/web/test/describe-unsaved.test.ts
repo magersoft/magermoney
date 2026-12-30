@@ -628,6 +628,12 @@ it('a parked purchase with a different statement asks again, retaining its origi
     canRetry: true,
     fix: null,
   });
+  expect(
+    describeUnsaved({ ...write, status: 503, code: 'spends_read_only' }, lookups),
+  ).toMatchObject({
+    reasonKey: 'errors.spendsReadOnly',
+    canRetry: true,
+  });
   expect(describeUnsaved({ ...write, code: 'unsent_row' }, lookups)).toMatchObject({
     reasonKey: 'unsaved.reason.waitBalance',
     canRetry: true,

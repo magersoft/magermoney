@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/vue-query';
 import { SpendDtoSchema, type SpendsFromBalanceInput } from '@magermoney/contracts';
+import type { AccountDto } from '@magermoney/contracts';
+import { putSpend } from './spend-lists';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { BUDGETS_KEY } from '@/modules/budgets';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
@@ -24,6 +26,14 @@ export function useDistribution() {
         listOf(SpendDtoSchema),
       ),
     );
+    if (!isReplayed(saved)) {
+      for (const spend of saved) putSpend(client, spend);
+      client.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (accounts) =>
+        accounts?.map((a) =>
+          saved.some((s) => s.accountId === a.id) ? { ...a, hasSpends: true } : a,
+        ),
+      );
+    }
     // The first spend changes hasSpends. The account prefix also refreshes spend lists.
     const refresh = rereadAll(client, saved, undefined, ACCOUNTS_KEY, BUDGETS_KEY);
     if (isReplayed(saved)) await refresh;

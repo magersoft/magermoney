@@ -556,7 +556,7 @@ function describeWrite(write: UnsavedWrite, lookups: UnsavedLookups): UnsavedRow
       const reasons: Record<string, string> = {
         spend_balance_changed: 'unsaved.reason.spendChanged',
         unsent_row: 'unsaved.reason.waitBalance',
-        spends_read_only: 'unsaved.reason.readOnlySpend',
+        spends_read_only: 'errors.spendsReadOnly',
       };
       return {
         ...row,

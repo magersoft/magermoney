@@ -129,6 +129,7 @@ const message = computed(() => {
     return unavailable.value.map((b) => t('distribute.gone', { budget: b.name })).join(' ');
   if (failure.value === 'changed')
     return amountsHidden() ? '' : t('distribute.changed', { amount: show(entry.value.fell) });
+  if (failure.value === 'readOnly') return t('errors.spendsReadOnly');
   return t('distribute.' + failure.value);
 });
 // Keep the announcement inside this sheet so masking or dismissal also removes the amounts.

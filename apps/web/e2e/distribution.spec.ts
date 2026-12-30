@@ -440,7 +440,7 @@ test('read-only mode leaves the balance and the split intact for a retry', async
   });
   await field(page).fill('80');
   await save(page).click();
-  await expect(problem(page)).toHaveText('Запись трат временно отключена. Попробуйте позже.');
+  await expect(problem(page)).toHaveText('Сейчас траты можно только смотреть. Попробуйте позже.');
   await expect(field(page)).toHaveValue(/^80/);
   expect(await model.list()).toHaveLength(0);
   await save(page).click();
@@ -594,7 +594,7 @@ for (const readOnly of [true, false])
       await choose(page).tap();
       await save(page).tap();
       await expect(problem(page)).toContainText(
-        readOnly ? 'Запись трат временно отключена' : 'Ответа нет',
+        readOnly ? 'Сейчас траты можно только смотреть' : 'Ответа нет',
       );
       await expect(save(page)).toHaveText('Повторить');
       await page.evaluate(

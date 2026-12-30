@@ -31,7 +31,7 @@ import { hasAnswer } from '@/shared/api/unsaved-writes';
 import { madeAfter } from '@/shared/api/written';
 import { registerSpendMutations } from './register-spend';
 import { CREATE_SPEND_KEY, useWaitingSpends, type CreateSpendVars } from './waiting-spends';
-import { SPENDS_KEY } from './use-spends';
+import { dropSpend, SPENDS_KEY } from './spend-lists';
 import { isLive, seenOf } from './spend-on-account';
 
 /** The account list already carries the typed amount. Until its answer comes, the
@@ -162,14 +162,7 @@ export function useQuickSpend() {
     {
       record: 'spends',
       lists: [SPENDS_KEY, ACCOUNTS_KEY],
-      drop: (qc, id) => {
-        for (const [key, rows] of qc.getQueriesData<SpendDto[]>({ queryKey: SPENDS_KEY }))
-          if (Array.isArray(rows))
-            qc.setQueryData(
-              key,
-              rows.filter((s) => s.id !== id),
-            );
-      },
+      drop: dropSpend,
     },
   );
   return { create, undoOf, fresh: intent.fresh };

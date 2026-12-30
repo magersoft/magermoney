@@ -1630,10 +1630,7 @@
     "kept": "Your entries are still on this device. Reload the page to open the list.",
     "notice": "{n} entry not saved | {n} entries not saved",
     "noticeHint": "Retry, fix or remove",
-    "title": "Not saved",
-    "reason": {
-      "readOnlySpend": "Recording purchases is temporarily disabled. Try again later."
-    }
+    "title": "Not saved"
   },
   "route": {
     "loading": "Loading the screen",

@@ -336,7 +336,7 @@ test('a write freeze preserves both the input and the key', async ({ page, perso
   await budget(page).selectOption(model.food.id);
   await save(page).click();
   await expect(page.getByTestId('spend-error')).toHaveText(
-    'Запись трат временно отключена. Попробуйте позже.',
+    'Сейчас траты можно только смотреть. Попробуйте позже.',
   );
   await expect(amount(page)).toHaveValue('18');
   await expect(budget(page)).toHaveValue(model.food.id);

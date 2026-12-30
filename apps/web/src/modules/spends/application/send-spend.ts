@@ -14,7 +14,7 @@ import { idempotencyHeaders } from '@/shared/api/idempotency';
 import { isPendingId, sentIdOf, pendingId, rememberSentId } from '@/shared/api/pending-ids';
 import { isReplayed } from '@/shared/api/replayed';
 import type { CreateSpendVars } from './waiting-spends';
-import { SPENDS_KEY } from './use-spends';
+import { putSpend, SPENDS_KEY } from './spend-lists';
 
 export async function sendSpend(
   qc: QueryClient,
@@ -48,22 +48,10 @@ export function keepSpend(
   patch?: { before: string; after: string },
 ) {
   rememberSentId(qc, pendingId(vars.idempotencyKey), s.id);
-  for (const [key, list] of qc.getQueriesData<SpendDto[]>({ queryKey: SPENDS_KEY })) {
-    if (!Array.isArray(list)) continue;
-    const filter = key[2] as { from?: string; knownAfter?: string; budgetId?: string } | undefined;
-    if (!filter) continue;
-    if (isReplayed(s)) {
-      qc.getQueryCache().find({ queryKey: key, exact: true })?.reset();
-      continue;
-    }
-    const holds =
-      filter.budgetId !== undefined
-        ? filter.budgetId === (s.budgetId ?? 'none')
-        : filter.from &&
-          filter.knownAfter &&
-          (s.spentOn >= filter.from || Date.parse(s.knownAt) >= Date.parse(filter.knownAfter));
-    if (holds && !list.some((row) => row.id === s.id)) qc.setQueryData(key, [s, ...list]);
-  }
+  if (isReplayed(s)) {
+    for (const query of qc.getQueryCache().findAll({ queryKey: SPENDS_KEY }))
+      if (Array.isArray(query.state.data)) query.reset();
+  } else putSpend(qc, s);
   qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
     list?.map((a) =>
       a.id === s.accountId

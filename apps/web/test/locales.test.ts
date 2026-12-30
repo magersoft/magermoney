@@ -39,7 +39,6 @@ const ru = {
   unsaved: {
     ...ruEntry.unsaved,
     ...ruUnsaved.unsaved,
-    reason: { ...ruEntry.unsaved.reason, ...ruUnsaved.unsaved.reason },
   },
   ...ruHistory,
   ...ruPurchase,
@@ -57,7 +56,6 @@ const en = {
   unsaved: {
     ...enEntry.unsaved,
     ...enUnsaved.unsaved,
-    reason: { ...enEntry.unsaved.reason, ...enUnsaved.unsaved.reason },
   },
   ...enHistory,
   ...enPurchase,
@@ -142,10 +140,10 @@ describe('locale messages', () => {
   );
   it.each([ruEntry, enEntry])(
     'keeps the notice and fallback available before the refused list loads',
-    ({ unsaved }) => {
+    ({ unsaved, errors }) => {
       expect(unsaved.notice).toBeTruthy();
       expect(unsaved.failed).toBeTruthy();
-      expect(unsaved.reason.readOnlySpend).toBeTruthy();
+      expect(errors.spendsReadOnly).toBeTruthy();
       expect(unsaved).not.toHaveProperty('moved');
       expect(unsaved).not.toHaveProperty('kind');
     },

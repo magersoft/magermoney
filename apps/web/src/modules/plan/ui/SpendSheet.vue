@@ -199,7 +199,7 @@ const general = computed(() => {
     case 'spend_balance_changed':
       return t('purchase.changed');
     case 'spends_read_only':
-      return t('unsaved.reason.readOnlySpend');
+      return t('errors.spendsReadOnly');
     case 'lost':
       return t('purchase.lost');
     case 'failed':
