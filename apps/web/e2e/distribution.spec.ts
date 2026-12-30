@@ -439,3 +439,20 @@ test('read-only mode leaves the balance and the split intact for a retry', async
   expect(keys).toEqual([keys[0], keys[0]]);
   expect(left(await model.list())).toBe('420.00');
 });
+
+test('the first amount leaves the title and the undo button in view on a small phone', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await withKeyboard(page, 240);
+  await setup(person, environment.api);
+  await open(page, person);
+  await field(page).fill('80');
+  await keyboardStands(page, 240);
+  await expect(sheet(page).getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await expect(undo(page)).toBeInViewport({ ratio: 1 });
+  await expect(field(page)).toBeInViewport({ ratio: 1 });
+  await expect(save(page)).toBeInViewport({ ratio: 1 });
+});

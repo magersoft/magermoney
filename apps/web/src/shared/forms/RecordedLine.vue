@@ -43,7 +43,8 @@ const title = computed(() => {
       :id="id"
       role="status"
       aria-live="polite"
-      class="grid min-h-11 min-w-0 grow basis-40 content-center text-sm break-words"
+      class="grid min-h-11 min-w-0 grow content-center text-sm break-words"
+      :class="compact ? 'basis-32' : 'basis-40'"
     >
       <template v-if="line.last.value">
         <span v-if="!compact" class="text-muted-foreground">{{ title }}</span>
