@@ -318,22 +318,14 @@ function startOver() {
   amountInput.value?.forget();
   written.forget();
   panel()?.scrollTo(0, 0);
-  panel()
-    ?.querySelector(
-      '[data-slot="quick-action-body" :inert="props.frozen || (props.busy && props.barAction)"]',
-    )
-    ?.scrollTo(0, 0);
+  panel()?.querySelector('[data-slot="quick-action-body"]')?.scrollTo(0, 0);
   resumeAmount();
 }
 
 /** Keep the kinds in sight unless they would push the amount below the fold at large text sizes. */
 function showAccount() {
   const sheet = panel();
-  const room = whole.value
-    ? sheet
-    : sheet?.querySelector(
-        '[data-slot="quick-action-body" :inert="props.frozen || (props.busy && props.barAction)"]',
-      );
+  const room = whole.value ? sheet : sheet?.querySelector('[data-slot="quick-action-body"]');
   const account = sheet?.querySelector('[data-slot="quick-action-accounts"]');
   const amount = sheet?.querySelector('[data-slot="quick-action-amount"]');
   if (!room || !account || !amount) return;
@@ -446,7 +438,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
             <Button
               data-slot="quick-action-confirm"
               variant="ghost"
-              class="text-accent h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
+              class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
               :disabled="props.waits || Boolean(props.heldBy)"
               :pending="props.busy"
               :pending-label="props.busyLabel"

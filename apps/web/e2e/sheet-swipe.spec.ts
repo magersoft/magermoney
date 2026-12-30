@@ -10,7 +10,8 @@ test.use({ serviceWorkers: 'block', hasTouch: true, isMobile: true });
 
 const operation = (page: Page) => page.locator('[data-slot="quick-action-sheet"]');
 const amount = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
-const heading = (page: Page) => page.locator('[data-slot="quick-action-top"] header');
+const heading = (page: Page) =>
+  page.locator('[data-slot="quick-action-top"] header, [data-slot="spend-nav"]');
 const plain = (page: Page) => page.locator('[data-slot="sheet-content"]');
 
 /** Down by `by` px from the middle of `from`, slowly enough not to be a flick. */
@@ -97,7 +98,7 @@ test('what is typed under one kind is kept while another is looked at', async ({
   // Come back to, it is written with a space between the thousands.
   const typed = /^4\s?567$/;
 
-  await kind('expense');
+  await kind('spend');
   await settled();
   await expect(amount(page)).toHaveValue('');
   await pull(page, page.locator('[data-slot="quick-action-confirm"]'), 200);
@@ -114,7 +115,7 @@ test('what is typed under one kind is kept while another is looked at', async ({
 
   // Erased where it was typed, there is nothing to lose any more.
   await amount(page).fill('');
-  await kind('expense');
+  await kind('spend');
   await settled();
   await pull(page, heading(page), ...FLICK);
   await expect(operation(page)).toHaveCount(0);
@@ -147,7 +148,7 @@ test('a tap beside the sheet closes it only while nothing is typed', async ({ pa
 test('a long sheet shows its cross to a tap that does not close it', async ({ page, person }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openOperation(page, person);
-  await page.getByTestId('segment-expense').click();
+  await page.getByTestId('segment-inflow').click();
   await amount(page).fill('4567');
   const cross = page.locator('[data-slot="quick-action-close"]');
   await page

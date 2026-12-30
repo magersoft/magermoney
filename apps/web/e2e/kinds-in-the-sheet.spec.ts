@@ -5,7 +5,7 @@ import { expect, test, type Person } from './fixtures/local';
  * The four kinds in the sheet of the "+" (TASK-178): one row on any phone, whole
  * words, a finger's size each, and nothing that moves when another one is chosen.
  */
-const KINDS = ['balance', 'transfer', 'inflow', 'expense'] as const;
+const KINDS = ['balance', 'spend', 'transfer', 'inflow'] as const;
 const sheetOf = (page: Page) => page.locator('[data-slot="quick-action-sheet"]');
 
 test.use({ hasTouch: true, serviceWorkers: 'block' });
@@ -72,11 +72,20 @@ for (const [width, lang] of [320, 390, 430].flatMap((w) => LANGS.map((l) => [w, 
           balance: /остаток|balance/i,
           transfer: /перевод|transfer/i,
           inflow: /поступление|inflow/i,
-          expense: /регулярный расход|regular expense/i,
+          spend: /трата|spend/i,
         }[name],
       );
       await expect(page.getByTestId(`segment-${name}`)).toHaveAttribute('aria-checked', 'true');
       expect((await title.boundingBox())!.width).toBeLessThanOrEqual(1);
+      if (name === 'spend') {
+        const kinds = await stand(page);
+        expect(kinds.map((k) => k.x)).toEqual(first.map((k) => k.x));
+        expect(new Set(kinds.map((k) => k.y)).size).toBe(1);
+        const confirm = page.locator('[data-slot="spend-nav"] [data-slot="quick-action-confirm"]');
+        await expect(confirm).toBeInViewport({ ratio: 1 });
+        expect((await confirm.boundingBox())!.x).toBeGreaterThan(width / 2);
+        continue;
+      }
       expect(await sheetOf(page).boundingBox(), name).toEqual(sheet);
       expect((await stand(page)).map(({ x, y }) => [x, y])).toEqual(
         first.map(({ x, y }) => [x, y]),

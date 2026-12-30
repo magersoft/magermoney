@@ -79,7 +79,7 @@ async function open(page: Page, name: Kind['name']) {
 }
 
 interface Kind {
-  name: 'balance' | 'transfer' | 'inflow' | 'expense';
+  name: 'balance' | 'transfer' | 'inflow' | 'spend';
   table: string;
   /** The entries of the two accounts it adds. */
   entries: number;
@@ -113,13 +113,12 @@ const KINDS: Kind[] = [
     fill: async (page, [id]) => void (await pick(page, 'inflow-account').selectOption(id!)),
   },
   {
-    name: 'expense',
-    table: 'expenses',
+    name: 'spend',
+    table: 'spends',
     entries: 0,
-    said: /Регулярный расход «Rent».*150/,
-    async fill(page) {
-      await field(page, 'expense-name').fill('Rent');
-      await field(page, 'expense-category').fill('Home');
+    said: /Без бюджета.*150/,
+    async fill(page, [id]) {
+      await pick(page, 'spend-account').selectOption(id!);
     },
   },
 ];
@@ -127,6 +126,8 @@ async function save(page: Page, kind: Kind, ids: string[]) {
   await open(page, kind.name);
   await kind.fill(page, ids);
   await amountOf(page).fill('150');
+  if (kind.name === 'spend')
+    await page.getByTestId('spend-question').getByRole('radio').first().check();
   await confirmOf(page).click();
   await expect(confirmOf(page)).toHaveCount(0);
 }
@@ -271,7 +272,9 @@ for (const kind of KINDS)
     expect(await rows(person, 'balance_entries')).toHaveLength(entries + kind.entries);
 
     await undoOf(page).click();
-    await expect(toastOf(page).last()).toContainText('Запись отменена');
+    await expect(toastOf(page).last()).toContainText(
+      kind.name === 'spend' ? 'Счёт не изменился' : 'Запись отменена',
+    );
     expect(await rows(person, kind.table)).toHaveLength(already);
     expect(await rows(person, 'balance_entries')).toHaveLength(entries);
     expect(await balances(person)).toEqual(before);
@@ -311,7 +314,7 @@ for (const kind of KINDS.filter((k) => k.entries > 0))
     expect((await balances(person))[ids[0]!]).toBe(777);
   });
 
-for (const kind of KINDS.filter((k) => k.name !== 'expense'))
+for (const kind of KINDS)
   test(`${kind.name}: kept on the device it is not called recorded, and is sent once`, async ({
     page,
     person,
@@ -325,6 +328,8 @@ for (const kind of KINDS.filter((k) => k.name !== 'expense'))
     await open(page, kind.name);
     await kind.fill(page, ids);
     await amountOf(page).fill('150');
+    if (kind.name === 'spend')
+      await page.getByTestId('spend-question').getByRole('radio').first().check();
     await whileOffline(async () => {
       await confirmOf(page).evaluate((button: HTMLElement) => {
         button.click();

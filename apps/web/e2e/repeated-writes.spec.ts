@@ -256,7 +256,7 @@ const newExpense = async (page: Page) => {
   await field(page, 'expense-category').fill('Beta');
 };
 interface Kind {
-  name: 'balance' | 'transfer' | 'inflow' | 'expense';
+  name: 'balance' | 'transfer' | 'inflow';
   /** Where it is sent, and the list it is counted in. */
   list: (accounts: string[]) => string;
   /** The rows there before anything is written: an account opens with a balance. */
@@ -288,7 +288,6 @@ const KINDS: Kind[] = [
       await field(page, 'inflow-new-name').fill('Alpha');
     },
   },
-  { name: 'expense', list: () => '/expenses', before: 0, fill: newExpense },
 ];
 async function write(page: Page, kind: Kind, accounts: string[], amount = '10') {
   /* From the keyboard: Safari does not focus a button that was pressed, and there is nowhere to come back to. */
@@ -337,12 +336,6 @@ for (const kind of KINDS)
   });
 
 for (const { where, at, fill, press } of [
-  {
-    where: 'the sheet',
-    at: '/',
-    fill: (page: Page) => write(page, KINDS[3]!, []),
-    press: confirmOf,
-  },
   {
     where: 'its screen',
     at: '/plan/expenses/new',
@@ -406,7 +399,7 @@ test('a goal of the first run whose answer was lost is written once', async ({
  * after another. The refusal of the queue is put in the server's place; what is
  * counted is still the rows of the database.
  */
-for (const kind of KINDS.filter((k) => k.name !== 'expense'))
+for (const kind of KINDS)
   test(`of two refused writes, a ${kind.name} put right with its answer lost touches only itself`, async ({
     page,
     person,

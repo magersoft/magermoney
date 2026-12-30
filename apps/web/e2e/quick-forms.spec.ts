@@ -8,7 +8,7 @@ import { withKeyboard } from './support/phone-keyboard';
  * press, and a small phone on which nothing is cut or lies under the button.
  */
 
-const KINDS = ['balance', 'transfer', 'inflow', 'expense'] as const;
+const KINDS = ['balance', 'spend', 'transfer', 'inflow'] as const;
 const sheetOf = (page: Page) => page.locator('[data-slot="quick-action-sheet"]');
 const amountOf = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
 const confirmOf = (page: Page) => page.locator('[data-slot="quick-action-confirm"]');
@@ -143,13 +143,14 @@ test('the cursor goes along when the kind is changed, and back when it is closed
   await enter(page, person);
   await page.getByTestId('quick-add').focus();
   await page.keyboard.press('Enter');
-  for (const name of ['transfer', 'inflow', 'expense', 'balance'] as const) {
+  for (const name of ['transfer', 'inflow', 'spend', 'balance'] as const) {
     await kind(page, name);
-    await expect(amountOf(page)).toBeFocused();
+    if (name === 'spend') await expect(amountOf(page)).not.toBeFocused();
+    else await expect(amountOf(page)).toBeFocused();
   }
   await page.getByTestId('segment-balance').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('segment-transfer')).toBeFocused();
+  await expect(page.getByTestId('segment-spend')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sheetOf(page)).toBeHidden();
   await expect(page.getByTestId('quick-add')).toBeFocused();
@@ -179,7 +180,7 @@ test('an empty press marks every field that is needed and sends nothing, in all 
     ['balance', 1],
     ['transfer', 3],
     ['inflow', 1],
-    ['expense', 3],
+    ['spend', 2],
   ] as const) {
     await kind(page, name);
     await confirmOf(page).click();
@@ -552,12 +553,10 @@ test('whoever comes to write a dinner down is told where it goes before anything
   await person.createAccount('Only');
   await enter(page, person);
   await plus(page);
-  await expect(page.getByTestId('segment-expense')).toHaveText('Расход');
-  await expect(page.getByTestId('segment-expense')).toHaveAccessibleName('Регулярный расход');
-  await kind(page, 'expense');
-  const sheet = page.getByRole('dialog', { name: 'Новый регулярный расход' });
-  await expect(sheet).toHaveAccessibleDescription(/разовые покупки.*остаток/);
-  await expect(confirmOf(page)).toHaveText('Создать регулярный расход');
+  await expect(page.getByTestId('segment-spend')).toHaveText('Трата');
+  await kind(page, 'spend');
+  await expect(page.getByRole('dialog', { name: 'Трата' })).toBeVisible();
+  await expect(confirmOf(page)).toHaveText('Записать');
   await kind(page, 'balance');
   await page.keyboard.type('700');
   await confirmOf(page).click();
@@ -645,7 +644,9 @@ for (const [width, height, keys] of [
           const sheet = active.closest('[data-slot="quick-action-sheet"]')!;
           const footer = sheet.querySelector('[data-slot="quick-action-footer"]')!;
           const body = sheet.querySelector('[data-slot="quick-action-body"]')!;
-          if (footer.contains(active)) return { done: true, seen: true, what };
+          if (active.closest('[data-slot="quick-action-confirm"]') || footer.contains(active))
+            return { done: true, seen: true, what };
+          if (active.closest('[data-slot="spend-nav"]')) return { done: false, seen: true, what };
           const stands = () => {
             const box = active.getBoundingClientRect();
             const room = body.getBoundingClientRect();
@@ -820,8 +821,9 @@ for (const [width, height, keys, least] of [
     await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
 
     /* All four are in sight in their row beside the way out. */
-    for (const name of ['inflow', 'expense', 'transfer', 'balance'] as const) {
+    for (const name of ['inflow', 'spend', 'transfer', 'balance'] as const) {
       await kind(page, name);
+      if (name === 'spend') await amountOf(page).tap();
       await expect(amountOf(page)).toBeFocused();
       await expect(sheetOf(page)).toHaveCSS('bottom', `${keys}px`);
       await expect(amountOf(page)).toBeInViewport({ ratio: 1 });
@@ -830,7 +832,9 @@ for (const [width, height, keys, least] of [
         .poll(async () => {
           const button = (await confirmOf(page).boundingBox())!;
           const input = (await amountOf(page).boundingBox())!;
-          return input.y + input.height <= button.y && button.y + button.height <= height - keys;
+          return name === 'spend'
+            ? button.y + button.height <= input.y && input.y + input.height <= height - keys
+            : input.y + input.height <= button.y && button.y + button.height <= height - keys;
         }, name)
         .toBe(true);
       const beyond = () =>

@@ -69,6 +69,7 @@ const config = defineConfig({
             testMatch: [
               '**/no-error-reports.spec.ts',
               '**/distribution.spec.ts',
+              '**/quick-spend.spec.ts',
               '**/form-action.spec.ts',
               '**/page-scale.spec.ts',
               '**/pwa-webkit.spec.ts',

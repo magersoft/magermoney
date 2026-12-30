@@ -76,12 +76,12 @@ test('a sign-in install carries every script and opens the first sheets and tabs
   await expect(page.getByTestId('capital-total')).toBeVisible();
   await page.getByTestId('quick-add').click();
   await expect(page.getByTestId('balance-form')).toBeVisible();
-  for (const kind of ['transfer', 'inflow', 'expense']) {
+  for (const kind of ['transfer', 'inflow', 'spend']) {
     await page.getByTestId('segment-' + kind).click();
     await expect(page.getByTestId(kind + '-form')).toBeVisible();
   }
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('expense-form')).toBeHidden();
+  await expect(page.getByTestId('spend-form')).toBeHidden();
   for (const [tab, screen] of [
     ['accounts', 'accounts-list'],
     ['plan', 'plan-tabs'],

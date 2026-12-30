@@ -103,7 +103,7 @@ test('the kinds and the choice of an account bring no keyboard, and one that is 
   await enter(page, person);
   await expect(page.getByTestId('capital-total')).toBeVisible();
   await page.getByTestId('quick-add').tap();
-  for (const kind of ['transfer', 'inflow', 'expense', 'balance']) {
+  for (const kind of ['transfer', 'inflow', 'spend', 'balance']) {
     await page.getByTestId(`segment-${kind}`).tap();
     await expect(page.getByTestId(`${kind}-form`)).toBeVisible();
     await expect(nameOf(page)).toBeFocused();
@@ -115,9 +115,13 @@ test('the kinds and the choice of an account bring no keyboard, and one that is 
   await expect(sheetOf(page)).toHaveCSS('bottom', '0px');
 
   await amountOf(page).tap();
-  for (const kind of ['transfer', 'inflow', 'expense', 'balance']) {
+  for (const kind of ['transfer', 'inflow', 'spend', 'balance']) {
     await page.getByTestId(`segment-${kind}`).tap();
     await expect(page.getByTestId(`${kind}-form`)).toBeVisible();
+    if (kind === 'spend') {
+      await expect(amountOf(page)).not.toBeFocused();
+      await amountOf(page).tap();
+    }
     await expect(amountOf(page)).toBeFocused();
     await expect(sheetOf(page)).toHaveCSS('bottom', `${KEYS}px`);
   }
