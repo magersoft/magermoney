@@ -52,11 +52,14 @@ Added during the work, not by the owner:
     gives word or closes;
   - writes the cache to the device before it lets the lock go, so that the next
     tab sees what was sent.
-- **Only a tab the person can see, online and signed in, takes turns**, and
-  only after the cache is claimed (`replayOfflineMutations`). Until a turn lets
-  a queue write go, `SessionMutationCache` holds it. Inside a scope the turn
-  replaces TanStack's own order, which puts a taken write behind the tab's own
-  newer ones.
+- **Only a visible, signed-in tab takes turns**, after the cache is claimed
+  (`replayOfflineMutations`). A fallback read can restore answers without
+  claiming any writes (TASK-228). Even offline, a turn then recovers writes
+  with no holder or one whose tab lock has been released, so the screen can
+  count them. Sending and taking a live tab’s writes require a connection.
+  `SessionMutationCache` holds each write until a turn releases it. Inside a
+  scope the turn replaces TanStack's own order, which puts a taken write
+  behind the tab's own newer ones.
 - **A write taken from a tab is dropped from that tab's memory**, without
   being sent and without a rollback, and that tab's screens are fetched again.
   A tab learns of it from the store: either the write now names another tab,

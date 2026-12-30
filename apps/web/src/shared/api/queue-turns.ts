@@ -65,8 +65,9 @@ const mayTake = (write: StoredWrite, { open, shown }: TabsAround): boolean =>
  * The cache is written before the lock goes, so the next tab sees what was
  * sent.
  *
- * Only a tab the person can see, online and signed in, takes turns: TanStack
- * goes on with a paused write only in a tab in view, and a tab out of sight
+ * A visible signed-in tab can recover a closed tab's writes even offline:
+ * a fallback read at startup restored only the answers. Sending and taking
+ * writes from a live background tab still require a connection. A tab out of sight
  * leaves its parked writes to the one in view. A tab out of sight still reads
  * the store when the others give word, to let go of the writes they took from
  * it. It neither sends nor rolls them back: the tab that took them sends them,
@@ -94,13 +95,13 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       )
       .sort((a, b) => a.state.submittedAt - b.state.submittedAt);
   const ours = () => pending().map(writeIdOf);
-  const canSend = () =>
+  const canTake = () =>
     started &&
     !stopped &&
     tab.visibility.isShown() &&
     focusManager.isFocused() &&
-    onlineManager.isOnline() &&
     signedIn() !== null;
+  const canSend = () => canTake() && onlineManager.isOnline();
 
   if (cache instanceof SessionMutationCache) cache.inTurns((m) => m === granted);
   shared.knowWaited((write) => {
@@ -143,17 +144,23 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       m.continue().catch(() => undefined);
     });
 
+  // While offline, wait for a positive signal that the holder has gone.
+  // Never take a write from a live window, even one in the background.
+  const leftBehind = (w: StoredWrite) => w.holder === undefined || tab.hasClosed(w.holder);
+
   /** This tab's turn at `queue`, with its lock held. */
   const turn = async (queue: string): Promise<void> => {
     const me = signedIn();
-    if (me === null || !canSend()) return;
-    const around = await withinQueueDeadline(() => tab.around());
+    if (me === null || !canTake()) return;
+    const around = canSend() ? await withinQueueDeadline(() => tab.around()) : undefined;
+    if (!canTake() || signedIn() !== me) return;
     const isTheirs = (w: StoredWrite) => ownerOf(w.state.variables) === me;
     const { taken, others, owner, sentIds } = await shared.look(
       queue,
-      (w) => isTheirs(w) && mayTake(w, around),
+      (w) => isTheirs(w) && (around && canSend() ? mayTake(w, around) : leftBehind(w)),
       ours(),
     );
+    if (stopped || signedIn() !== me) return;
     // A correction may name its row by a pending id another tab saw answered.
     if (owner === me && sentIds)
       qc.setQueryData<object>(PENDING_IDS_KEY, (ids) => ({ ...sentIds, ...ids }));
@@ -200,12 +207,15 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     const theirs = others.filter((w) => ownerOf(w.state.variables) === me);
     /* Also with no connection: once there is one, the other tab may have sent them. */
     if (me !== null) seenInOtherTabs(qc, theirs);
-    if (!canSend()) return;
-    const queues = new Set(theirs.map((w) => queueOf(w.scope)));
-    for (const m of pending()) queues.add(queueOf(m.options.scope));
-    for (const w of others) if (w.holder !== undefined) tab.whenClosed(w.holder, kick);
+    if (!canTake()) return;
+    for (const w of theirs) if (w.holder !== undefined) tab.whenClosed(w.holder, kick);
+    const online = canSend();
+    const queues = new Set(
+      (online ? theirs : theirs.filter(leftBehind)).map((w) => queueOf(w.scope)),
+    );
+    if (online) for (const m of pending()) queues.add(queueOf(m.options.scope));
     for (const queue of queues) {
-      if (!canSend()) return;
+      if (!canTake()) return;
       await tab.locks.request(QUEUE_LOCK + queue, {}, () => turn(queue));
     }
   };

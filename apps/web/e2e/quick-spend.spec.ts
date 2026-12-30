@@ -5,6 +5,7 @@ import { Decimal } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 
 import { storageState } from './support/demo-user';
+import { queue } from './support/stored-queue';
 import { silentServer, throughServer } from './support/silent-server';
 import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap';
 import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
@@ -706,55 +707,81 @@ test('an offline currency without a quote is kept unpriced across a restart', as
 test.describe('installed app', () => {
   test.use({ serviceWorkers: 'allow' });
 
-  test('a purchase starts offline and drains without fetching another script', async ({
-    page,
-    context,
-    environment,
-    person,
-    browserName,
-  }) => {
-    test.setTimeout(60_000);
-    const model = await setup(person);
-    let down = false;
-    const server = await silentServer(environment.api, () => (down ? 'cut' : undefined));
-    try {
-      await throughServer(context, environment.api);
-      await canLose(context, environment.api);
-      await page.goto(server.origin + '/sign-in');
-      await expect
-        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
-        .toBe(true);
-      await page.evaluate(
-        ({ name, value }) => localStorage.setItem(name, value),
-        storageState(await person.session()).origins[0]!.localStorage[0]!,
-      );
-      await page.goto(server.origin + '/');
-      const total = page.getByTestId('dash-capital');
-      await expect(page.getByTestId('capital-total')).toBeVisible();
-      await open(page);
-      await budget(page).selectOption(model.food.id);
-      await amount(page).fill('18');
-      down = true;
-      await lose(page);
-      // WebKit's offline flag also blocks the worker. Cutting the static
-      // server above still forces it to serve the new page from its cache.
-      if (browserName === 'chromium') await context.setOffline(true);
-      await record(page);
-      await expect(total).toContainText(/примерно/i);
-      await page.goto('about:blank');
-      await page.goto(server.origin + '/');
-      await expect(total).toContainText(/примерно/i);
-      expect(await model.list()).toHaveLength(0);
-      if (browserName === 'chromium') await context.setOffline(false);
-      await find(page);
-      await expect.poll(async () => (await model.list()).length, { timeout: 15000 }).toBe(1);
-      await expect(total).not.toContainText(/примерно/i);
-      expect(await model.balance()).toBe('1394.90');
-      expect(await model.list()).toHaveLength(1);
-    } finally {
-      server.close();
-    }
-  });
+  for (const lastRead of [false, true])
+    test(
+      lastRead
+        ? 'the last cache read restores an offline purchase before reconnecting'
+        : 'a purchase starts offline and drains without fetching another script',
+      async ({ page, context, environment, person, browserName }) => {
+        test.setTimeout(60_000);
+        const model = await setup(person);
+        let down = false;
+        const server = await silentServer(environment.api, () => (down ? 'cut' : undefined));
+        try {
+          await throughServer(context, environment.api);
+          await canLose(context, environment.api);
+          await page.goto(server.origin + '/sign-in');
+          await expect
+            .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {
+              timeout: 20000,
+            })
+            .toBe(true);
+          await page.evaluate(
+            ({ name, value }) => localStorage.setItem(name, value),
+            storageState(await person.session()).origins[0]!.localStorage[0]!,
+          );
+          await page.goto(server.origin + '/');
+          const total = page.getByTestId('dash-capital');
+          await expect(page.getByTestId('capital-total')).toBeVisible();
+          await open(page);
+          await budget(page).selectOption(model.food.id);
+          await amount(page).fill('18');
+          down = true;
+          await lose(page);
+          // WebKit's offline flag also blocks the worker. Cutting the static
+          // server above still forces it to serve the new page from its cache.
+          if (browserName === 'chromium') await context.setOffline(true);
+          await record(page);
+          await expect(total).toContainText(/примерно/i);
+          // Home already shows the optimistic debit. A hard navigation now
+          // can still abort the IndexedDB transaction we want to restore.
+          await expect.poll(async () => (await queue(page))?.count).toBe(1);
+          await page.goto('about:blank');
+          if (lastRead) {
+            await page.addInitScript(() => {
+              // A lost connection followed by a silent open forces the read-only
+              // fallback. Nothing else should have to wake the offline queue.
+              Object.defineProperty(window, 'indexedDB', { value: indexedDB });
+              const open = indexedDB.open.bind(indexedDB);
+              let attempts = 0;
+              indexedDB.open = (name, version) => {
+                if (name === 'keyval-store') {
+                  attempts++;
+                  if (attempts === 1) throw new DOMException('Connection lost', 'UnknownError');
+                  if (attempts === 2) return {} as IDBOpenDBRequest;
+                  if (attempts === 3) document.documentElement.dataset.lastRead = 'true';
+                }
+                return open(name, version);
+              };
+            });
+          }
+          await page.goto(server.origin + '/');
+          await expect(total).toContainText(/примерно/i);
+          await expect(page.getByTestId('capital-total')).toContainText('1 394,90');
+          if (lastRead)
+            await expect(page.locator('html')).toHaveAttribute('data-last-read', 'true');
+          expect(await model.list()).toHaveLength(0);
+          if (browserName === 'chromium') await context.setOffline(false);
+          await find(page);
+          await expect.poll(async () => (await model.list()).length, { timeout: 15000 }).toBe(1);
+          await expect(total).not.toContainText(/примерно/i);
+          expect(await model.balance()).toBe('1394.90');
+          expect(await model.list()).toHaveLength(1);
+        } finally {
+          server.close();
+        }
+      },
+    );
 });
 
 test('a budget follows a split, an offline purchase, restart, correction and deletion', async ({

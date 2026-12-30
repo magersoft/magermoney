@@ -155,6 +155,11 @@ export class ThisTab {
     return { open: idsOf(names, OPEN), shown: idsOf(names, SHOWN) };
   }
 
+  /** A released tab lock proves that this particular load has ended. */
+  hasClosed(id: string): boolean {
+    return this.#gone.has(id);
+  }
+
   /**
    * Calls `then` once the tab `id` has closed, however it closed: at once for
    * a tab already gone. Asked twice for one tab, waits once, and once it has

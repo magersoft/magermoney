@@ -4,33 +4,12 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
+import { queue } from './support/stored-queue';
 import { createClient } from '@supabase/supabase-js';
 
 // Local only. Serve a disposable copy of the first build with vite preview.
 // The second build replaces it while Chromium is holding a POST (ADR 0021).
 test.skip(process.env.E2E_PWA_UPDATE !== '1', 'Needs two local builds and an isolated preview');
-
-async function queue(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open('keyval-store');
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    try {
-      const read = db.transaction('keyval').objectStore('keyval').get('REACT_QUERY_OFFLINE_CACHE');
-      const raw = await new Promise<string | undefined>((resolve, reject) => {
-        read.onsuccess = () => resolve(read.result);
-        read.onerror = () => reject(read.error);
-      });
-      if (!raw) return null;
-      const cache = JSON.parse(raw) as { buster: string; clientState: { mutations: unknown[] } };
-      return { release: cache.buster, count: cache.clientState.mutations.length };
-    } finally {
-      db.close();
-    }
-  });
-}
 
 /** Asked from a blank page: it is no client of the worker, so it does not hold the old one. */
 async function waitingWorker(blank: Page) {

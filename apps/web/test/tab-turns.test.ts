@@ -29,6 +29,7 @@ import { claimCache } from '../src/shared/api/cache-owner.js';
 import { clearClientCaches, forgetPreviousAccount } from '../src/shared/cache/client-caches.js';
 import type { Written } from '@magermoney/contracts';
 import type { ApiClient } from '../src/shared/api/client.js';
+import { StorageTimeoutError } from '../src/shared/api/financial-storage.js';
 import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { ThisTab, type DeviceLocks, type TabSignals } from '../src/shared/api/tabs.js';
 
@@ -400,6 +401,51 @@ afterEach(async () => {
 });
 
 describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it.each([1, 2])(
+    'recovers a closed tab’s write offline after %i timed-out reads',
+    async (timeouts) => {
+      const source = await openTab('source');
+      const vars = balance('120', RECEIPT_KEY);
+      void write(source.qc, RECORD_BALANCE_KEY, vars);
+      await settle();
+      source.close();
+      const read = vi.spyOn(idb.data, 'get');
+      try {
+        for (let i = 0; i < timeouts; i++)
+          read.mockImplementationOnce(() => {
+            throw new StorageTimeoutError();
+          });
+        const next = await openTab('next');
+        expect(next.restored).toBe(0);
+        expect(parkedIn(next.qc)).toEqual([vars]);
+        expect(storedWrites()).toEqual([vars]);
+        expect(sent).toHaveLength(0);
+        await goOnline();
+        expect(sent.map((s) => s.tab)).toEqual(['next']);
+        expect(storedWrites()).toEqual([]);
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
+
+  it('keeps an offline write with its hidden tab until that tab closes', async () => {
+    const source = await openTab('source');
+    const vars = balance('120', RECEIPT_KEY);
+    void write(source.qc, RECORD_BALANCE_KEY, vars);
+    await settle();
+    source.hide();
+    const next = await openTab('next');
+    expect(parkedIn(next.qc)).toEqual([]);
+    expect(parkedIn(source.qc)).toEqual([vars]);
+    source.close();
+    await settle();
+    expect(parkedIn(next.qc)).toEqual([vars]);
+    expect(sent).toHaveLength(0);
+    await goOnline();
+    expect(sent.map((s) => s.tab)).toEqual(['next']);
+  });
+
   it('recovers a parked write when an update reloads the tab during transmission', async () => {
     const key = '0f8d3c1e-5b7a-4c2d-9e6f-1a2b3c4d5e6f';
     // The browser starts the request, but the reload cuts it off before the API receives it.
@@ -451,6 +497,9 @@ describe('tabs open on one device send each parked write once, in the order it w
     expect(merged.buster).toBe(__APP_VERSION__);
     expect(merged.clientState.mutations).toHaveLength(1);
     expect(merged.clientState.mutations[0]!.state.context).toBeUndefined();
+    // Leave the takeover to the next start. A visible b now recovers
+    // the write as soon as a closes, even without a connection.
+    b.close();
     a.close();
 
     // Older clients could already have stamped a stale snapshot with the new
