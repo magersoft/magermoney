@@ -36,7 +36,14 @@ export interface Distribution {
   budgets: BudgetDto[];
 }
 
-const Sum = Decimal.clone({ precision: 1000 });
+// Match the server's Addend throughout the supported PostgreSQL numeric range.
+const Sum = Decimal.clone({ precision: 150_000 });
+
+export function revisedFall(before: string, after: string) {
+  const fall = new Sum(before).minus(after);
+  return fall.gt(0) ? fall.toFixed() : null;
+}
+
 export function allocation(fell: string, values: Record<string, string>) {
   const rows = Object.entries(values).flatMap(([budgetId, amount]) =>
     amount && new Decimal(amount).gt(0) ? [{ budgetId, amount }] : [],

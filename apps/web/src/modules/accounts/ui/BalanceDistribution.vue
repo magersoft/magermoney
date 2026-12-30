@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import type { BalanceEntryDto, SpendsFromBalanceInput } from '@magermoney/contracts';
-import { Decimal } from '@magermoney/domain';
 import {
   Button,
   MoneyInput,
@@ -13,13 +12,19 @@ import {
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
 import { useDistribution } from '@/modules/spends';
-import { ApiError, isUnanswered } from '@/shared/api/client';
+import { isTold } from '@/shared/api/late-answers';
+import { ApiError, isUnanswered, NotSentError } from '@/shared/api/client';
 import { useApi } from '@/shared/api/use-api';
 import { useOnline } from '@/shared/api/online';
 import { localDay } from '@/shared/dates/today';
-import { LeaveGuard, RecordedLine, useRecordedInPlace, useWriteHold } from '@/shared/forms';
+import { LeaveGuard, RecordedLine, useWriteHold } from '@/shared/forms';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
-import { allocation, toggleAmount, type Distribution } from '../application/distribution';
+import {
+  allocation,
+  revisedFall,
+  toggleAmount,
+  type Distribution,
+} from '../application/distribution';
 import { useAccountMoney } from '../application/use-account-money';
 import { useDeleteBalance } from '../application/use-record-balance';
 import { useBudgetRows } from '../application/use-budget-rows';
@@ -61,8 +66,9 @@ const send = useDistribution();
 const hold = useWriteHold('record', () => true);
 const { remove } = useDeleteBalance();
 const undoing = ref(false);
+const correcting = ref(false);
 const saving = hold.held;
-const busy = computed(() => saving.value || undoing.value);
+const busy = computed(() => saving.value || undoing.value || correcting.value);
 const retry = shallowRef<SpendsFromBalanceInput>();
 const failure = ref<
   | 'removed'
@@ -75,17 +81,20 @@ const failure = ref<
   | 'lost'
   | 'gone'
 >();
-const blocked = computed(() =>
-  ['removed', 'noFall', 'moved', 'protected'].includes(failure.value ?? ''),
+const stale = computed(
+  () => failure.value === 'removed' || failure.value === 'noFall' || failure.value === 'moved',
 );
+const blocked = computed(() => stale.value || failure.value === 'protected');
 const frozen = computed(() => busy.value || !!retry.value || blocked.value);
-const line = useRecordedInPlace(() => true, hold.told);
-const shownLine = { ...line, undoing: computed(() => undoing.value) };
 const recorded = () =>
   amountsHidden()
     ? t('distribute.recordedHidden')
     : t('distribute.recorded', { amount: show(entry.value.amount) });
-line.tell({ parked: false, what: recorded, undo: () => remove(entry.value) });
+const shownLine = {
+  last: computed(() => ({ parked: false, what: recorded, undo: () => remove(entry.value) })),
+  undoing: computed(() => undoing.value),
+  outcome: computed(() => undefined),
+};
 const selected = computed(() => !!split.value && (split.value.rows.length > 0 || anyInvalid.value));
 const confirm = computed(() =>
   !selected.value || blocked.value ? '' : t(retry.value ? 'distribute.retry' : 'distribute.save'),
@@ -145,8 +154,8 @@ async function refresh() {
     failure.value = 'noFall';
     return;
   }
-  const fall = new Decimal(prior.amount).minus(now.amount);
-  if (fall.lte(0)) {
+  const fall = revisedFall(prior.amount, now.amount);
+  if (!fall) {
     failure.value = 'noFall';
     return;
   }
@@ -154,7 +163,7 @@ async function refresh() {
     failure.value = 'moved';
     return;
   }
-  entry.value = { ...now, version: now.version, fell: fall.toFixed() };
+  entry.value = { ...now, version: now.version, fell: fall };
   failure.value = 'changed';
 }
 
@@ -174,9 +183,10 @@ async function save() {
     .join(', ');
   failure.value = undefined;
   try {
-    await send(body);
+    const saved = await send(body);
     hold.done();
     emit('next');
+    if (isTold(saved)) return;
     toast(
       () =>
         amountsHidden()
@@ -186,7 +196,8 @@ async function save() {
     );
   } catch (error) {
     if (hold.leftWith(error)) return;
-    if (isUnanswered(error) || !(error instanceof ApiError) || error.status >= 500) {
+    if (error instanceof NotSentError) failure.value = 'error';
+    else if (isUnanswered(error) || !(error instanceof ApiError) || error.status >= 500) {
       retry.value = body;
       failure.value = 'lost';
     } else {
@@ -212,7 +223,7 @@ async function undo() {
   const stop = hold.wait();
   undoing.value = true;
   try {
-    await remove(entry.value);
+    await shownLine.last.value.undo();
     emit('close');
   } catch (e) {
     failure.value =
@@ -229,7 +240,7 @@ async function undo() {
 async function correct() {
   if (!revealFirst() || busy.value || !online.value) return;
   if (failure.value === 'moved') return emit('correct', { accountId: account.id });
-  undoing.value = true;
+  correcting.value = true;
   try {
     const [latest] = await api.balances(account.id);
     if (latest?.id !== entry.value.id) {
@@ -240,7 +251,7 @@ async function correct() {
   } catch {
     failure.value = 'undoFailed';
   } finally {
-    undoing.value = false;
+    correcting.value = false;
   }
 }
 </script>
@@ -253,7 +264,9 @@ async function correct() {
     amount-label=""
     :code="code"
     :title="
-      amountsHidden() ? t('distribute.hidden') : t('distribute.title', { amount: show(entry.fell) })
+      amountsHidden() || stale
+        ? t('distribute.hidden')
+        : t('distribute.title', { amount: show(entry.fell) })
     "
     :description="
       count > 1
@@ -270,11 +283,13 @@ async function correct() {
     @confirm="save"
   >
     <template #fields>
-      <RecordedLine :line="shownLine" :disabled="(frozen && !undoing) || !online" @undo="undo">
-        <template #record>
-          {{ recorded() }}
-        </template>
-      </RecordedLine>
+      <RecordedLine
+        v-if="!stale"
+        compact
+        :line="shownLine"
+        :disabled="(frozen && !undoing) || !online"
+        @undo="undo"
+      />
       <span class="sr-only" aria-live="polite" data-testid="distribution-said">{{
         announcement
       }}</span>
@@ -358,6 +373,8 @@ async function correct() {
           v-if="online && (failure === 'protected' || failure === 'moved')"
           variant="outline"
           class="mt-2 min-h-11 h-auto max-w-full whitespace-normal"
+          :pending="correcting"
+          :pending-label="t('pending.checking')"
           @click="correct"
         >
           {{ t(failure === 'protected' ? 'distribute.fix' : 'distribute.again') }}

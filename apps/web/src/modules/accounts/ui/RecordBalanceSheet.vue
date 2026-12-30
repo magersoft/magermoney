@@ -535,6 +535,7 @@ async function submit() {
         here() &&
         props.open &&
         !props.closing &&
+        !amountsHidden() &&
         !props.draft &&
         !props.refused &&
         account.value &&
@@ -545,7 +546,7 @@ async function submit() {
         try {
           const part = await import('./balance-questions');
           const offered = await part.offer(client, api, target, made);
-          if (offered && here() && props.open) {
+          if (offered && here() && props.open && !amountsHidden()) {
             DistributionSheet.value = part.BalanceDistribution;
             questions.push(offered);
           }

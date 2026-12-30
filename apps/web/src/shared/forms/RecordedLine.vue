@@ -14,7 +14,16 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@magermoney/ui';
 import type { RecordedInPlace } from './use-recorded';
 
-const { line, disabled = false } = defineProps<{ line: RecordedInPlace; disabled?: boolean }>();
+const {
+  line,
+  disabled = false,
+  compact = false,
+} = defineProps<{
+  line: Pick<RecordedInPlace, 'last' | 'undoing' | 'outcome'>;
+  disabled?: boolean;
+  /** The line says what was recorded in its own words. */
+  compact?: boolean;
+}>();
 const emit = defineEmits<{ undo: [event: MouseEvent] }>();
 
 const { t } = useI18n();
@@ -33,13 +42,12 @@ const title = computed(() => {
     <p
       :id="id"
       role="status"
+      aria-live="polite"
       class="grid min-h-11 min-w-0 grow basis-40 content-center text-sm break-words"
     >
       <template v-if="line.last.value">
-        <span v-if="!$slots.record" class="text-muted-foreground">{{ title }}</span>
-        <span class="text-ink"
-          ><slot name="record">{{ line.last.value.what() }}</slot></span
-        >
+        <span v-if="!compact" class="text-muted-foreground">{{ title }}</span>
+        <span class="text-ink">{{ line.last.value.what() }}</span>
       </template>
       <span v-else class="text-muted-foreground"><slot /></span>
     </p>

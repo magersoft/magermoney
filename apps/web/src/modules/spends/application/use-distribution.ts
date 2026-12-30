@@ -5,6 +5,7 @@ import { BUDGETS_KEY } from '@/modules/budgets';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { listOf, parse, sendAs } from '@/shared/api/client';
 import { useIntent, idempotencyHeaders } from '@/shared/api/idempotency';
+import { isReplayed } from '@/shared/api/replayed';
 import { rereadAll } from '@/shared/api/refreshed';
 
 /** Never queued. The original intent survives an unanswered request. */
@@ -24,7 +25,8 @@ export function useDistribution() {
       ),
     );
     // The first spend changes hasSpends. The account prefix also refreshes spend lists.
-    void rereadAll(client, saved, undefined, BUDGETS_KEY, ACCOUNTS_KEY);
+    const refresh = rereadAll(client, saved, undefined, ACCOUNTS_KEY, BUDGETS_KEY);
+    if (isReplayed(saved)) await refresh;
     return saved;
   };
 }

@@ -4,6 +4,7 @@ import {
   canAsk,
   activeBudgets,
   allocation,
+  revisedFall,
   toggleAmount,
 } from '@/modules/accounts/application/distribution';
 
@@ -52,4 +53,13 @@ it('allocates only the difference and toggles one whole row', () => {
   expect(allocation('120.00', { food: '120.01' })).toMatchObject({ left: '0.01', over: true });
   expect(toggleAmount('120', { food: '120.01' }, 'other')).toBe('');
   expect(allocation('120', { a: '119.99', b: '0.01' })).toMatchObject({ left: '0', over: false });
+});
+
+it('keeps the exact difference after another device edits the latest balance', () => {
+  expect(revisedFall('1412.90', '1312.90')).toBe('100');
+  expect(revisedFall('1200000000000.00000000023', '1.00000000001')).toBe(
+    '1199999999999.00000000022',
+  );
+  expect(revisedFall('10', '10.00')).toBeNull();
+  expect(revisedFall('10', '11')).toBeNull();
 });
