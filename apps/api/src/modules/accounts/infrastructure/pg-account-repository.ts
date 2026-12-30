@@ -89,6 +89,12 @@ const toColumns = (p: AccountPatch): Record<string, unknown> => {
 
 export class PgAccountRepository implements AccountRepository {
   constructor(private readonly sql: Sql) {}
+  async hasSpendingAccount(userId: string) {
+    const [row] = await this.sql<{ marked: boolean }[]>`select exists(
+      select 1 from accounts where user_id=${userId} and is_spending and archived_at is null
+    ) as marked`;
+    return row!.marked;
+  }
   async list(userId: string) {
     const rows = await this.sql<
       Raw[]

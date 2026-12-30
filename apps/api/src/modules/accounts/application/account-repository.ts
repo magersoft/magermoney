@@ -70,6 +70,8 @@ export interface OpeningBalance {
 
 export interface AccountRepository {
   list(userId: string): Promise<AccountRow[]>;
+  /** Only active marks count when choosing the accounts to watch (ADR 0033). */
+  hasSpendingAccount(userId: string): Promise<boolean>;
   findById(userId: string, id: string): Promise<AccountRow | null>;
   /**
    * Row locks for the duration of the unit of work (`for update` in pg). Returns the rows found.

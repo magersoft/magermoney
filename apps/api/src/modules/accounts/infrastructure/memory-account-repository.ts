@@ -47,6 +47,9 @@ export class MemoryAccountRepository implements AccountRepository {
   private mine(userId: string) {
     return this.rows.filter((r) => r.userId === userId);
   }
+  async hasSpendingAccount(userId: string) {
+    return this.rows.some((a) => a.userId === userId && a.archivedAt === null && a.isSpending);
+  }
   async list(userId: string) {
     const rows = [...this.mine(userId)].sort(
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),

@@ -217,7 +217,11 @@ export function distribute(
     const found = await repos.balances.findById(user, input.entry.id);
     if (!found) return err(new NotFoundError('balance'));
     const [account] = await repos.accounts.lock(user, [found.accountId]);
-    if (!account || account.archivedAt || !account.isSpending)
+    if (
+      !account ||
+      account.archivedAt ||
+      (!account.isSpending && (await repos.accounts.hasSpendingAccount(user)))
+    )
       return err(new NotFoundError('spending account'));
     const [entry, prior] = await repos.balances.listByAccount(user, account.id, 2);
     if (!entry || !same(account.current, input.entry) || entry.origin !== 'manual' || !prior)
