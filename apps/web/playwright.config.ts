@@ -104,6 +104,7 @@ const config = defineConfig({
               '**/goals.spec.ts',
               '**/results.spec.ts',
               '**/month-close.spec.ts',
+              '**/budget-spends.spec.ts',
               '**/income-history.spec.ts',
               '**/plan.spec.ts',
               '**/phone-layout.spec.ts',

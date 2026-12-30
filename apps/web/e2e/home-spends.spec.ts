@@ -1,39 +1,13 @@
-import type { AccountDto, SpendDto } from '@magermoney/contracts';
 import { expect, test, type Person } from './fixtures/local';
-import { client } from './support/demo-user';
-import { monthBack } from './support/sheet-months';
+import { closedAt, inDays, otherPhone } from './support/spends';
 
 /**
  * F4 and F4а of docs/design/budget-spending.md, from the first Spend to «free»: a Spend
  * is corrected on the server, the Account follows it or stands, and Home reads both. The
  * rules are tested in `packages/domain` on a model of an Account; this is the real one.
  */
-const inDays = (days: number) => {
-  const at = new Date();
-  at.setDate(at.getDate() + days);
-  at.setHours(12, 0, 0, 0);
-  return at;
-};
-const dayOf = (at: Date) => {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-};
-
 /** Closed three days ago with $2 000 on the card; $640 of rent were due the day after, and $960 are for food. */
 async function closed(person: Person, api: string) {
-  const send = async <T>(method: string, path: string, body: object, headers: object = {}) => {
-    const res = await fetch(api + path, {
-      method,
-      headers: {
-        authorization: `Bearer ${(await person.session()).access_token}`,
-        'content-type': 'application/json',
-        ...headers,
-      },
-      body: JSON.stringify(body),
-    });
-    expect(res.ok, `${method} ${path}: ${res.status}`).toBe(true);
-    return (await res.json()) as T;
-  };
   await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
   const before = inDays(-5).toISOString();
   const card = await person.createAccount('Everyday', before);
@@ -54,67 +28,19 @@ async function closed(person: Person, api: string) {
     activeFrom: '2024-01-01',
   });
 
-  const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
-  const id = crypto.randomUUID();
-  const insert = async (table: string, row: object) => {
-    const { error } = await admin.from(table).insert({ ...row, user_id: person.id });
-    if (error) throw new Error('Could not seed ' + table);
-  };
-  await insert('snapshots', {
-    id,
-    month: monthBack(1).firstDay,
-    kind: 'closed',
-    taken_on: dayOf(inDays(-3)),
-    created_at: inDays(-3).toISOString(),
-    planned_outgo_usd: '1600',
-  });
-  for (const [account, amount] of [
-    [card.id, '2000'],
-    [other.id, '300'],
-  ] as const) {
-    await insert('snapshot_balances', {
-      snapshot_id: id,
-      account_id: account,
-      amount,
-      currency: 'USD',
-    });
-    await person.api('POST', `/accounts/${account}/balances`, {
-      amount,
-      recordedAt: inDays(-1).toISOString(),
-    });
-  }
-
-  const seen = async () => {
-    const accounts = (await (await person.api('GET', '/accounts')).json()) as AccountDto[];
-    const { balance, current, stated } = accounts.find((a) => a.id === card.id)!;
-    const ref = (entry: typeof current) => entry && { id: entry.id, version: entry.version };
-    return { balance, seen: { current: ref(current), stated: ref(stated) } };
-  };
-  return {
-    spend: async (amount: string) =>
-      send<SpendDto>(
-        'POST',
-        '/spends',
-        {
-          way: 'debit',
-          accountId: card.id,
-          amount,
-          currency: 'USD',
-          spentOn: dayOf(new Date()),
-          seen: (await seen()).seen,
-        },
-        { 'idempotency-key': crypto.randomUUID() },
-      ),
-    correct: async ({ id: spend, version }: SpendDto, amount: string) =>
-      send(
-        'PATCH',
-        `/spends/${spend}`,
-        { amount, seen: (await seen()).seen },
-        { 'record-version': version },
-      ),
-    write: (amount: string) => person.api('POST', `/accounts/${card.id}/balances`, { amount }),
-    balance: async () => Number((await seen()).balance),
-  };
+  await closedAt(
+    person,
+    inDays(-3),
+    [
+      { account: card.id, amount: '2000', currency: 'USD' },
+      { account: other.id, amount: '300', currency: 'USD' },
+    ],
+    { planned_outgo_usd: '1600' },
+  );
+  const phone = otherPhone(person, api, card.id);
+  await phone.write('2000', inDays(-1));
+  await otherPhone(person, api, other.id).write('300', inDays(-1));
+  return phone;
 }
 
 for (const { how, between, after, card, gone, free } of [
@@ -157,7 +83,7 @@ for (const { how, between, after, card, gone, free } of [
     if (between) await account.write(between);
     await account.spend('10');
     if (after) await account.write(after);
-    await account.correct(first, '740');
+    await account.correct(first, { amount: '740' });
     expect(await account.balance()).toBe(card);
 
     await page.reload();
@@ -188,7 +114,7 @@ test.describe('while the list of Spends is not coming', () => {
     await expect(free).toContainText('860');
 
     /* In the balance already: nothing of the Account is new, only the list is. */
-    await account.correct(first, '740');
+    await account.correct(first, { amount: '740' });
     expect(await account.balance()).toBe(1260);
     const lists = /\/spends\?/;
     await page.route(lists, (route) => route.fulfill({ status: 500, body: '{}' }));
