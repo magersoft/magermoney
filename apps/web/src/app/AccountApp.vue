@@ -89,6 +89,7 @@ const quickOpen = ref(false);
         v-if="showAvatar"
         to="/settings"
         :aria-label="t('nav.settings')"
+        data-slot="profile-link"
         data-testid="nav-avatar"
         class="-ms-1 grid size-11 shrink-0 place-items-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring md:hidden"
       >

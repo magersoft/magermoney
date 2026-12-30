@@ -3,6 +3,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { useToday } from '../src/shared/dates/today';
 import QuickActions from '../src/app/QuickActions.vue';
 import ru from '../src/locales/ru.json';
 import { sourceDto } from './fixtures/income.js';
@@ -170,17 +171,57 @@ describe('what is typed into each kind', () => {
     expect(writes).toEqual([]);
     expect(body().get('[data-testid="spend-account"]').text()).toContain('Этого счёта больше нет');
     await field('spend-account').setValue(USD);
-    expect(body().get('[data-testid="spend-account"]').text()).not.toContain(
-      'Этого счёта больше нет',
-    );
+    expect(body().find('[data-testid="spend-account"]').exists()).toBe(false);
+    expect(body().text()).not.toContain('Этого счёта больше нет');
   });
   it('honours the last active purchase account and excludes archived ones', async () => {
     queryClient.setQueryData(['accounts', 'last-spend-account'], EUR);
     await go('spend');
     expect(field('spend-account').element.value).toBe(EUR);
     await reread(archived(EUR));
-    expect(field('spend-account').element.value).toBe(USD);
-    expect(field('spend-account').text()).not.toContain('Euros');
+    expect(body().find('[data-testid="spend-account"]').exists()).toBe(false);
+    await amount().setValue('18');
+    await press();
+    expect(writes[0]?.body.accountId).toBe(USD);
+  });
+  it.each([
+    ['2036-11-25', '2036-11-28', false],
+    ['2036-12-25', '2036-12-23', true],
+    ['2036-12-25', '2036-12-25', false],
+  ] as const)('uses the close on %s for a purchase on %s', async (takenOn, spentOn, past) => {
+    await go('spend');
+    try {
+      vi.setSystemTime(new Date('2036-12-29T12:00:00Z'));
+      useToday();
+      queryClient.setQueryData(
+        ['snapshots'],
+        [
+          {
+            id: 'close',
+            kind: 'closed',
+            month: takenOn.slice(0, 7),
+            takenOn,
+            takenAt: takenOn + 'T12:00:00.000Z',
+            rates: [],
+            balances: [],
+            plannedOutgoUsd: null,
+            comment: null,
+          },
+        ],
+      );
+      await flushPromises();
+      await field('spend-account').setValue(USD);
+      await amount().setValue('18');
+      await field('spend-day').setValue(spentOn);
+      await flushPromises();
+      expect(field('spend-day').element.value).toBe(spentOn);
+      expect(
+        body().get('[data-testid="spend-form"]').text().includes('Трата войдёт в прошлый месяц'),
+      ).toBe(past);
+    } finally {
+      vi.useRealTimers();
+      useToday();
+    }
   });
   it('is kept while the sheet is open, each kind its own', async () => {
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');

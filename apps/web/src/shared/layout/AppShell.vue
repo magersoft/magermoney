@@ -64,12 +64,18 @@ useNoticeEdge(useTemplateRef<HTMLElement>('notices'));
  * The button that writes a sheet down stands where the "+" is, and with no
  * connection the sheet is gone at once: the second tap of two would open an empty
  * one, as if what was typed had been lost. A sheet is not inside the shell, so the
- * clicks are looked at from the document.
+ * clicks are looked at from the document. On a short phone the purchase
+ * close button also lands on top of the profile link.
  */
 const guardTap = doubleTapGuard(({ target }) => {
   if (!(target instanceof Element)) return null;
-  if (target.closest('[data-slot="quick-action-confirm"]')) return 'written';
-  return target.closest('[data-quick]') ? 'quick' : null;
+  if (
+    target.closest(
+      '[data-slot="quick-action-confirm"], [data-slot="spend-nav"] [data-slot="quick-action-close"]',
+    )
+  )
+    return 'sheet';
+  return target.closest('[data-quick], [data-slot="profile-link"]') ? 'quick' : null;
 }, 'quick');
 useEventListener(document, 'click', guardTap, { capture: true });
 </script>

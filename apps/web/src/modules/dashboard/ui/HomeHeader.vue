@@ -27,6 +27,7 @@ const name = computed(() => profile.value?.displayName?.trim());
     <RouterLink
       to="/settings"
       :aria-label="t('nav.settings')"
+      data-slot="profile-link"
       data-testid="home-avatar"
       class="shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >

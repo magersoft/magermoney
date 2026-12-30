@@ -7,7 +7,7 @@ defineProps<{ prompt: { ask: string; counted: string; debit: string }; tried: bo
 const answer = defineModel<'counted' | 'debit' | undefined>({ default: undefined });
 </script>
 <template>
-  <fieldset class="min-w-0 space-y-1 py-2" data-testid="spend-question">
+  <fieldset data-field-shell class="min-w-0 space-y-1 py-2" data-testid="spend-question">
     <legend class="text-base font-medium break-words">
       {{ prompt.ask }}
     </legend>

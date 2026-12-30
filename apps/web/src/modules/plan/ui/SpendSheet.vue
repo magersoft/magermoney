@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { CreateSpendInput, BudgetDto } from '@magermoney/contracts';
-import { Decimal, firstOfMonth } from '@magermoney/domain';
+import { Decimal, budgetPeriod } from '@magermoney/domain';
 import {
   Button,
   Skeleton,
@@ -18,6 +18,7 @@ import {
 import { ACCOUNTS_KEY, RecordBalanceSheet, useAccounts, useAccountMoney } from '@/modules/accounts';
 import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
+import { useSnapshots } from '@/modules/snapshots';
 import { useExpenses } from '@/modules/expenses';
 import { usePurchaseDecision } from './use-purchase-decision';
 import PurchaseQuestion from './PurchaseQuestion.vue';
@@ -58,6 +59,7 @@ function openSaved() {
 const accounts = useAccounts();
 const budgets = useBudgets();
 const expenses = useExpenses();
+const snapshots = useSnapshots();
 const {
   state,
   retry: readAgain,
@@ -84,6 +86,13 @@ const chosen = ref('');
 const day = ref<string>();
 const date = computed(() => day.value ?? today.value);
 const unfinished = ref(false);
+const badDate = computed(() => !date.value || unfinished.value || date.value > today.value);
+const past = computed(() => {
+  if (badDate.value || !snapshots.isLoaded.value) return false;
+  const period = budgetPeriod(snapshots.snapshots.value, today.value);
+  // A new purchase on the day of a close is recorded after that close.
+  return date.value < (period.close?.takenOn ?? period.from);
+});
 const note = ref('');
 const answer = ref<CreateSpendInput['way']>();
 const tried = ref(false);
@@ -125,7 +134,7 @@ const { price, way, shown, formatted, effect, tooMuch, rates, prompt } = usePurc
   amount,
   code,
   date,
-  validAmount,
+  validAmount: computed(() => validAmount.value && !badDate.value),
   answer,
   busy,
   budgetCurrency: computed(() => budget.value?.currency),
@@ -139,6 +148,7 @@ const accountError = computed(() => {
   if (!accountId.value && tried.value) return t('accounts.balance.accountRequired');
   if (
     !amountsHidden() &&
+    !retry.value &&
     account.value?.balance != null &&
     (tooMuch.value || error.value === 'INSUFFICIENT_FUNDS')
   )
@@ -149,7 +159,7 @@ const budgetError = computed(() => {
   if (!budgets.isLoaded.value) return;
   const b = budget.value;
   if (error.value === 'budgetGone' || (selectedBudget.value && !b)) return t('purchase.budgetGone');
-  if (b && !activeOn(b)) {
+  if (b && !badDate.value && !activeOn(b)) {
     const starts = b.activeFrom > date.value;
     return t(starts ? 'purchase.starts' : 'purchase.ended', {
       name: b.name,
@@ -171,7 +181,6 @@ const amountError = computed(() => {
   if (tried.value && !validAmount.value) return t('form.amountRequired');
   return undefined;
 });
-const badDate = computed(() => !date.value || unfinished.value || date.value > today.value);
 // A new statement can introduce a question below the fold on a small phone.
 const choice = useTemplateRef<InstanceType<typeof PurchaseQuestion>>('choice');
 watch(
@@ -312,6 +321,7 @@ async function submit() {
       return;
     }
     retry.value = undefined;
+    if (e.status === 409 && e.code === 'spend_balance_changed') opened();
     if (e.status === 404) {
       await Promise.all([budgets.refetch(), accounts.refetch()]);
       error.value = account.value ? 'budgetGone' : 'accountGone';
@@ -390,6 +400,7 @@ async function submit() {
           data-testid="spend-budget"
         />
         <SelectRow
+          v-if="choices.length !== 1 || !account"
           :model-value="accountId"
           :label="t('purchase.account')"
           :placeholder="t('accounts.balance.accountRequired')"
@@ -399,6 +410,9 @@ async function submit() {
           data-testid="spend-account"
           @update:model-value="selected = $event"
         />
+        <p v-else-if="accountError" role="alert" class="text-destructive text-sm">
+          {{ accountError }}
+        </p>
         <Button
           v-if="account?.balance === null"
           variant="outline"
@@ -420,7 +434,7 @@ async function submit() {
           @update:model-value="day = $event"
         />
         <PurchaseQuestion
-          v-if="prompt"
+          v-if="prompt && !retry"
           ref="choice"
           v-model="answer"
           :prompt="prompt"
@@ -443,10 +457,15 @@ async function submit() {
       >
         {{ general }}
       </p>
-      <p v-if="effect && !tooMuch" class="pb-2 text-sm" role="status" data-testid="spend-result">
+      <p
+        v-if="!retry && effect && !tooMuch"
+        class="pb-2 text-sm"
+        role="status"
+        data-testid="spend-result"
+      >
         {{ effect }}
       </p>
-      <p v-if="date && date < firstOfMonth(today)" class="text-muted-foreground pb-2 text-sm">
+      <p v-if="past" class="text-muted-foreground pb-2 text-sm">
         {{ t('purchase.past') }}
       </p>
     </template>

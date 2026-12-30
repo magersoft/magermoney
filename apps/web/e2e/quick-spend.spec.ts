@@ -131,7 +131,7 @@ for (const earlier of [false, true])
       expect(before).toMatch(/\d/);
       await open(page);
       await expect(amount(page)).not.toBeFocused();
-      await expect(account(page)).toHaveValue(model.id);
+      await expect(account(page)).toHaveCount(0);
       await expect(dateField(page)).toHaveValue(day(new Date()));
       await expect(
         page.locator('[data-slot="spend-nav"] [data-slot="quick-action-confirm"]'),
@@ -200,9 +200,125 @@ test('B7: a changed account asks for a fresh decision before writing', async ({ 
   await expect(question(page)).toBeInViewport({ ratio: 1 });
   expect(await model.list()).toEqual([]);
   await question(page).getByRole('radio').last().check();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   await record(page);
   expect(await model.balance()).toBe('1182.00');
 });
+test('a second tap cannot accept the new balance after a 409', async ({ page, person }) => {
+  const model = await setup(person, 3);
+  await enter(page, person);
+  await open(page);
+  await amount(page).fill('18');
+  await expect(result(page)).toContainText(/1.394,90/);
+  const updated = await person.api('POST', '/accounts/' + model.id + '/balances', {
+    amount: '1000',
+    recordedAt: ago(1).toISOString(),
+  });
+  expect(updated.ok).toBe(true);
+  let posts = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/spends') && r.method() === 'POST') posts++;
+  });
+  await save(page).tap();
+  await expect(page.getByTestId('spend-error')).toContainText('Остаток изменился');
+  await expect(result(page)).toContainText('982,00');
+  await save(page).tap();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  expect(posts).toBe(1);
+  expect(await model.list()).toHaveLength(0);
+  await record(page);
+  expect(await model.balance()).toBe('982.00');
+});
+
+test('a lost purchase reply does not promise a second debit', async ({ page, person }) => {
+  const model = await setup(person);
+  await enter(page, person);
+  await open(page);
+  const keys: (string | null)[] = [];
+  let cut = true;
+  await page.route('**/spends', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    keys.push(await r.request().headerValue('idempotency-key'));
+    if (!cut) return r.continue();
+    await r.fetch();
+    return r.abort();
+  });
+  await amount(page).fill('18');
+  await save(page).click();
+  await expect(page.getByTestId('spend-error')).toContainText('Ответа нет', { timeout: 20000 });
+  expect(await model.balance()).toBe('1394.90');
+  await expect(result(page)).toHaveCount(0);
+  cut = false;
+  await record(page);
+  expect(keys.length).toBeGreaterThan(1);
+  expect(keys[0]).toBeTruthy();
+  expect(new Set(keys).size).toBe(1);
+  expect(await model.list()).toHaveLength(1);
+  expect(await model.balance()).toBe('1394.90');
+});
+
+test('a cleared purchase date makes no claim about the budget or balance', async ({
+  page,
+  person,
+}) => {
+  const model = await setup(person);
+  await enter(page, person);
+  await open(page);
+  await amount(page).fill('18');
+  await budget(page).selectOption(model.food.id);
+  await expect(result(page)).toContainText(/1.394,90/);
+  await dateField(page).fill('');
+  await expect(form(page)).not.toContainText('начинается');
+  await expect(result(page)).toHaveCount(0);
+  await save(page).click();
+  expect(await model.list()).toHaveLength(0);
+  await dateField(page).fill(day(new Date()));
+  await expect(result(page)).toContainText(/1.394,90/);
+});
+
+for (const [width, height] of [
+  [375, 667],
+  [360, 640],
+  [320, 568],
+] as const)
+  test(
+    'a missing answer reveals the entire purchase question at ' + width,
+    async ({ page, person }) => {
+      await page.setViewportSize({ width, height });
+      const model = await setup(person, 0);
+      await card(person, 'Другой', 'EUR', 1, false);
+      await enter(page, person);
+      await open(page);
+      await expect(account(page)).toHaveValue(model.id);
+      await amount(page).fill('18');
+      await amount(page).blur();
+      await save(page).tap();
+      await expect(question(page).getByRole('alert')).toHaveText('Выберите ответ');
+      await expect(question(page)).toBeInViewport({ ratio: 1, timeout: 1500 });
+      expect(await model.list()).toHaveLength(0);
+    },
+  );
+
+test('a second tap on the purchase close button cannot open the profile', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setup(person);
+  await enter(page, person);
+  await open(page);
+  const close = page.locator('[data-slot=spend-nav] [data-slot=quick-action-close]');
+  const b = (await close.boundingBox())!;
+  const tap = () => page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await tap();
+  await expect(form(page)).toBeHidden();
+  await tap();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await page.getByTestId('home-avatar').tap();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('a write freeze preserves both the input and the key', async ({ page, person }) => {
   const model = await setup(person);
   await enter(page, person);
