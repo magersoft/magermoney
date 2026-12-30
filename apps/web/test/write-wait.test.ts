@@ -375,18 +375,47 @@ describe('how a write ended after its form was let go of', () => {
   it('says of a record its list does not have yet that it is saved, and once', async () => {
     const read = vi.spyOn(qc, 'invalidateQueries');
     inScope(useWriteWords);
-    tellLate({ kind: 'budget', unlisted: ref(true) });
+    const answer = { id: 'b' };
+    tellLate({ kind: 'budget', unlisted: ref(true), answer });
     await nextTick();
     expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
     /* The list is being asked for already, or has just refused. */
     expect(read).not.toHaveBeenCalled();
     /* The form was left meanwhile, and tells how its save has ended. */
-    tellLate({ kind: 'budget' });
+    tellLate({ kind: 'budget', answer });
     await nextTick();
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast.dismiss).not.toHaveBeenCalled();
     expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
   });
+
+  it.each([true, false])(
+    'tells of a late change of another budget next to one that is saved, its list unread: %s',
+    async (unread) => {
+      inScope(useWriteWords);
+      const unlisted = ref(true);
+      tellLate({ kind: 'budget', unlisted, answer: { id: 'b' } });
+      await nextTick();
+      unlisted.value = unread;
+      await nextTick();
+
+      const draft = inScope(() => useDraft('budget', { name: '' }));
+      let answer!: (budget: object) => void;
+      const sent = draft.send(() => new Promise<object>((resolve) => (answer = resolve)));
+      mounted.pop()!.unmount();
+      answer({ id: 'a' });
+      await sent;
+      await nextTick();
+
+      expect(words(1)).toEqual([
+        ru.write.many,
+        [
+          `Бюджет: запись сохранена${unread ? `. ${why.unlisted}` : ''}`,
+          'Бюджет: изменения сохранены',
+        ].join('\n'),
+      ]);
+    },
+  );
 
   it('takes back only the promise of a list once that list is read', async () => {
     toast.mockReturnValueOnce('first').mockReturnValueOnce('second').mockReturnValueOnce('third');

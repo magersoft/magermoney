@@ -258,8 +258,8 @@ async function submit() {
       if (gone) return tell();
       toast.success(t('close.retaken', { month: nameStart(m) }));
     } else {
-      await closeMonth.close({ month: m, comment: trimmed.value || null });
-      if (gone) return tell();
+      const closed = await closeMonth.close({ month: m, comment: trimmed.value || null });
+      if (gone) return tell(undefined, closed);
       markJustClosed(monthKey(m));
     }
     /* A next screen that did not load is the router's to tell, and not a failed close. */

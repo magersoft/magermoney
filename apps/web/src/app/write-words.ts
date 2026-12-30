@@ -120,10 +120,12 @@ export function useWriteWords(): void {
     one.record !== undefined &&
     all.findIndex((other) => other.overtook && other.record === one.record) < i;
 
-  /* The form of a record that is not in its list yet may tell of the same save. */
+  /* The form of a record that is not in its list yet may tell of the same save: by the same
+     answer. By the kind alone it would be silent about another record. */
   const twice = (one: LateAnswer, all: readonly LateAnswer[]) =>
     wordsOf(one).title === 'write.saved' &&
-    all.some((other) => other.unlisted && other.kind === one.kind);
+    one.answer !== undefined &&
+    all.some((other) => other.unlisted && other.answer === one.answer);
 
   /* What the reason is depends on the mask, so it is asked for where it is drawn. */
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });

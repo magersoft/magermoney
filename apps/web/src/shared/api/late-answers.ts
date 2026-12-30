@@ -50,6 +50,8 @@ export interface LateAnswer {
   overtook?: boolean;
   /** It is saved, and its list could not be read since: nobody here can show it, until this turns false. The notice then only says that it is saved. */
   unlisted?: Readonly<Ref<boolean>>;
+  /** What the server has answered. Two that tell of one answer tell of one save. Never shown. */
+  answer?: unknown;
   /** The address of what was written over, for one record to be told of once. Never shown. */
   record?: string;
   /** It is written into a month that was closed, and has changed its result: `YYYY-MM`. */
@@ -72,18 +74,24 @@ onAccountChange(() => {
 });
 
 /** For a write made now: tells how it ended, unless somebody else is here by then. */
-export function tellsLate(kind: WriteKind, deletes = false): (failure?: unknown) => void {
+export function tellsLate(
+  kind: WriteKind,
+  deletes = false,
+): (failure?: unknown, answer?: unknown) => void {
   const from = account;
-  return (failure) => {
-    if (from === account) tellLate({ kind, deletes, failure });
+  return (failure, answer) => {
+    if (from === account) tellLate({ kind, deletes, failure, answer });
   };
 }
 
 /** The same for a record that is saved and that its list does not show yet (`reread`). */
-export function tellsUnlisted(kind: WriteKind): (unlisted: Readonly<Ref<boolean>>) => void {
+export function tellsUnlisted(
+  kind: WriteKind,
+  answer: unknown,
+): (unlisted: Readonly<Ref<boolean>>) => void {
   const from = account;
   return (unlisted) => {
-    if (from === account) tellLate({ kind, unlisted });
+    if (from === account) tellLate({ kind, unlisted, answer });
   };
 }
 

@@ -246,6 +246,49 @@ test('a repeat is in no list and in no total while the list cannot be read', asy
   expect(post.tries()).toBe(2);
 });
 
+test('a late change of one budget is told while another one is still said to be saved', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await budget(person);
+  await enter(page, person, '/plan?tab=budgets');
+  await page.getByTestId(`budget-row-${id}`).click();
+  const changes = await hold(page, `${environment.api}/budgets/${id}`, 'PATCH');
+  await expect(field(page, 'budget-name')).toHaveValue('Before');
+  await field(page, 'budget-name').fill('Changed');
+  await page.getByTestId('form-submit').click();
+  await expect.poll(() => changes.waiting()).toBe(1);
+  await page.goBack();
+  await page.getByTestId('form-leave').click();
+
+  const url = `${environment.api}/budgets`;
+  let broken = true;
+  await page.route(url, (route) =>
+    broken && route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } })
+      : route.fallback(),
+  );
+  await loseFirst(page, url, () => Promise.resolve());
+  await page.getByTestId('plan-add').click();
+  await fillBudget(page);
+  await field(page, 'budget-name').fill('New one');
+  await page.waitForTimeout(700);
+  await page.getByTestId('form-submit').click();
+  await expect(page.getByText('Список обновится')).toBeVisible({ timeout: 30_000 });
+  broken = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Список обновится')).toHaveCount(0, { timeout: 3000 });
+  await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
+
+  await changes.next();
+  const both = page.locator('[data-sonner-toast]', { hasText: 'Бюджет: изменения сохранены' });
+  await expect(both).toBeVisible();
+  await expect(both).toContainText('Бюджет: запись сохранена');
+  await expect(page.locator('main')).toContainText('Changed');
+  await expect(page.locator('main')).toContainText('New one');
+});
+
 test('a saved record whose list is silent is told as saved, and never as not answered', async ({
   page,
   person,

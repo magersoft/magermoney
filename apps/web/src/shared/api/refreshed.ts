@@ -84,7 +84,7 @@ export async function reread(
   if (failure) return refreshed(client, ...answered, ...unknown);
   if (isReplayed(answer)) {
     const own = answered[0]!;
-    const tell = tellsUnlisted(kindOf(`/${own.join('/')}`));
+    const tell = tellsUnlisted(kindOf(`/${own.join('/')}`), answer);
     await readFirst(client, [...answered, ...unknown]);
     if (!isRead(client, own)) tell(untilRead(client, own));
     return;

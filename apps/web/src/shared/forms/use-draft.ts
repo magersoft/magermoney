@@ -214,7 +214,7 @@ export function useDraft<T extends object>(
     try {
       const outcome = await write();
       taken = outcome !== 'parked';
-      if (gone && !open && taken) tell();
+      if (gone && !open && taken) tell(undefined, outcome);
       return outcome;
     } catch (error) {
       if (gone && !open) tell(error);

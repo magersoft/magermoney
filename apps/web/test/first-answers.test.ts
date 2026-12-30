@@ -290,7 +290,13 @@ describe('the answer to a repeated create', () => {
       expect(done).toHaveBeenCalledOnce();
       expect(list()).toEqual([other]);
       expect(state().isStale).toBe(true);
-      expect(lateAnswers.value).toEqual([{ kind: kind.late, unlisted: expect.anything() }]);
+      expect(lateAnswers.value).toEqual([
+        {
+          kind: kind.late,
+          unlisted: expect.anything(),
+          answer: expect.objectContaining({ id: ID }),
+        },
+      ]);
       expect(lateAnswers.value[0]!.unlisted!.value).toBe(true);
     },
   );
