@@ -57,6 +57,47 @@ longer than any one of them.
     It loses nothing: no form is mounted during a start, and the queue is in
     IndexedDB.
 
+## Before the document arrives (TASK-203)
+
+The clock in the page cannot help if the worker fails to serve the page
+itself. On cold starts of WebKit on Linux, two rejected
+`CacheStorage.match` calls prevented the old worker from serving the page.
+A rejection escapes Workbox's usual network fallback for a missing entry.
+With the new worker, a second read recovered all five observed failures
+of `Cache.match`. What triggered those failures inside WebKit is unknown.
+
+The active worker opens the named precache for the requested file, using
+the current manifest's revision. If the read fails, misses or takes more
+than 1.5 s, it tries once more after 50 ms. When both reads fail or another
+1.5 s passes, the worker gives the network 5 s. Both reads stay in the race
+even if the network fails. The first complete, usable response wins.
+
+After a release the server may return the new `index.html` with HTTP 200
+for an old script or stylesheet. The worker accepts a network response
+for these files only with a JavaScript or CSS media type respectively.
+It fetches them with `cache: 'no-store'` so the browser's HTTP cache
+cannot keep the rewrite while the worker waits for the installed copy.
+
+Each file has one **9 s limit** from the start of the first read. This
+allows the full 8.05 s for the staggered attempts and leaves a second
+of the ten for the browser to show the answer. If every path fails sooner,
+the worker answers at once. The limit starts afresh for each file.
+Once the document arrives, its own clock runs across all remaining steps.
+
+Reading includes the whole body. WebKit reports a stream error in the
+same words as a rejected lookup. Once the worker hands the stream to
+the browser, it cannot recover. The worker keeps the original response
+headers except for the encoding and length of the compressed body.
+For navigation the file is always the public `/index.html`. For scripts
+and styles the same rule applies only to files in the manifest. A late
+read cannot write anything. Neither network nor recovery responses are
+added to the precache (ADRs 0021 and 0028).
+
+If even the document is unavailable, the worker returns a self-contained
+503 page with a link back to the same address. It uses the browser language
+because the app has not started. A missing script never receives this HTML.
+Once the document arrives its own clock and recovery controls still apply.
+
 ## Why ten seconds
 
 Chromium, a production build, time to the first heading. Measured on 2026-12-28
