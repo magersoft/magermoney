@@ -77,6 +77,8 @@ it.each(['plan', 'savings'])(
 
 it.each([
   '/web/src/modules/accounts/domain/bank-colours.ts',
+  '/web/src/modules/accounts/domain/brand.ts',
+  '/packages/ui/src/components/account-card/bank-brands.ts',
   '/packages/ui/src/components/account-card/bank-fills.ts',
 ])('keeps %s off the static path', (id) => {
   const main = chunk('shell', [], true);

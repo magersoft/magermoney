@@ -1,5 +1,5 @@
 import { chunkFiles } from './chunk-files';
-import { entryBudget } from './entry-budget';
+import { entryBudget, isBankPalette } from './entry-budget';
 import { noSchemaDocs } from './no-schema-docs';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -49,8 +49,7 @@ export default defineConfig(({ command }) => {
           manualChunks(id) {
             // Keep both route imports visible to the router. In a stale tab it
             // can recover a missing file after a confirmed leave.
-            if (id.endsWith('/bank-colours.ts') || id.endsWith('/bank-fills.ts'))
-              return 'bank-colours';
+            if (isBankPalette(id)) return 'bank-colours';
             if (id.endsWith('/modules/plan/index.ts')) return 'plan';
             if (id.endsWith('/modules/savings/index.ts')) return 'savings';
             if (id.endsWith('/shared/privacy/use-lock-status.ts')) return 'use-lock-status';

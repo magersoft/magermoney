@@ -67,14 +67,20 @@ const normal = (name: string) =>
     .toLowerCase()
     .replaceAll('ó', 'o')
     .replace(/[\s\p{Pd}]/gu, '');
-const names = new Map<string, CardFill>();
-for (const name of Object.keys(aliases) as (keyof typeof aliases)[]) {
-  for (const alias of [name, ...aliases[name]]) {
-    const key = normal(alias);
-    names.set(key, BANK_BRANDS[name]);
+function buildNames() {
+  const names = new Map<string, CardFill>();
+  for (const name of Object.keys(aliases) as (keyof typeof aliases)[]) {
+    for (const alias of [name, ...aliases[name]]) {
+      const key = normal(alias);
+      names.set(key, BANK_BRANDS[name]);
+    }
   }
+  return names;
 }
+// The accounts barrel is also imported at startup, before a palette is needed.
+let names: Map<string, CardFill> | undefined;
 export function brand(name: string) {
+  names ??= buildNames();
   const key = normal(name);
   return names.get(key) ?? names.get(key.replace(/^(bank|банк)|(bank|банк)$/u, ''));
 }

@@ -49,8 +49,7 @@ export function checkEntry(
           `Keep ${route}/index out of the entry so the router handles a missing release (ADR 0021)`,
         );
       if (!renderedLength) continue;
-      if (id.endsWith('/bank-colours.ts') || id.endsWith('/bank-fills.ts'))
-        throw new Error('Keep bank colours out of the entry');
+      if (isBankPalette(id)) throw new Error('Keep bank colours out of the entry');
       const key = group(id);
       sizes[key] = (sizes[key] ?? 0) + renderedLength;
     }
@@ -84,3 +83,12 @@ export const entryBudget = (deployment: boolean): Plugin => ({
     if (process.env.ENTRY_REPORT) console.log(JSON.stringify(report.sizes));
   },
 });
+
+export function isBankPalette(id: string) {
+  return (
+    id.endsWith('/bank-colours.ts') ||
+    id.endsWith('/bank-fills.ts') ||
+    id.endsWith('/modules/accounts/domain/brand.ts') ||
+    id.endsWith('/bank-brands.ts')
+  );
+}
