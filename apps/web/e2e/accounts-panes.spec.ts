@@ -725,6 +725,8 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
 
   await marks.first().click();
   const fronts = page.locator('[data-slot=relief-stage] g[fill]').first();
+  await expect(card(page)).toHaveCSS('border-bottom-width', '1px');
+  await expect(card(page)).toHaveCSS('border-bottom-color', /oklch\(0.595 /);
   // Black on a black side leaves no seam. Keep the header black in either theme.
   await expect(card(page)).toHaveCSS('background-color', 'oklch(0 0 0)');
   await expect(fronts).toHaveAttribute('fill', 'oklch(0.7 0 0)');
