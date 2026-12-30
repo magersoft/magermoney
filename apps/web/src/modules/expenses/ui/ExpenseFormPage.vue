@@ -6,8 +6,10 @@
  */
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Money, monthlyAmount } from '@magermoney/domain';
 import type { ExpenseDto } from '@magermoney/contracts';
 import {
+  amountsHidden,
   Button,
   DayOfMonthPicker,
   FieldPair,
@@ -15,7 +17,8 @@ import {
   MoneyRow,
   revealFirst,
 } from '@magermoney/ui';
-import { AppCurrencySelect } from '@/modules/currencies';
+import { formatOwnMoney } from '@/shared/money/format';
+import { AppCurrencySelect, useCurrencyRegistry } from '@/modules/currencies';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import {
   DeleteQuestion,
@@ -44,6 +47,17 @@ const {
 } = useEdited(EXPENSES_KEY, (id) => dtos.value.find((e) => e.id === id));
 const expense = useExpenseForm({ id: editingId, record: existing });
 const { form, invalid, errors, scale, amountLocale, busy: saving } = expense;
+const registry = useCurrencyRegistry();
+const monthlyHint = computed(() => {
+  if (form.period !== 'yearly' || amountsHidden() || invalid.amount || !form.amount) return;
+  const currency = registry.value.get(form.currency);
+  if (currency.isErr()) return;
+  const monthly = monthlyAmount({
+    amount: Money.of(form.amount, currency.value),
+    period: form.period,
+  });
+  return formatOwnMoney(monthly, amountLocale.value) + ' ' + t('expenses.perMonth');
+});
 const { update } = useUpdateExpense();
 const { remove } = useDeleteExpense();
 /** What is done to the expense past the form's own save. */
@@ -158,7 +172,10 @@ function del(record: ExpenseDto) {
       <FieldPair>
         <MoneyRow
           v-model="form.amount"
-          :label="t('expenses.form.amount')"
+          :label="
+            form.period === 'yearly' ? t('expenses.form.yearlyAmount') : t('expenses.form.amount')
+          "
+          :hint="monthlyHint"
           required
           :currency="form.currency"
           :scale="scale"

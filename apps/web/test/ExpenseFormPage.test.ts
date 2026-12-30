@@ -106,7 +106,7 @@ describe('ExpenseFormPage', () => {
   it('edits the full charge with a live monthly description, never an old or hidden value', async () => {
     const hidden = amountsSwitch();
     const writes: unknown[] = [];
-    const annual = { ...dto, period: 'yearly', amount: '9217.44' };
+    const annual = { ...dto, period: 'yearly', amount: '9217477.44' };
     const { w } = await mountForm('/plan/expenses/' + ID + '/edit', async (path, init) => {
       if (init?.method === 'PATCH') {
         writes.push(JSON.parse(String(init.body)));
@@ -117,11 +117,11 @@ describe('ExpenseFormPage', () => {
     try {
       const row = () => w.get('[data-testid=expense-amount]');
       expect(row().text()).toContain('Сумма за год');
-      expect(row().text()).toMatch(/768,12.*в месяц/);
-      expect(leaks(w.element, ['76812'])).not.toEqual([]);
+      expect(row().text()).toMatch(/768\s123,12.*в месяц/);
+      expect(leaks(w.element, ['768123'])).not.toEqual([]);
       hidden.value = true;
       await flushPromises();
-      expect(leaks(w.element, ['76812', '921744'])).toEqual([]);
+      expect(leaks(w.element, ['768123', '9217477'])).toEqual([]);
       hidden.value = false;
       await flushPromises();
       await amount().setValue('12,345');

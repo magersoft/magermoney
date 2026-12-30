@@ -336,7 +336,7 @@ describe('ExpensesSegment', () => {
 
   it('keeps the unit on future and ended rows and masks their amounts', async () => {
     const hidden = amountsSwitch();
-    const annual = { period: 'yearly', amount: '9217.44' };
+    const annual = { period: 'yearly', amount: '9217477.44' };
     const w = mountSegment([
       exp(A, { ...annual, activeFrom: '2099-01-01' }),
       exp(B, { ...annual, activeTo: '2021-01-01' }),
@@ -344,11 +344,11 @@ describe('ExpensesSegment', () => {
     try {
       await flushPromises();
       await w.get('[data-testid=expenses-ended-toggle]').trigger('click');
-      for (const id of [A, B]) expect(text(w, 'expense-row-' + id)).toMatch(/768,12.*в месяц/);
-      expect(leaks(w.element, ['76812'])).not.toEqual([]);
+      for (const id of [A, B]) expect(text(w, 'expense-row-' + id)).toMatch(/768\s123,12.*в месяц/);
+      expect(leaks(w.element, ['768123'])).not.toEqual([]);
       hidden.value = true;
       await flushPromises();
-      expect(leaks(w.element, ['76812', '921744'])).toEqual([]);
+      expect(leaks(w.element, ['768123', '9217477'])).toEqual([]);
       expect(text(w, 'expense-row-' + A)).toMatch(/Сумма скрыта.*в месяц/);
     } finally {
       hidden.value = false;

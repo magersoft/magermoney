@@ -9,7 +9,13 @@ import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
 import type { Expense } from '@magermoney/domain';
-import { addDays, addMonthsToDay, firstOfMonth, lastOfMonth } from '@magermoney/domain';
+import {
+  addDays,
+  addMonthsToDay,
+  firstOfMonth,
+  lastOfMonth,
+  monthlyAmount,
+} from '@magermoney/domain';
 import {
   AmountFigure,
   type AmountLocale,
@@ -431,9 +437,10 @@ const STEP =
               </button>
             </div>
             <ul v-if="!folded.has(g.id)" class="border-t border-border">
-              <li v-for="{ expense } in g.rows" :key="expense.id">
+              <li v-for="{ expense, monthly } in g.rows" :key="expense.id">
                 <ExpenseRow
                   :expense="expense"
+                  :monthly="monthly"
                   :selecting="tools?.selecting ?? false"
                   :checked="tools?.selected.has(expense.id) ?? false"
                   :display="current"
@@ -473,6 +480,7 @@ const STEP =
             <li v-for="r in laterShown" :key="r.expense.id">
               <ExpenseRow
                 :expense="r.expense"
+                :monthly="r.monthly"
                 :selecting="tools?.selecting ?? false"
                 :checked="tools?.selected.has(r.expense.id) ?? false"
                 :about="starts(r)"
@@ -501,6 +509,7 @@ const STEP =
             <li v-for="e in endedShown" :key="e.id">
               <ExpenseRow
                 :expense="e"
+                :monthly="monthlyAmount(e)"
                 :selecting="tools?.selecting ?? false"
                 :checked="tools?.selected.has(e.id) ?? false"
                 :about="[

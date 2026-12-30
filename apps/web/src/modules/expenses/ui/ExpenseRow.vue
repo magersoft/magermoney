@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import type { Expense } from '@magermoney/domain';
-import { AmountLockup, TransactionRow, type AmountLocale } from '@magermoney/ui';
+import type { Expense, Money } from '@magermoney/domain';
+import { TransactionRow, type AmountLocale } from '@magermoney/ui';
 
 const {
   expense,
+  monthly,
   about = [],
   display,
   selecting = false,
   checked = false,
 } = defineProps<{
   expense: Expense;
+  monthly: Money;
   about?: readonly (string | undefined)[];
   display: string;
   selecting?: boolean;
@@ -28,12 +30,12 @@ const { t, locale } = useI18n();
     wrap-title
     full-width-category
     :category="about.filter(Boolean).join(' · ') || undefined"
-    :amount="expense.amount.toString()"
+    :amount="monthly.toString()"
     variant="out"
-    :code="expense.amount.currency.code"
-    :scale="expense.amount.currency.scale"
+    :code="monthly.currency.code"
+    :scale="monthly.currency.scale"
     :locale="locale as AmountLocale"
-    :show-code="expense.amount.currency.code !== display"
+    :show-code="monthly.currency.code !== display"
     :data-testid="`expense-row-${expense.id}`"
     class="min-h-12"
     :class="selecting && checked ? 'bg-surface-sunken' : ''"
@@ -46,19 +48,8 @@ const { t, locale } = useI18n();
         t('expenses.annual')
       }}</span>
     </template>
-    <template v-if="expense.period === 'yearly'" #amount>
-      <span class="flex max-w-full flex-wrap items-baseline justify-end gap-x-1 text-sm">
-        <AmountLockup
-          wrap
-          :amount="expense.amount.toString()"
-          variant="out"
-          :code="expense.amount.currency.code"
-          :scale="expense.amount.currency.scale"
-          :locale="locale as AmountLocale"
-          :show-code="expense.amount.currency.code !== display"
-        />
-        <span class="text-xs text-muted-foreground">{{ t('expenses.perYear') }}</span>
-      </span>
+    <template v-if="expense.period === 'yearly'" #secondary>
+      <span class="text-xs text-muted-foreground">{{ t('expenses.perMonth') }}</span>
     </template>
   </TransactionRow>
 </template>

@@ -848,6 +848,7 @@
       "createTitle": "New expense",
       "editTitle": "Edit expense",
       "name": "Name",
+      "yearlyAmount": "Annual amount",
       "amount": "Amount",
       "currency": "Currency",
       "period": "How often",
@@ -881,7 +882,7 @@
     "monthNote": "Everything active for at least a day of this month",
     "noRate": "no rate",
     "whole": "Total expenses",
-    "perYear": "per year",
+    "perMonth": "per month",
     "annual": "Annual",
     "twelfth": "Monthly totals include 1/12 of each annual expense.",
     "categories": {
