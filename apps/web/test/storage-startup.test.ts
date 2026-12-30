@@ -10,12 +10,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function snapshot() {
+function snapshot(holder?: string) {
   const source = new QueryClient();
   source.setQueryData(UNSAVED_KEY, [{ id: 'refusal' }]);
   source.getMutationCache().build(source, { mutationKey: ['parked'] });
   const state = dehydrate(source, { shouldDehydrateMutation: () => true });
   state.mutations[0]!.state = { ...state.mutations[0]!.state, status: 'pending', isPaused: true };
+  if (holder) Object.assign(state.mutations[0]!, { holder });
   source.clear();
   return JSON.stringify({ timestamp: Date.now(), buster: __APP_VERSION__, clientState: state });
 }
@@ -231,6 +232,33 @@ it.each(['storage', 'queue'])('distinguishes a silent %s at startup', async (ste
   await failure;
   expect(open).toHaveBeenCalledTimes(tab ? 0 : 3);
   tab?.close();
+});
+
+it('the final read restores the card without returning a write held by another open tab', async () => {
+  vi.useFakeTimers();
+  const tab = startingTab(async () => ({ held: [{ name: 'magermoney:tab:peer' }] }));
+  const read = { onsuccess: () => {}, result: snapshot('peer') };
+  const transaction = vi.fn(() => ({ objectStore: () => ({ get: () => read }) }));
+  const last = { onsuccess: () => {}, result: { transaction, close: vi.fn() } };
+  const open = vi.fn().mockReturnValueOnce({}).mockReturnValueOnce({}).mockReturnValueOnce(last);
+  vi.stubGlobal('indexedDB', { open });
+  try {
+    expect((await tab.around()).open.has('peer')).toBe(true);
+    const restoring = createPersister(tab).restoreClient();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(open).toHaveBeenCalledTimes(3);
+    last.onsuccess();
+    await vi.advanceTimersByTimeAsync(0);
+    read.onsuccess();
+    const restored = await restoring;
+    expect(transaction).toHaveBeenCalledWith('keyval', 'readonly');
+    expect(restored?.clientState.queries).toMatchObject([
+      { queryKey: UNSAVED_KEY, state: { data: [{ id: 'refusal' }] } },
+    ]);
+    expect(restored?.clientState.mutations).toEqual([]);
+  } finally {
+    tab.close();
+  }
 });
 
 it.each([false, true])(
