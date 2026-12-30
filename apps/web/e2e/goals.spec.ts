@@ -411,7 +411,7 @@ test('updates a live goal as the plan grows and never falls back to a deleted so
   await page.goto('/plan/budgets/' + budget + '/edit');
   await page.getByTestId('budget-limit').locator('input').fill('1000');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/tab=budgets/);
+  await expect(page).toHaveURL(new RegExp('/plan/budgets/' + budget + '$'));
   await page.goto('/goals/' + goal);
   await expect(page.getByTestId('goal-of')).toContainText(/4\s?000/);
   await expect(page.getByTestId('goal-verdict')).not.toContainText('достигнута');

@@ -550,7 +550,8 @@ test('the ring reaches even the smallest category and opens its folded block in 
   await page.getByRole('tab', { name: 'Бюджеты' }).click();
   await expect(page.locator('[data-testid^="budget-row-"]')).toContainText('Plan food');
   await page.locator('[data-testid^="budget-row-"]').click();
-  await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+\/edit$/);
+  await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+$/);
+  await expect(page.getByTestId('budget-page')).toBeVisible();
 });
 
 test('keyboard focus follows the category editor, save and a move', async ({ page, person }) => {

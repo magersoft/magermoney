@@ -319,6 +319,7 @@ test('a late change of one budget is told while another one is still said to be 
   const { id } = await budget(person);
   await enter(page, person, '/plan?tab=budgets');
   await page.getByTestId(`budget-row-${id}`).click();
+  await page.getByTestId('budget-edit').click();
   const changes = await hold(page, `${environment.api}/budgets/${id}`, 'PATCH');
   await expect(field(page, 'budget-name')).toHaveValue('Before');
   await field(page, 'budget-name').fill('Changed');
@@ -326,6 +327,8 @@ test('a late change of one budget is told while another one is still said to be 
   await expect.poll(() => changes.waiting()).toBe(1);
   await page.goBack();
   await page.getByTestId('form-leave').click();
+  await expect(page.getByTestId('budget-page')).toBeVisible();
+  await page.goBack();
 
   const url = `${environment.api}/budgets`;
   let broken = true;
@@ -485,7 +488,7 @@ test('a budget is saved, ended or deleted, one at a time and by its own name', a
   await expect(page.getByText('Сервер отвечает дольше обычного')).toBeVisible({ timeout: 10_000 });
   await edits.next();
   await expect(end).toHaveCount(0);
-  await expect(page).toHaveURL(/\/plan\?tab=budgets$/);
+  await expect(page).toHaveURL(new RegExp(`/plan/budgets/${id}$`));
   expect((await heard()).filter((words) => words === 'Сохраняем…')).toHaveLength(1);
   expect(edits.sent()).toBe(2);
 });

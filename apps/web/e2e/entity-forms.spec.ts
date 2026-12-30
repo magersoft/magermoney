@@ -174,7 +174,7 @@ test('a budget opened by its address refuses an empty limit and saves the new on
   await expect(limit).toBeFocused();
   await page.keyboard.type('150');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/tab=budgets/);
+  await expect(page).toHaveURL(new RegExp(`/plan/budgets/${id}$`));
   const [row] = await (await person.api('GET', '/budgets')).json();
   expect(Number(row.monthlyLimit)).toBe(150);
 });

@@ -2,14 +2,8 @@
 /** `RemainderRule` on its way, and as tall: what is left, the rule, the caption where it is drawn. */
 import { Skeleton, SkeletonLine } from '@magermoney/ui';
 
-const {
-  captioned = false,
-  rated = false,
-  noted = false,
-} = defineProps<{
+const { captioned = false, noted = false } = defineProps<{
   captioned?: boolean;
-  /** The day of the rates comes under it: `RateNote`. */
-  rated?: boolean;
   /** One more line comes under it. */
   noted?: boolean;
 }>();
@@ -28,7 +22,6 @@ const {
         <SkeletonLine class="w-24 @sm:hidden" />
       </span>
     </div>
-    <SkeletonLine v-if="rated" class="h-7 w-44" />
     <SkeletonLine v-if="noted" class="mt-1 w-56" />
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * What the plan leaves, on every ledger of the Plan: the one answer that takes
- * all three. The same figure as on Home, worked out the same way, for today.
+ * What the plan leaves, on the ledgers of income and expenses: the one answer that
+ * takes all three. The Budgets have one of their own, what is left under the limits. The same figure as on Home, worked out the same way, for today.
  *
  * The plan is one month long and is never stretched to the money's own stretch,
  * which runs from one close to the next. Where that has already gone past a
@@ -29,7 +29,7 @@ const { of, summary, ledgerRates } = defineProps<{
   summary: PlanSummary | undefined;
   ledgerRates: RateGroup[];
   /** The ledger it stands in, which names what it could not convert itself. */
-  of: PlanItemRef['kind'];
+  of: Exclude<PlanItemRef['kind'], 'budget'>;
 }>();
 
 const { t } = useI18n();
@@ -84,11 +84,6 @@ const since = computed(() => {
         {{ t('dashboard.unconvertible', { codes: names }) }}
       </p>
     </template>
-    <RemainderSkeleton
-      v-else
-      :captioned="of !== 'expense'"
-      :rated="of === 'budget'"
-      :noted="since !== null"
-    />
+    <RemainderSkeleton v-else :captioned="of !== 'expense'" :noted="since !== null" />
   </div>
 </template>
