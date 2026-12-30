@@ -47,6 +47,9 @@ export function keepSpend(
   vars: CreateSpendVars,
   patch?: { before: string; after: string },
 ) {
+  // Another journal write can defer the refresh. Discard reads started while
+  // this purchase was on its way before they can replace the confirmed row.
+  void qc.cancelQueries({ queryKey: SPENDS_KEY, fetchStatus: 'fetching' });
   rememberSentId(qc, pendingId(vars.idempotencyKey), s.id);
   if (isReplayed(s)) {
     for (const query of qc.getQueryCache().findAll({ queryKey: SPENDS_KEY }))

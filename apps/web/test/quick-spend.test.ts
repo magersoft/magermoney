@@ -3,7 +3,7 @@ import { QueryObserver, QueryClient, dehydrate, hydrate, onlineManager } from '@
 import type { AccountDto, SpendDto } from '@magermoney/contracts';
 import { registerOfflineWrites } from '@/app/offline-writes';
 import { defaultQueryOptions } from '@/app/query';
-import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '@/modules/accounts/offline';
+import { ACCOUNTS_KEY, RECORD_BALANCE_KEY, JOURNAL_SCOPE } from '@/modules/accounts/offline';
 import { CREATE_SPEND_KEY, SPENDS_KEY } from '@/modules/spends/offline';
 import { pendingId, UnsentRowError } from '@/shared/api/pending-ids';
 import { unsavedWrites, saveBeforeRefetch } from '@/shared/api/unsaved-writes';
@@ -149,6 +149,43 @@ describe('a spend in the journal queue', () => {
     await sent;
     expect(qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY)?.[0]?.balance).toBe('84');
   });
+  it('keeps the first answer over an older read before the rest of the journal drains', async () => {
+    const posted = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<Response>();
+    const old = Promise.withResolvers<SpendDto[]>();
+    const last = Promise.withResolvers<void>();
+    const qc = client(async () => {
+      posted.resolve();
+      return answer.promise;
+    });
+    const under = [...SPENDS_KEY, { budgetId: 'none' }];
+    qc.setQueryData(listKey, [], { updatedAt: 1000 });
+    qc.setQueryData(under, [], { updatedAt: 2000 });
+    const first = run(qc, CREATE_SPEND_KEY, vars);
+    await posted.promise;
+    const second = qc
+      .getMutationCache()
+      .build(qc, {
+        scope: JOURNAL_SCOPE,
+        mutationFn: () => last.promise,
+      })
+      .execute(undefined);
+    const reads = [listKey, under].map((queryKey) =>
+      qc.fetchQuery({ queryKey, queryFn: () => old.promise, staleTime: 0 }),
+    );
+    const settled = Promise.allSettled(reads);
+    answer.resolve(response(spend));
+    await first;
+    old.resolve([]);
+    await settled;
+    last.resolve();
+    await second;
+    expect(qc.getQueryData(listKey)).toMatchObject([{ id: spend.id }]);
+    expect(qc.getQueryData(under)).toMatchObject([{ id: spend.id }]);
+    expect(qc.getQueryState(listKey)?.dataUpdatedAt).toBe(1000);
+    expect(qc.getQueryState(under)?.dataUpdatedAt).toBe(2000);
+  });
+
   it('remembers the answer before the queued purchase disappears, even when both reads fail', async () => {
     const qc = client(async () => {
       throw new TypeError('offline');
