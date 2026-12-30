@@ -1,9 +1,9 @@
-import type { SpendDto, SpendsQuery } from '@magermoney/contracts';
+import type { SpendDto } from '@magermoney/contracts';
 import type { Sql } from '../../../shared/db/client.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import { accountInstant } from '../../accounts/infrastructure/account-instant.js';
 import { journal } from '../../accounts/infrastructure/statement.js';
-import type { Spend, SpendRepository, Charge } from '../application/spend-repository.js';
+import type { Spend, SpendRepository, Charge, SpendList } from '../application/spend-repository.js';
 
 const instant = (name: string) =>
   `to_char(${name} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${name}`;
@@ -22,7 +22,7 @@ const fields = (s: Spend) => ({
 
 export class PgSpendRepository implements SpendRepository {
   constructor(private readonly sql: Sql) {}
-  async list(user: string, q: SpendsQuery) {
+  async list(user: string, q: SpendList) {
     const sql = this.sql;
     const budget =
       q.budgetId === 'none'
@@ -35,7 +35,7 @@ export class PgSpendRepository implements SpendRepository {
         ? sql`and (spent_on>=${q.from ?? null}::date or known_at>${q.knownAfter ?? null}::text::timestamptz)`
         : sql``;
     const cursor = q.before
-      ? sql`and (spent_on,created_at,id)<(select spent_on,created_at,id from spends where user_id=${user} and id=${q.before})`
+      ? sql`and (spent_on,created_at,id)<(${q.before.spentOn}::date,${q.before.createdAt}::text::timestamptz,${q.before.id}::uuid)`
       : sql``;
     return sql<
       SpendDto[]

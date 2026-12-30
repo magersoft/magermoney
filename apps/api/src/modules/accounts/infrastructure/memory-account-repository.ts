@@ -26,12 +26,14 @@ export class MemoryAccountRepository implements AccountRepository {
   public snapshotCountOf: (accountId: string) => number = () => 0;
   constructor(private readonly balances: MemoryBalanceRepository) {}
 
+  hasSpends: (user: string, account: string) => Promise<boolean> = async () => false;
   private async withBalance(row: Stored): Promise<AccountRow> {
     const latest = await this.balances.latest(row.userId, row.id);
     const declared = await this.balances.latestDeclared(row.userId, row.id);
     return {
       ...row,
       versionWithAmount: `${row.version}.${latest?.version ?? ''}`,
+      hasSpends: await this.hasSpends(row.userId, row.id),
       current: latest ? { id: latest.id, version: latest.version! } : null,
       stated: this.balances.stated(
         await this.balances.listByAccount(row.userId, row.id, Number.MAX_SAFE_INTEGER),

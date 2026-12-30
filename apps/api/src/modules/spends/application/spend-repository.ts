@@ -9,8 +9,10 @@ export interface Charge {
   taken: string;
 }
 
+export type SpendPosition = Pick<SpendDto, 'spentOn' | 'createdAt' | 'id'>;
+export type SpendList = Omit<SpendsQuery, 'before'> & { before?: SpendPosition };
 export interface SpendRepository {
-  list(user: string, query: SpendsQuery): Promise<SpendDto[]>;
+  list(user: string, query: SpendList): Promise<SpendDto[]>;
   find(user: string, id: string): Promise<SpendDto | null>;
   has(user: string, account: string): Promise<boolean>;
   currencyCount(user: string, code: string): Promise<number>;

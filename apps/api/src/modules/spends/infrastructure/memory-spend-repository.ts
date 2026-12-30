@@ -1,10 +1,10 @@
 import { Addend } from '../../../shared/addend.js';
-import type { SpendDto, SpendsQuery } from '@magermoney/contracts';
+import type { SpendDto } from '@magermoney/contracts';
 import { type Decimal } from '@magermoney/domain';
 import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import type { MemoryBalanceRepository } from '../../accounts/infrastructure/memory-balance-repository.js';
-import type { Spend, SpendRepository, Charge } from '../application/spend-repository.js';
+import type { Spend, SpendRepository, Charge, SpendList } from '../application/spend-repository.js';
 
 export class MemorySpendRepository implements SpendRepository {
   private rows = new Map<string, SpendDto[]>();
@@ -13,8 +13,17 @@ export class MemorySpendRepository implements SpendRepository {
     if (!this.rows.has(user)) this.rows.set(user, []);
     return this.rows.get(user)!;
   }
-  async list(user: string, q: SpendsQuery) {
+  async list(user: string, q: SpendList) {
+    const { before } = q;
     const rows = this.mine(user)
+      .filter(
+        (s) =>
+          !before ||
+          s.spentOn < before.spentOn ||
+          (s.spentOn === before.spentOn &&
+            (s.createdAt < before.createdAt ||
+              (s.createdAt === before.createdAt && s.id < before.id))),
+      )
       .filter((s) => !q.budgetId || (s.budgetId ?? 'none') === q.budgetId)
       .filter(
         (s) =>
@@ -28,8 +37,7 @@ export class MemorySpendRepository implements SpendRepository {
           b.createdAt.localeCompare(a.createdAt) ||
           b.id.localeCompare(a.id),
       );
-    const start = q.before ? rows.findIndex((s) => s.id === q.before) + 1 : 0;
-    return q.before && !start ? [] : rows.slice(start, start + q.limit);
+    return rows.slice(0, q.limit);
   }
   async find(user: string, id: string) {
     return this.mine(user).find((s) => s.id === id) ?? null;

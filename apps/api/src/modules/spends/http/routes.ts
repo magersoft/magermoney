@@ -4,6 +4,7 @@ import {
   UpdateSpendInputSchema,
   DeleteSpendInputSchema,
   SpendsFromBalanceInputSchema,
+  SpendsPageSchema,
   SpendsQuerySchema,
   SpendDtoSchema,
   IdParamSchema,
@@ -34,6 +35,20 @@ const body = <T extends z.ZodType>(schema: T) => ({
 });
 const headers = IdempotencyKeyHeaderSchema.required();
 const change = { params: IdParamSchema, headers: RecordVersionHeaderSchema.required() };
+// The full order key survives edits and deletion of the last returned row.
+// Preserve the original microseconds rather than round-tripping through Date.
+const position = z.object({ spentOn: z.iso.date(), createdAt: z.iso.datetime(), id: z.uuid() });
+function cursor({ spentOn, createdAt, id }: z.infer<typeof position>) {
+  return Buffer.from(JSON.stringify({ spentOn, createdAt, id })).toString('base64url');
+}
+function decode(value: string) {
+  try {
+    const row = position.parse(JSON.parse(Buffer.from(value, 'base64url').toString()));
+    return cursor(row) === value ? row : null;
+  } catch {
+    return null;
+  }
+}
 const security = [{ bearer: [] }];
 export function spendRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
@@ -46,9 +61,21 @@ export function spendRoutes(deps: AppDeps) {
       path: '/spends',
       security,
       request: { query: SpendsQuerySchema },
-      responses: { 200: json(z.array(SpendDtoSchema), 'Newest first'), ...ERRORS },
+      responses: { 200: json(SpendsPageSchema, 'Newest first'), ...ERRORS },
     }),
-    async (c) => c.json(await deps.repos.spends.list(c.var.userId, c.req.valid('query')), 200),
+    async (c) => {
+      const { before, limit, ...filters } = c.req.valid('query');
+      const start = before ? decode(before) : null;
+      if (before && !start)
+        return c.json({ code: 'VALIDATION', message: 'Invalid spend cursor' }, 400);
+      const rows = await deps.repos.spends.list(c.var.userId, {
+        ...filters,
+        limit: limit + 1,
+        ...(start ? { before: start } : {}),
+      });
+      const items = rows.slice(0, limit);
+      return c.json({ items, next: rows.length > limit ? cursor(items[limit - 1]!) : null }, 200);
+    },
   );
   // A fallback deployment must still understand movements and guard the existing journal.
   if (deps.spendsReadOnly) return r;

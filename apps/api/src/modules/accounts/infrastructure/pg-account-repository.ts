@@ -35,6 +35,7 @@ const SELECT = `
          a.card_last4, a.card_network, a.card_tier, to_char(a.card_expires, 'YYYY-MM-DD') as card_expires,
          a.colorway, a.note, a.sort_order, a.archived_at, a.goal_id,
          array(select ga.goal_id from goal_accounts ga where ga.user_id=a.user_id and ga.account_id=a.id order by ga.goal_id) as goal_ids,
+         exists(select 1 from spends x where x.account_id=a.id and x.user_id=a.user_id) as has_spends,
          case when b.id is not null then json_build_object('id', b.id, 'version', b.version::text) end as current,
          case when s.id is not null then json_build_object('id', s.id, 'version', s.version, 'amount', s.amount::text,
             'at', to_char(s.recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end as stated,

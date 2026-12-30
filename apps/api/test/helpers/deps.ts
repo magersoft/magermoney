@@ -58,6 +58,7 @@ export function memoryRepos(
     return inflows.rows.find((i) => i.id === entry.inflowId)?.creditedAmount ?? '0';
   };
   const spends = new MemorySpendRepository(balances);
+  accounts.hasSpends = (user, account) => spends.has(user, account);
   const budgets = new MemoryBudgetRepository();
   budgets.totals = (user, id) => spends.budgetTotal(user, id);
   const expenses = new MemoryExpenseRepository();

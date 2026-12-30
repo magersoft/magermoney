@@ -1,7 +1,7 @@
 import { Decimal } from '@magermoney/domain';
 import { expect, it, vi } from 'vitest';
 import { PgRateRepository } from '../../src/modules/rates/infrastructure/pg-rate-repository.js';
-import { type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
+import { type BalanceEntryDto, type SpendDto, type SpendsPage } from '@magermoney/contracts';
 import { reconcile } from '../../src/modules/spends/application/reconcile.js';
 import { createApp } from '../../src/app.js';
 import { testDeps } from '../helpers/deps.js';
@@ -196,7 +196,7 @@ it('E1, E2: a changed count or total requires confirmation and detachment keeps 
   const before = await p.account();
   expect((await remove(6, '170.77')).status).toBe(204);
   expect(await p.account()).toEqual(before);
-  const free = await result<SpendDto[]>(p.api('GET', '/spends?budgetId=none'), 200);
+  const free = (await result<SpendsPage>(p.api('GET', '/spends?budgetId=none'), 200)).items;
   expect(free).toHaveLength(6);
   expect(free.every((s) => s.budgetAmount === null && s.budgetId === null)).toBe(true);
   expect(free.find((s) => s.id === last.id)?.knownAt).toBe(changed.knownAt);
@@ -468,10 +468,13 @@ it('G3: spending by day or knowledge never changes a closed month', async () => 
     authed(p.on('2027-01-12'), 'POST', '/snapshots', { month: '2026-12' }, p.uid, key()),
   );
   const s = await p.create({ spentOn: '2027-01-11' });
-  expect(await result(p.api('GET', '/spends?from=2027-01-13'), 200)).toEqual([]);
+  expect(await result(p.api('GET', '/spends?from=2027-01-13'), 200)).toEqual({
+    items: [],
+    next: null,
+  });
   expect(
     await result(p.api('GET', '/spends?from=2027-01-13&knownAfter=' + closed.takenAt), 200),
-  ).toEqual([s]);
+  ).toEqual({ items: [s], next: null });
   const updated = await p.edit(s, { amount: '22' });
   expect(await result(p.api('GET', '/snapshots'), 200)).toEqual([closed]);
   expect((await p.remove(updated)).status).toBe(204);
@@ -578,12 +581,14 @@ it('pages only the owner’s spends, and requires their latest version to edit o
   const a = await p.create({ budgetId: b.id });
   const free = await p.create();
   const latest = await p.create({ budgetId: b.id });
-  const get = (query: string) => result<SpendDto[]>(p.api('GET', '/spends?' + query), 200);
+  await other.create();
+  const get = (query: string) => result<SpendsPage>(p.api('GET', '/spends?' + query), 200);
   const filter = 'limit=1&budgetId=' + b.id;
-  expect(await get(filter)).toEqual([latest]);
-  expect(await get(filter + '&before=' + latest.id)).toEqual([a]);
-  expect(await get('budgetId=none')).toEqual([free]);
-  expect(await get('before=' + (await other.create()).id)).toEqual([]);
+  const page = await get(filter);
+  expect(page).toEqual({ items: [latest], next: expect.any(String) });
+  expect(await get(filter + '&before=' + page.next)).toEqual({ items: [a], next: null });
+  expect(await get('budgetId=none')).toEqual({ items: [free], next: null });
+  expect((await p.api('GET', '/spends?before=' + latest.id)).status).toBe(400);
   const path = '/spends/' + a.id;
   const changed = await p.edit(a, { note: 'Edited' });
   for (const method of ['PATCH', 'DELETE'] as const) {
@@ -592,7 +597,7 @@ it('pages only the owner’s spends, and requires their latest version to edit o
     ).toBe(404);
     expect((await p.api(method, path, { seen: await p.seen() }, version(a))).status).toBe(409);
   }
-  expect(await get('')).toEqual([latest, free, changed]);
+  expect(await get('')).toEqual({ items: [latest, free, changed], next: null });
 });
 
 it('retains the smallest unit when debiting or distributing over twenty significant digits', async () => {
@@ -635,4 +640,48 @@ it('uses one rate for the entire distribution even if a rate arrives between row
   } finally {
     spy.mockRestore();
   }
+});
+
+it('continues past a deleted cursor after inserting above and below the boundary', async () => {
+  const p = await fixture();
+  const early = await p.create({ spentOn: '2026-12-27' });
+  const sameDay = await p.create();
+  const boundary = await p.create();
+  const page = (before = '') =>
+    result<SpendsPage>(p.api('GET', '/spends?limit=1' + (before ? '&before=' + before : '')), 200);
+  const first = await page();
+  expect(first).toEqual({ items: [boundary], next: expect.any(String) });
+  expect((await p.remove(boundary)).status).toBe(204);
+  await p.create();
+  const below = await p.create({ spentOn: '2026-12-29' });
+  const second = await page(first.next!);
+  expect(second).toEqual({ items: [sameDay], next: expect.any(String) });
+  const third = await page(second.next!);
+  expect(third).toEqual({ items: [below], next: expect.any(String) });
+  expect(await page(third.next!)).toEqual({ items: [early], next: null });
+});
+
+it('hasSpends follows all ways and disappears with the last spend on this account', async () => {
+  const p = await fixture();
+  const hint = async () => (await p.account()).hasSpends;
+  expect(await hint()).toBe(false);
+  for (const way of ['counted', 'debit']) {
+    const row = await p.create({ way });
+    expect(await hint()).toBe(true);
+    expect((await p.remove(row)).status).toBe(204);
+    expect(await hint()).toBe(false);
+  }
+  const b = await budget(p);
+  const entry = await p.balance('900');
+  const [row] = await result<SpendDto[]>(
+    p.api(
+      'POST',
+      '/spends/from-balance',
+      { entry, spentOn: day, rows: [{ budgetId: b.id, amount: '1' }] },
+      key(),
+    ),
+  );
+  expect(await hint()).toBe(true);
+  expect((await p.remove(row!)).status).toBe(204);
+  expect(await hint()).toBe(false);
 });
