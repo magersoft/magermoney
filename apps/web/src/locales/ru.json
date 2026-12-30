@@ -1348,6 +1348,9 @@
     "refreshing": "Обновляем"
   },
   "money": {
+    "equivalent": "≈ {amount}",
+    "goalEquivalent": "≈ {amount} из {target}",
+    "sentEquivalent": "Отправлено ≈ {amount}",
     "checkAmount": "Проверьте сумму. Знаков после запятой должно быть не больше {scale}.",
     "noRate": "Нет курса {code} на {date}"
   },

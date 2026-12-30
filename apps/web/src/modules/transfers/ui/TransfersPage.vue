@@ -8,7 +8,7 @@ import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
-import { useDisplayCurrency } from '@/modules/rates';
+import { DisplayEquivalent, useDisplayCurrency } from '@/modules/rates';
 import { useCurrencies } from '@/modules/currencies';
 import { useRoute } from 'vue-router';
 import type { TransferDto } from '@magermoney/contracts';
@@ -122,6 +122,13 @@ function edit(tr: TransferDto) {
                 class="text-sm"
               />
               <span v-else>…</span>
+              <DisplayEquivalent
+                sent
+                class="text-muted-foreground"
+                data-testid="transfer-equivalent"
+                :amount="tr.amountSent"
+                :currency="codeOf(tr.fromAccountId)"
+              />
             </template>
           </TransactionRow>
         </li>

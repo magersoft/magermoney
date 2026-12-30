@@ -6,6 +6,7 @@
  * amount, and the date its owner set. A goal that is reached asks for nothing,
  * so it says only that.
  */
+import { DisplayEquivalent } from '@/modules/rates';
 import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { MarkDisc, ProgressRule, type AmountLocale } from '@magermoney/ui';
@@ -79,8 +80,9 @@ const percent = computed(() =>
       {{ t('goals.progressPending') }}
     </p>
 
-    <div v-if="progress && !uncounted && !reached" class="flex flex-col gap-2">
+    <div v-if="progress && !uncounted" class="flex flex-col gap-2">
       <i18n-t
+        v-if="!reached"
         keypath="goals.fundedOf"
         tag="p"
         scope="global"
@@ -100,8 +102,15 @@ const percent = computed(() =>
           />
         </template>
       </i18n-t>
+      <DisplayEquivalent
+        class="text-muted-foreground"
+        data-testid="goal-equivalent"
+        :amount="progress.funded.toString()"
+        :target="goal.target.toString()"
+        :currency="goal.target.currency.code"
+      />
       <ProgressRule
-        v-if="percent !== null"
+        v-if="!reached && percent !== null"
         :value="percent"
         :max="100"
         :label="t('goals.progressLabel', { name: goal.name, percent })"

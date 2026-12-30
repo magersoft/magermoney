@@ -27,6 +27,7 @@ export {
 export { useNewRecordCurrency } from './application/use-new-record-currency';
 export { default as CurrencySwitch } from './ui/CurrencySwitch.vue';
 export { default as RateNote } from './ui/RateNote.vue';
+export { default as DisplayEquivalent } from './ui/DisplayEquivalent.vue';
 export { default as MoneyText } from './ui/MoneyText.vue';
 /** Routed screen, async: the shell imports this barrel statically for `CurrencySwitch` and `MoneyText`. */
 export const RatesPage = routeComponent(() => import('./ui/RatesPage.vue'));

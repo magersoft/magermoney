@@ -66,6 +66,27 @@ const settle = async () => {
 };
 
 describe('GoalsSegment', () => {
+  it('converts both amounts at the older rate, never duplicating the goal currency', async () => {
+    const { wrapper } = await mountWith(
+      [goalDto({ targetAmount: '11600' })],
+      [acc(ACC_A, 'USD', { goalId: GOAL_ID, balance: '2900' })],
+    );
+    await settle();
+    const converted = () => wrapper.find('[data-testid="goal-equivalent"]');
+    expect(converted().text().replace(/\s/g, '')).toMatch(/≈.*2.*500,00.*из.*10.*000,00.*17.*сент/);
+    amountsSwitch(true);
+    await settle();
+    expect(converted().exists()).toBe(false);
+    amountsSwitch(false);
+    const { useDisplayCurrency } =
+      await import('../src/modules/rates/application/use-display-currency');
+    useDisplayCurrency().set('USD');
+    await settle();
+    expect(converted().exists()).toBe(false);
+    useDisplayCurrency().set('EUR');
+    wrapper.unmount();
+  });
+
   it('answers first whether the goal is on time, then with how much of how much', async () => {
     const { wrapper } = await mountWith(
       [goalDto({ targetDate: '2028-12-15' })],

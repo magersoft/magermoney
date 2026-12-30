@@ -16,7 +16,7 @@ import {
   SkeletonLine,
   amountsHidden,
 } from '@magermoney/ui';
-import { RateNote, oldestRate, useRates } from '@/modules/rates';
+import { DisplayEquivalent, RateNote, oldestRate, useRates } from '@/modules/rates';
 import { formatMonthName, formatMonthOf, type DateLocale } from '@/shared/dates/format';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import AmountText from '@/shared/money/AmountText.vue';
@@ -115,6 +115,13 @@ const drawn = computed(
             <AmountText :text="left ?? ''" :code="goal.target.currency.code" />
           </template>
         </i18n-t>
+        <DisplayEquivalent
+          class="text-muted-foreground"
+          data-testid="goal-equivalent"
+          :amount="progress.funded.toString()"
+          :target="goal.target.toString()"
+          :currency="goal.target.currency.code"
+        />
       </template>
       <p
         v-if="goal.basis"

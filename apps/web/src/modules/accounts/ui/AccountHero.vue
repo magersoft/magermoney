@@ -12,6 +12,7 @@
  * While amounts are hidden, an account or a month nobody wrote a balance for
  * looks like any other, here as in the list (`AccountRow`).
  */
+import { DisplayEquivalent } from '@/modules/rates';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AccountDto } from '@magermoney/contracts';
@@ -182,6 +183,12 @@ const cardLine = computed(() =>
         :code="account.currency"
         :scale="scale"
         :locale="amountLocale"
+      />
+      <DisplayEquivalent
+        v-if="account.balance !== null"
+        data-testid="account-equivalent"
+        :amount="account.balance"
+        :currency="account.currency"
       />
       <p v-if="account.balance === null && !amountsHidden()" class="text-sm">
         {{ t('accounts.noBalance') }}

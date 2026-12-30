@@ -23,8 +23,8 @@ import { bankColours } from '../domain/bank-colours';
  * An entry that says the same balance again moved nothing: it is told as a
  * confirmation with no amount, and several in a row take one line.
  *
- * The account holds one currency, so no rate and no footnote: every figure on
- * this screen is already in the currency the account is kept in.
+ * The journal stays in the account currency. Only the current balance in
+ * the hero has an equivalent in the display currency.
  *
  * Whether the account sits on the Home screen is answered here rather than in
  * the form, next to the menu: it is a thing you change while looking at the

@@ -1348,6 +1348,9 @@
     "refreshing": "Refreshing"
   },
   "money": {
+    "equivalent": "≈ {amount}",
+    "goalEquivalent": "≈ {amount} of {target}",
+    "sentEquivalent": "Sent ≈ {amount}",
     "checkAmount": "Check the amount. Use at most {scale} decimal places.",
     "noRate": "No rate for {code} on {date}"
   },
