@@ -1,65 +1,12 @@
 import { expect, it } from 'vitest';
-import { type AccountDto, type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
+import { type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
 import { reconcile } from '../../src/modules/spends/application/reconcile.js';
 import { createApp } from '../../src/app.js';
 import { testDeps } from '../helpers/deps.js';
 import { authed, SECRET } from '../helpers/http.js';
-import { deps, newDbUser, sql, usd } from './helpers.js';
+import { deps, sql, usd } from './helpers.js';
 
-const app = createApp(testDeps({ ...deps, jwtSecret: SECRET }));
-const day = '2026-12-30';
-const key = () => ({ 'idempotency-key': crypto.randomUUID() });
-const version = (row: { version?: string | undefined }) => ({ 'record-version': row.version! });
-async function result<T>(r: Promise<Response>, status = 201): Promise<T> {
-  const res = await r;
-  expect(res.status).toBe(status);
-  return res.json() as Promise<T>;
-}
-async function fixture(amount = '1412.90', currency = 'USD') {
-  const uid = await newDbUser('spend');
-  await deps.repos.userCurrencies.connect(uid, currency);
-  const a = await deps.repos.accounts.create(
-    uid,
-    { ...usd('Card'), currency, isSpending: true },
-    { amount, recordedAt: '2026-12-26T00:00:00.000Z' },
-  );
-  const api = (
-    method: Parameters<typeof authed>[1],
-    path: string,
-    body?: unknown,
-    headers?: Record<string, string>,
-  ) => authed(app, method, path, body, uid, headers);
-  const account = async () =>
-    (await result<AccountDto[]>(api('GET', '/accounts'), 200)).find((x) => x.id === a.id)!;
-  const seen = async () => {
-    const { current, stated } = await account();
-    return { current, stated };
-  };
-  const balance = (value: string, recordedAt?: string) =>
-    result<BalanceEntryDto>(
-      api('POST', `/accounts/${a.id}/balances`, { amount: value, recordedAt }, key()),
-    );
-  const quick = async (patch: object = {}) => ({
-    accountId: a.id,
-    amount: '18',
-    currency,
-    spentOn: day,
-    way: 'debit',
-    seen: await seen(),
-    ...patch,
-  });
-  const create = async (patch: object = {}) =>
-    result<SpendDto>(api('POST', '/spends', await quick(patch), key()));
-  const edit = async (row: SpendDto, patch: object) =>
-    result<SpendDto>(
-      api('PATCH', '/spends/' + row.id, { seen: await seen(), ...patch }, version(row)),
-      200,
-    );
-  const remove = async (row: SpendDto) =>
-    api('DELETE', '/spends/' + row.id, { seen: await seen() }, version(row));
-  return { uid, a, api, account, seen, balance, quick, create, edit, remove };
-}
-
+import { fixture, day, key, version, result, budget, income } from './spend-fixture.js';
 it('keeps the effective manual balance under movements and skips late entries', async () => {
   const { a, uid, account, balance } = await fixture('100');
   const start = await account();
@@ -165,18 +112,6 @@ it('a fallback deployment reads the journal and protects it with spend writes of
   expect((await deps.repos.accounts.findById(uid, a.id))?.balance).toBe('1394.9');
 });
 
-type Person = Awaited<ReturnType<typeof fixture>>;
-async function budget(p: Person, name = 'Food', currency = p.a.currency) {
-  await deps.repos.userCurrencies.connect(p.uid, currency);
-  return deps.repos.budgets.insert(p.uid, {
-    currency,
-    monthlyLimit: '500',
-    activeFrom: '2026-01-01',
-    activeTo: null,
-    name,
-    icon: null,
-  });
-}
 it('A1–A3: a distribution is atomic, capped only at submission and replayed once', async () => {
   const p = await fixture();
   const b = await budget(p);
@@ -248,4 +183,255 @@ it('keeps an account and its currency even without an entry, and the currency ty
   expect(await result(p.api('DELETE', '/me/currencies/EUR'), 409)).toMatchObject({
     usage: { spends: 1 },
   });
+});
+
+it('B3–B5: the same-day answer follows the statement, not an inflow on top', async () => {
+  for (const way of ['counted', 'debit']) {
+    const p = await fixture('100');
+    const stated = (await p.account()).stated;
+    await (
+      await income(p)
+    )('30');
+    expect(await p.account()).toMatchObject({ balance: '130', stated });
+    const spend = await p.create({ way });
+    expect((await p.account()).balance).toBe(way === 'counted' ? '130' : '112');
+    if (way === 'debit') {
+      const fixed = await p.edit(spend, { way: 'counted' });
+      expect(fixed.knownAt > spend.knownAt).toBe(true);
+      expect((await p.account()).balance).toBe('130');
+    }
+  }
+});
+
+it('B6, B7: check both versions on every operation, and just the statement for queued creates', async () => {
+  const p = await fixture();
+  const original = await p.quick();
+  const other = await (await income(p))('30');
+  expect(await result(p.api('POST', '/spends', original, key()), 409)).toMatchObject({
+    code: 'spend_balance_changed',
+    current: { balance: '1442.9' },
+  });
+  expect((await p.api('DELETE', '/inflows/' + other.id, undefined, version(other))).status).toBe(
+    204,
+  );
+  const first = await p.create();
+  const stale = await p.seen();
+  const statement = await p.balance('1364.90');
+  expect(statement.fell).toBe('30');
+  const posted = await p.quick();
+  expect(
+    (await p.api('PATCH', '/balances/' + statement.id, { amount: '1360' }, version(statement)))
+      .status,
+  ).toBe(200);
+  const snapshot = await p.account();
+  for (const seen of [
+    stale,
+    posted.seen,
+    { ...(await p.seen()), current: stale.current },
+    { ...(await p.seen()), stated: posted.seen.stated },
+  ]) {
+    for (const method of ['POST', 'PATCH', 'DELETE'] as const) {
+      const bad =
+        method === 'POST'
+          ? p.api(method, '/spends', { ...posted, seen }, key())
+          : p.api(
+              method,
+              '/spends/' + first.id,
+              method === 'PATCH' ? { amount: '1', seen } : { seen },
+              version(first),
+            );
+      expect(await result(bad, 409)).toMatchObject({
+        code: 'spend_balance_changed',
+        current: { balance: '1360' },
+      });
+    }
+  }
+  expect((await p.api('POST', '/spends', { ...posted, queued: true }, key())).status).toBe(409);
+  expect(await p.account()).toEqual(snapshot);
+  expect(await deps.repos.spends.find(p.uid, first.id)).toEqual(first);
+});
+
+it('D1, D2: fixes conversions by day and keeps knownAt across notes and budget changes', async () => {
+  const p = await fixture('10000', 'RUB');
+  const b = await budget(p, 'Food', 'EUR');
+  await deps.repos.rates.upsertMany([
+    { base: 'EUR', date: day, userId: p.uid, source: 'manual', value: '0.87' },
+    { base: 'RUB', date: day, userId: p.uid, source: 'manual', value: '0.01' },
+  ]);
+  const first = await p.create({ currency: 'EUR', amount: '20', budgetId: b.id });
+  expect(first).toMatchObject({ accountAmount: '1740', budgetAmount: '20' });
+  expect((await p.account()).balance).toBe('8260');
+  const entry = await p.balance('8231.50');
+  expect(entry.fell).toBe('28.5');
+  const [row] = await result<SpendDto[]>(
+    p.api(
+      'POST',
+      '/spends/from-balance',
+      { entry, spentOn: day, rows: [{ budgetId: b.id, amount: '28.50' }] },
+      key(),
+    ),
+  );
+  expect(row!.budgetAmount).toBe('0.33');
+  await deps.repos.rates.upsertMany([
+    { base: 'EUR', date: day, userId: p.uid, source: 'manual', value: '0.91' },
+  ]);
+  const note = await p.edit(first, { note: 'Test' });
+  const detached = await p.edit(note, { budgetId: null });
+  expect(detached).toMatchObject({ accountAmount: '1740', knownAt: first.knownAt });
+  const corrected = await p.edit(detached, { amount: '21' });
+  expect(corrected.accountAmount).toBe('1911');
+  expect(corrected.knownAt > first.knownAt).toBe(true);
+  expect((await p.account()).balance).toBe('8231.50');
+});
+
+it('refuses overdrafts before either write, including a correction, except for credit cards', async () => {
+  const p = await fixture('20');
+  const spend = await p.create();
+  expect((await p.api('POST', '/spends', await p.quick(), key())).status).toBe(400);
+  expect(
+    (
+      await p.api(
+        'PATCH',
+        '/spends/' + spend.id,
+        { seen: await p.seen(), amount: '21' },
+        version(spend),
+      )
+    ).status,
+  ).toBe(400);
+  expect((await p.account()).balance).toBe('2');
+  expect(await deps.repos.spends.list(p.uid, { limit: 10 })).toEqual([spend]);
+  await deps.repos.accounts.update(p.uid, p.a.id, { kind: 'card', cardType: 'credit' });
+  await p.edit(spend, { amount: '21' });
+  expect((await p.account()).balance).toBe('-1');
+});
+
+it('a deleted spend blocks undo only until its signed movements have cancelled below the statement', async () => {
+  for (const before of [true, false]) {
+    const p = await fixture('100');
+    const s = await p.create();
+    if (before) expect((await p.remove(s)).status).toBe(204);
+    const statement = await p.balance('70');
+    if (!before) expect((await p.remove(s)).status).toBe(204);
+    const undo = await p.api('DELETE', '/balances/' + statement.id, undefined, version(statement));
+    expect(undo.status).toBe(before ? 204 : 409);
+    expect((await p.account()).balance).toBe(before ? '100' : '70');
+  }
+});
+
+it('compares a difference of one microsecond in SQL, including the boundary itself', async () => {
+  const p = await fixture('100');
+  const s = await p.create({ way: 'counted' });
+  const top = await p.balance('90');
+  await sql`update spends set created_at=b.recorded_at,updated_at=b.created_at
+   from balance_entries b where spends.id=${s.id} and b.id=${top.id}`;
+  const locked = (await deps.repos.accounts.findById(p.uid, p.a.id))!;
+  expect(await deps.repos.spends.charges(p.uid, locked)).toEqual([]);
+  expect(await deps.repos.spends.protected(p.uid, p.a.id, top.id)).toBe(false);
+  await sql`update spends set created_at=created_at+interval '1 microsecond',
+ updated_at=updated_at+interval '1 microsecond' where id=${s.id}`;
+  expect(await deps.repos.spends.charges(p.uid, locked)).toMatchObject([{ id: s.id }]);
+  expect(await deps.repos.spends.protected(p.uid, p.a.id, top.id)).toBe(true);
+});
+
+it.each(['inflows', 'transfers'])(
+  'keeps the statement under %s edits, even with late history',
+  async (kind) => {
+    for (const value of ['82', '100']) {
+      const p = await fixture('100');
+      const from = await deps.repos.accounts.create(p.uid, usd('Source'), {
+        amount: '200',
+        recordedAt: '2026-12-26T00:00:00.000Z',
+      });
+      const last = '2026-12-28T23:59:59.999Z';
+      const inflow = kind === 'inflows';
+      let row = inflow
+        ? await (
+            await income(p)
+          )('30')
+        : await result<{ id: string; version: string }>(
+            p.api(
+              'POST',
+              '/transfers',
+              { fromAccountId: from.id, toAccountId: p.a.id, amountSent: '30' },
+              key(),
+            ),
+          );
+      await p.balance(value, last);
+      const anchor = (await p.account()).stated!;
+      expect(anchor.amount).toBe('100');
+      expect(anchor.at).toBe(value === '82' ? p.a.balanceRecordedAt : last);
+      for (const patch of [
+        { note: 'Changed' },
+        inflow ? { amount: '35' } : { amountSent: '35' },
+        inflow ? { receivedOn: '2026-12-29' } : { occurredAt: '2026-12-29T10:00:00.000Z' },
+        inflow ? { receivedOn: '2026-12-28' } : { occurredAt: last },
+      ]) {
+        row = await result(p.api('PATCH', '/' + kind + '/' + row.id, patch, version(row)), 200);
+        expect((await p.account()).stated).toEqual(anchor);
+      }
+    }
+  },
+);
+
+it('tells an old client about an unseen spend as a balance, skipping its own key but not another correction', async () => {
+  const p = await fixture('100');
+  const path = '/accounts/' + p.a.id + '/balances';
+  const header = key();
+  const s = await result<SpendDto>(p.api('POST', '/spends', await p.quick(), header));
+  const written = { ago: 1, over: [{ accountId: p.a.id, entryId: p.a.current!.id }] };
+  const other = await result(p.api('POST', path, { amount: '100', written }, key()), 409);
+  expect(other).toMatchObject({
+    code: 'balance_moved',
+    moved: [
+      { together: '82', since: [{ kind: 'balance', bySpend: true, spent: '18', spendId: s.id }] },
+    ],
+  });
+  const own = { ...written, after: [header['idempotency-key']] };
+  const oldJournal = await result<BalanceEntryDto[]>(p.api('GET', path), 200);
+  expect(oldJournal[0]).toMatchObject({
+    origin: 'manual',
+    bySpend: true,
+    spent: '18',
+    spendId: s.id,
+  });
+  expect((await p.account()).balanceDeclaredAt).toBe(p.a.balanceDeclaredAt);
+  await p.edit(s, { amount: '26' });
+  expect(
+    await result(p.api('POST', path, { amount: '100', written: own }, key()), 409),
+  ).toMatchObject({ moved: [{ since: [{ spent: '8', kind: 'balance' }] }] });
+  const q = await fixture();
+  const h = key();
+  await result(q.api('POST', '/spends', await q.quick(), h));
+  const record = await result(
+    q.api(
+      'POST',
+      '/accounts/' + q.a.id + '/balances',
+      {
+        amount: '42',
+        written: {
+          ago: 1,
+          after: [h['idempotency-key']],
+          over: [{ accountId: q.a.id, entryId: q.a.current!.id }],
+        },
+      },
+      key(),
+    ),
+  );
+  expect(record).toMatchObject({ origin: 'manual', amount: '42' });
+});
+
+it('G3: spending by day or knowledge never changes a closed month', async () => {
+  const p = await fixture('1412.90', 'USD', '2027-01-14');
+  const closed = await result<{ id: string; takenAt: string }>(
+    authed(p.on('2027-01-12'), 'POST', '/snapshots', { month: '2026-12' }, p.uid, key()),
+  );
+  const s = await p.create({ spentOn: '2027-01-11' });
+  expect(await result(p.api('GET', '/spends?from=2027-01-13'), 200)).toEqual([]);
+  expect(
+    await result(p.api('GET', '/spends?from=2027-01-13&knownAfter=' + closed.takenAt), 200),
+  ).toEqual([s]);
+  const updated = await p.edit(s, { amount: '22' });
+  expect(await result(p.api('GET', '/snapshots'), 200)).toEqual([closed]);
+  expect((await p.remove(updated)).status).toBe(204);
+  expect(await result(p.api('GET', '/snapshots'), 200)).toEqual([closed]);
 });
