@@ -1,4 +1,5 @@
-import type { QueryClient } from '@tanstack/vue-query';
+import { onScopeDispose, shallowRef, type Ref } from 'vue';
+import type { Query, QueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
 import { addDays, type IsoDate } from '@magermoney/domain';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
@@ -40,14 +41,23 @@ const lists = (client: QueryClient) =>
     .getQueryCache()
     .findAll({ queryKey: SPENDS_KEY, predicate: (q) => q.queryKey[2] !== 'one' });
 
+/** A list is as old as its last reading, whatever is written into it: which one is the later goes by that. */
+const write = (
+  client: QueryClient,
+  { queryKey, state }: Query,
+  next: (list: SpendDto[]) => SpendDto[],
+) =>
+  client.setQueryData<SpendDto[]>(queryKey, (list) => list && next(list), {
+    updatedAt: state.dataUpdatedAt,
+  });
+
 /** Puts what the server has answered with into every list it belongs in, and out of the others. */
 export function putSpend(client: QueryClient, spend: SpendDto): void {
   if (isReplayed(spend)) return;
-  for (const { queryKey } of lists(client))
-    client.setQueryData<SpendDto[]>(queryKey, (list) => {
-      if (!list) return undefined;
+  for (const query of lists(client))
+    write(client, query, (list) => {
       const rest = list.filter((s) => s.id !== spend.id);
-      return holds(queryKey[2] as SpendsSince | SpendsUnder, spend)
+      return holds(query.queryKey[2] as SpendsSince | SpendsUnder, spend)
         ? [...rest, spend].sort(newestFirst)
         : rest;
     });
@@ -56,40 +66,49 @@ export function putSpend(client: QueryClient, spend: SpendDto): void {
 
 /** Takes a deleted one out of all of them. */
 export function dropSpend(client: QueryClient, id: string): void {
-  for (const { queryKey } of lists(client))
-    client.setQueryData<SpendDto[]>(queryKey, (list) => list?.filter((s) => s.id !== id));
+  for (const query of lists(client))
+    write(client, query, (list) => list.filter((s) => s.id !== id));
 }
+
+/** The lists that have come, the ones read longer ago first. */
+const readLists = (client: QueryClient) =>
+  lists(client)
+    .filter(({ state }) => state.data !== undefined)
+    .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
 
 /**
- * The Spends under one Budget, or none, as the freshest list of the last weeks has them:
- * its own part from there, and what is older than it from `list`, which was read `at`.
+ * What a list asked for like this has, as everything read by now knows it. The lists of the
+ * period and of one Budget are read at different times, and each is right about its own
+ * part when it was read: the later one replaces that part of the earlier ones. So one Spend
+ * is the same on the tab and on the page of its Budget, whichever of them was read last.
  */
-export function fresherSpends(
-  client: QueryClient,
-  budgetId: string,
-  list: SpendDto[],
-  at: number,
-): SpendDto[] {
-  const [freshest] = lists(client)
-    .filter(({ queryKey, state }) => {
-      const asked = queryKey[2] as SpendsSince | SpendsUnder;
-      return 'from' in asked && state.status === 'success' && state.dataUpdatedAt > at;
-    })
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
-  if (!freshest) return list;
-  const since = freshest.queryKey[2] as SpendsSince;
-  const recent = freshest.state.data as SpendDto[];
-  const has = new Set(recent.map((s) => s.id));
-  return [
-    ...recent.filter((s) => holds({ budgetId }, s)),
-    ...list.filter((s) => !has.has(s.id) && !holds(since, s)),
-  ].sort(newestFirst);
+export function latestSpends(client: QueryClient, asked: SpendsSince | SpendsUnder): SpendDto[] {
+  const known = new Map<string, SpendDto>();
+  for (const { queryKey, state } of readLists(client)) {
+    for (const s of known.values())
+      if (holds(queryKey[2] as SpendsSince | SpendsUnder, s)) known.delete(s.id);
+    for (const s of state.data as SpendDto[]) known.set(s.id, s);
+  }
+  return [...known.values()].filter((s) => holds(asked, s)).sort(newestFirst);
 }
 
-/** One that some list has, with when that list was read. */
+/** Changes whenever one of the lists does: the cache itself is not reactive. */
+export function useListsVersion(client: QueryClient): Readonly<Ref<number>> {
+  const version = shallowRef(0);
+  onScopeDispose(
+    client.getQueryCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type !== 'success') return;
+      if (event.type.startsWith('observer')) return;
+      if (event.query.queryKey[1] === SPENDS_KEY[1]) version.value += 1;
+    }),
+  );
+  return version;
+}
+
+/** One that some list has, from the one read last, with when that was. */
 export function listedSpend(client: QueryClient, id: string) {
-  for (const { state } of lists(client)) {
-    const found = (state.data as SpendDto[] | undefined)?.find((s) => s.id === id);
+  for (const { state } of readLists(client).reverse()) {
+    const found = (state.data as SpendDto[]).find((s) => s.id === id);
     if (found) return { found, at: state.dataUpdatedAt };
   }
   return undefined;

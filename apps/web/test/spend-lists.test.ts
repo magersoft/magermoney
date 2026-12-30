@@ -5,6 +5,7 @@ import { ApiError } from '../src/shared/api/client.js';
 import { markReplayed } from '../src/shared/api/replayed.js';
 import {
   dropSpend,
+  latestSpends,
   listedSpend,
   putSpend,
   spendKey,
@@ -81,6 +82,70 @@ describe('a Spend the server has answered with', () => {
     expect(of(spendsUnderKey(FOOD))).toEqual([]);
     expect(of(spendsSinceKey(since))).toEqual([id(3)]);
     expect(listedSpend(qc, id(1))).toBeUndefined();
+  });
+});
+
+describe('lists read at different times', () => {
+  const under = (n: number, budgetId: string, over: Partial<SpendDto> = {}) =>
+    spend(n, { budgetId, budgetAmount: over.amount ?? '10', ...over });
+  const october = { spentOn: '2026-10-05', knownAt: '2026-10-05T10:00:00.000Z' };
+  const reads = (...all: [key: readonly unknown[], list: SpendDto[]][]) => {
+    const qc = new QueryClient();
+    /* Put in from the last one, so that it is their age that counts. */
+    all
+      .map(
+        ([key, list], at) =>
+          () =>
+            qc.setQueryData(key, list, { updatedAt: at + 1 }),
+      )
+      .reverse()
+      .forEach((put) => put());
+    return qc;
+  };
+  const seen = (qc: QueryClient, asked: Parameters<typeof latestSpends>[1]) =>
+    latestSpends(qc, asked).map((s) => [s.id, s.amount]);
+
+  it('say the same of the period, and the older ones come from the list of their Budget', () => {
+    const own = [under(2, FOOD), under(1, FOOD), under(9, FOOD, october)];
+    const period = [spend(4), under(3, FOOD), under(1, FOOD, { amount: '12' })];
+    const later = reads([spendsUnderKey(FOOD), own], [spendsSinceKey(since), period]);
+    expect(seen(later, { budgetId: FOOD })).toEqual([
+      [id(3), '10'],
+      [id(1), '12'],
+      [id(9), '10'],
+    ]);
+    const earlier = reads([spendsSinceKey(since), period], [spendsUnderKey(FOOD), own]);
+    expect(seen(earlier, since)).toEqual([
+      [id(4), '10'],
+      [id(2), '10'],
+      [id(1), '10'],
+    ]);
+  });
+
+  it('have one that has gone to another Budget in the new one alone', () => {
+    const qc = reads(
+      [spendsUnderKey(FOOD), [under(1, FOOD)]],
+      [spendsSinceKey(since), [under(1, FOOD)]],
+      [spendsUnderKey(TAXI), [under(1, TAXI)]],
+    );
+    expect(seen(qc, { budgetId: FOOD })).toEqual([]);
+    expect(seen(qc, { budgetId: TAXI })).toEqual([[id(1), '10']]);
+    expect(latestSpends(qc, since).map((s) => s.budgetId)).toEqual([TAXI]);
+    expect(listedSpend(qc, id(1))).toMatchObject({ found: { budgetId: TAXI }, at: 3 });
+  });
+
+  it('are no newer for what is written into them', () => {
+    const qc = reads(
+      [spendsUnderKey(FOOD), [under(1, FOOD)]],
+      [spendsSinceKey(since), [under(2, FOOD), under(1, FOOD)]],
+    );
+    putSpend(qc, under(1, FOOD, { amount: '15' }));
+    expect(seen(qc, { budgetId: FOOD })).toEqual([
+      [id(2), '10'],
+      [id(1), '15'],
+    ]);
+    dropSpend(qc, id(1));
+    expect(seen(qc, { budgetId: FOOD })).toEqual([[id(2), '10']]);
   });
 });
 

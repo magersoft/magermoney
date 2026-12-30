@@ -6,7 +6,7 @@ import { ApiError } from '@/shared/api/client';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi, type SpendsSince } from '../infrastructure/spends-api';
-import { spendsSinceKey } from './spend-lists';
+import { latestSpends, spendsSinceKey, useListsVersion } from './spend-lists';
 
 /**
  * The Spends on the server, whole. The accounts say whether there are any: without one
@@ -14,7 +14,8 @@ import { spendsSinceKey } from './spend-lists';
  *
  * The list is of the balances it was asked for after: their latest entries are in its
  * key. A balance with a newer entry has no list until it is read again, and one of
- * before it is never put beside it.
+ * before it is never put beside it. What the page of a Budget has read since is in it too
+ * (`latestSpends`).
  */
 export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
   /**
@@ -32,6 +33,7 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
 } {
   const api = spendsApi(useApi());
   const client = useQueryClient();
+  const version = useListsVersion(client);
   const { accounts } = useAccounts();
   const spent = computed(() => accounts.value.filter((a) => a.hasSpends !== false));
   const some = computed(() => spent.value.length > 0);
@@ -70,7 +72,9 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
   return {
     spends: computed(() => {
       if (!some.value) return [];
-      return behind.value || refused.value ? null : (query.data.value?.list ?? null);
+      if (behind.value || refused.value || !query.data.value) return null;
+      void version.value;
+      return latestSpends(client, toValue(since));
     }),
     /* Called off by a write that is going out, it is read again after it. */
     isLoading: computed<boolean>(

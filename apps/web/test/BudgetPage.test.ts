@@ -1,5 +1,6 @@
 import { leaks } from '@magermoney/ui/test/leaks';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SpendDto } from '@magermoney/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import { CREATE_SPEND_KEY } from '../src/modules/spends/offline';
@@ -273,5 +274,85 @@ describe('LooseSpendsPage', () => {
     wrapper.unmount();
     await open('none', { own: (path) => (path === '/spends' ? broken() : undefined) });
     expect(said('loose-spends')).toContain('Траты не загрузились');
+  });
+});
+
+describe('the tab and the page behind its row', () => {
+  /** As in the app: what was read less than a minute ago is not asked for again. */
+  const appClient = () =>
+    new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  const pair = (n: number, amount: string, over = {}) => [
+    spendDto(n, { budgetId: OUT, amount, ...over }),
+    spendDto(n + 1, { amount, ...over }),
+  ];
+  /** Under the Budget and under none: 30 of the period and 9 of October. Another phone adds 44 to each. */
+  const before = [...pair(1, '30'), ...pair(3, '9', { spentOn: '2026-10-05' })];
+  const after = [...pair(5, '44'), ...before];
+  const PAGES = [
+    { id: OUT, row: `budget-row-${OUT}`, was: '€270,00', is: '€226,00', first: 1 },
+    { id: 'none', row: 'spends-loose', was: '−€30,00', is: '−€74,00', first: 2 },
+  ];
+
+  /** Opens one of them, reads it with `look`, leaves it, and gives the lists it has asked for. */
+  async function visit(
+    screen: string,
+    time: string,
+    spends: SpendDto[],
+    client: QueryClient,
+    look: () => void,
+  ) {
+    vi.setSystemTime(new Date(`2026-12-30T${time}.000Z`));
+    const asked: string[] = [];
+    const own = (path: string, _: unknown, q: URLSearchParams) =>
+      void (path === '/spends' && asked.push(q.get('budgetId') ?? 'period'));
+    const { wrapper } =
+      screen === 'tab'
+        ? await mountAt(
+            BudgetsSegment,
+            '/plan?tab=budgets',
+            budgetWorld({ spends, own }).fetch,
+            {},
+            false,
+            client,
+          )
+        : await open(screen, { spends, own }, client);
+    await settled();
+    await settled();
+    look();
+    wrapper.unmount();
+    return asked;
+  }
+
+  it.each(PAGES)('are the same where the tab has read later: $id', async (page) => {
+    const { id, row, was, is, first } = page;
+    const client = appClient();
+    await visit('tab', '12:00:00', before, client, () => expect(said(row)).toContain(was));
+    await visit(id, '12:01:05', before, client, () =>
+      expect(rows('spends-now')).toEqual([spendId(first)]),
+    );
+    const tab = await visit('tab', '12:01:10', after, client, () =>
+      expect(said(row)).toContain(is),
+    );
+    expect(tab).toEqual(['period']);
+    const asked = await visit(id, '12:01:12', after, client, () => {
+      expect(rows('spends-now')).toEqual([spendId(first + 4), spendId(first)]);
+      if (id === OUT) expect(said('budget-left')).toContain(is);
+      /* What is older than the list of the period only the page's own list has. */
+      expect(rows('spends-past')).toEqual([spendId(first + 2)]);
+    });
+    expect(asked).toEqual([]);
+  });
+
+  it.each(PAGES)('are the same where the page has read later: $id', async (page) => {
+    const { id, row, was, is, first } = page;
+    const client = appClient();
+    await visit('tab', '12:00:00', before, client, () => expect(said(row)).toContain(was));
+    await visit(id, '12:00:10', after, client, () =>
+      expect(rows('spends-now')).toEqual([spendId(first + 4), spendId(first)]),
+    );
+    const asked = await visit('tab', '12:00:20', after, client, () =>
+      expect(said(row)).toContain(is),
+    );
+    expect(asked).toEqual([]);
   });
 });

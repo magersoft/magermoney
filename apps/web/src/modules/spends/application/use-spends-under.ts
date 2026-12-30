@@ -5,7 +5,13 @@ import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi } from '../infrastructure/spends-api';
-import { fresherSpends, listedSpend, spendKey, spendsUnderKey } from './spend-lists';
+import {
+  latestSpends,
+  listedSpend,
+  spendKey,
+  spendsUnderKey,
+  useListsVersion,
+} from './spend-lists';
 
 /** Whether the server may have any: an answer of the accounts that does not say may hide some. */
 function useSome() {
@@ -23,8 +29,8 @@ function useSome() {
  * Every Spend of one Budget, or of none (`NO_BUDGET`), whatever its day is. Undefined
  * until the list is here; without a Spend on any Account it is empty, and not asked for.
  *
- * Where the last reading was refused, what a fresher list of the last weeks has is taken
- * from there: the page of a Budget would have less in it than the tab it was opened from.
+ * What a later list of the last weeks has is taken from there (`latestSpends`), and what is
+ * older from its own: the page of a Budget tells the same as the tab it was opened from.
  */
 export function useSpendsUnder(
   budgetId: MaybeRefOrGetter<string>,
@@ -40,6 +46,7 @@ export function useSpendsUnder(
   const api = spendsApi(useApi());
   const client = useQueryClient();
   const { some, sure, isLoaded, isLoading } = useSome();
+  const version = useListsVersion(client);
   const key = () => spendsUnderKey(toValue(budgetId));
   const query = useQuery(
     computed(() => {
@@ -55,10 +62,8 @@ export function useSpendsUnder(
     spends: computed(() => {
       if (!isLoaded.value) return undefined;
       if (!some.value) return [];
-      const list = query.data.value;
-      return list && query.isError.value
-        ? fresherSpends(client, toValue(budgetId), list, query.dataUpdatedAt.value)
-        : list;
+      void version.value;
+      return query.data.value && latestSpends(client, { budgetId: toValue(budgetId) });
     }),
     isLoading: computed(
       () =>
