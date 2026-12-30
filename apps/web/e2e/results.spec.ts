@@ -135,3 +135,23 @@ test('the keyboard reads the months one by one and opens one, without WebGL', as
   await expect(page).toHaveURL(new RegExp(`${key}$`));
   await expect(page.getByTestId('month-year')).toBeAttached();
 });
+
+test('display currency under the title keeps the month and explains a missing total', async ({
+  page,
+  person,
+}) => {
+  await person.api('POST', '/me/currencies', { code: 'KPW' });
+  await openWithMonths(page, person, 1, ['USD', 'KPW']);
+  const path = '/results/' + monthBack(2).key;
+  await page.goto(path);
+  const menu = page.getByRole('button', { name: /Валюта показа/ });
+  await expect(page.getByTestId('month-now')).toContainText('4 900');
+  await menu.click();
+  await page.getByRole('menuitemradio', { name: /KPW/ }).click();
+  await expect(page.getByTestId('month-legacy-not-convertible')).toContainText('KPW');
+  await expect(page.getByTestId('month-now')).toHaveCount(0);
+  await menu.click();
+  await page.getByRole('menuitemradio', { name: /USD/ }).click();
+  await expect(page.getByTestId('month-now')).toContainText('4 900');
+  expect(new URL(page.url()).pathname).toBe(path);
+});

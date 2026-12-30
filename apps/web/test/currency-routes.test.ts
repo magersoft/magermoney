@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { routes } from '../src/app/router';
+import { router } from '../src/app/router';
 
 it('requires a decision about display conversion on every new screen', () => {
-  const named = routes.filter((r) => !r.redirect);
+  const named = router.getRoutes().filter((r) => !r.redirect);
   const names = (switchable: boolean) =>
     named
       .filter((r) => !!r.meta?.displayCurrency === switchable)

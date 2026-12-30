@@ -46,6 +46,12 @@ const faults = (page: Page): Promise<Fault[]> =>
       if (el.tagName !== 'H2' && (box.width < 43.5 || box.height < 43.5))
         found.push(`${name} is ${box.width}x${box.height}`);
       for (const other of parts.slice(i + 1)) {
+        if (
+          el.tagName === 'H2' &&
+          el.contains(other) &&
+          other.matches('[data-testid=display-currency]')
+        )
+          continue; // The currency button includes the title itself.
         const b = boxOf(other);
         const apart =
           box.right <= b.left + 0.5 ||
@@ -55,7 +61,11 @@ const faults = (page: Page): Promise<Fault[]> =>
         if (!apart) found.push(`${name} lies over ${other.getAttribute('data-testid')}`);
       }
     });
-    if (parts.filter((el) => el.tagName === 'BUTTON').length > 2) found.push('two actions');
+    if (
+      parts.filter((el) => el.tagName === 'BUTTON' && !el.matches('[data-testid=display-currency]'))
+        .length > 2
+    )
+      found.push('two actions');
     /* The same title stands under the bar where the bar is narrow: in one of the two places, whole. */
     const under = document.querySelector('[data-testid="page-title-under"]');
     if (under && under.getClientRects().length > 0) {
@@ -102,7 +112,11 @@ for (const locale of ['ru', 'en'])
   }) => {
     test.setTimeout(90_000);
     await person.api('GET', '/me');
-    await person.api('PATCH', '/me', { locale });
+    await person.api('PATCH', '/me', {
+      locale,
+      defaultCurrency: 'USD',
+      reportingCurrencies: ['USD', 'EUR'],
+    });
     const made = async (path: string, body: unknown): Promise<string> =>
       ((await (await person.api('POST', path, body)).json()) as { id: string }).id;
     const [account, goal, asset, source, expense, budget] = await Promise.all([
@@ -153,6 +167,9 @@ for (const locale of ['ru', 'en'])
       '/goals/new',
       '/plan/budgets/new',
       '/goals',
+      '/goals?tab=assets',
+      '/plan?tab=expenses',
+      '/plan?tab=budgets',
       '/goals?tab=results',
       `/goals/${goal}`,
       `/goals/${goal}/edit`,
@@ -178,6 +195,25 @@ for (const locale of ['ru', 'en'])
         await expect(page.locator('main h1')).toContainText(LONG.slice(0, 60));
       if (path.endsWith('/edit') || path.endsWith('/new'))
         await expect(page.getByTestId('form-submit')).toBeAttached();
+      const switches = [
+        '/accounts',
+        '/transfers',
+        '/plan',
+        '/plan?tab=expenses',
+        '/plan?tab=budgets',
+        '/goals',
+        '/goals?tab=assets',
+        '/goals?tab=results',
+        '/close',
+        '/settings/rates',
+        `/accounts/${account}`,
+        `/goals/${goal}`,
+        `/plan/income/${source}`,
+      ];
+      const trigger = page.getByRole('button', {
+        name: locale === 'ru' ? /Валюта показа/ : /Display currency/,
+      });
+      await expect(trigger, path).toHaveCount(switches.includes(path) ? 1 : 0);
       await fontsCame(page);
       for (const text of ['100%', '200%'])
         for (const width of [320, 360, 390]) {
@@ -209,7 +245,11 @@ for (const locale of ['ru', 'en'])
   }) => {
     test.setTimeout(90_000);
     await person.api('GET', '/me');
-    await person.api('PATCH', '/me', { locale });
+    await person.api('PATCH', '/me', {
+      locale,
+      defaultCurrency: 'USD',
+      reportingCurrencies: ['USD', 'EUR'],
+    });
     const { id: account } = await person.createAccount(LONG);
     const source = await idOf(
       person.api('POST', '/income-sources', {
@@ -420,6 +460,10 @@ for (const [word, { hold, make }] of Object.entries(RECORDS))
     page,
     person,
   }) => {
+    await person.api('PATCH', '/me', {
+      defaultCurrency: 'USD',
+      reportingCurrencies: ['USD', 'EUR'],
+    });
     const made = [
       { name: SHORT, path: await make(person, SHORT) },
       /* What a goal and an asset take, the shortest of the limits. */
@@ -573,4 +617,33 @@ test('the expense title keeps its size from the first frame with reduced motion'
   await expect(title).toHaveCSS('font-size', '16px');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(title).toHaveCSS('font-size', '17px');
+});
+
+test('display currency under the title keeps the content still while the profile loads', async ({
+  browser,
+  page,
+  person,
+}) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'EUR', reportingCurrencies: ['USD', 'EUR'] });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  for (const text of ['100%', '200%']) {
+    await openCold(
+      browser,
+      page,
+      { path: '/plan', hold: /\/me$/, width: 320, text },
+      async (cold, answer) => {
+        const top = () => cold.locator('main').evaluate((el) => el.getBoundingClientRect().top);
+        await expect(
+          cold.getByTestId(text === '100%' ? 'page-title' : 'page-title-under'),
+        ).toHaveText('План');
+        await expect(cold.getByTestId('display-currency')).toHaveCount(0);
+        await fontsCame(cold);
+        const before = await top();
+        answer();
+        await expect(cold.getByRole('button', { name: /Валюта показа/ })).toContainText('EUR');
+        expect(await top()).toBe(before);
+      },
+    );
+  }
 });

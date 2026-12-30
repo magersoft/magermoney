@@ -30,9 +30,14 @@ export const monthBack = (back: number) => {
 };
 
 /** `last` is how many months ago the latest one is: 1 leaves nothing to close, 2 leaves one. */
-export async function openWithMonths(page: Page, person: Person, last: 1 | 2) {
+export async function openWithMonths(
+  page: Page,
+  person: Person,
+  last: 1 | 2,
+  reportingCurrencies = ['USD'],
+) {
   await person.createAccount('Results account');
-  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies });
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const months = Array.from({ length: 13 }, (_, i) => ({ ...monthBack(last + i), at: i }));
   const rows = months.map((m) => ({ ...m, id: crypto.randomUUID() }));

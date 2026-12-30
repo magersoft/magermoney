@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/local';
+import { hiddenOnDevice } from './support/privacy';
 
 /**
  * The currencies screen, in Chromium and WebKit: names whole at 320 pixels, a
@@ -303,3 +304,96 @@ for (const colorScheme of ['light', 'dark'] as const)
     await group.locator('button[aria-pressed="false"]').click();
     expect(await apart()).toBeGreaterThan(8);
   });
+
+test('display currency under the title changes the figures everywhere and remembers the choice offline', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  test.setTimeout(80000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await person.api('POST', '/me/currencies', { code: 'KPW' });
+  await person.api('PATCH', '/me', {
+    defaultCurrency: 'USD',
+    reportingCurrencies: ['USD', 'EUR', 'KPW'],
+  });
+  const account = await person.createAccount('A long account title for a narrow screen');
+  const goal = (await (
+    await person.api('POST', '/goals', { name: 'Поездка', currency: 'USD', targetAmount: '1200' })
+  ).json()) as { id: string };
+  await page.goto('/sign-in');
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 28000 })
+    .toBe(true);
+  await person.openSession(page);
+  await page.goto('/accounts');
+  const trigger = page.getByRole('button', { name: /Валюта показа/ });
+  const choice = (code: string) => page.getByRole('menuitemradio', { name: new RegExp(code) });
+  const total = page.getByTestId('capital-total');
+  await expect(total).toContainText('734,29');
+  await expect(trigger).toHaveAccessibleName(/Счета.*USD.*Сменить валюту/);
+  const height = async () => (await page.locator('header').first().boundingBox())!.height;
+  const before = await height();
+  await trigger.press('Enter');
+  await expect(choice('USD')).toHaveAttribute('aria-checked', 'true');
+  await expect(choice('EUR')).toContainText(/евро.*По курсу на/i);
+  await expect(choice('KPW')).toContainText('нет курса');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.press('ArrowDown');
+  await expect(choice('USD')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(choice('EUR')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toContainText('EUR');
+  await expect(page.locator('[data-slot=announcer]')).toContainText('Валюта показа EUR');
+  await expect(total).toContainText('€');
+  await expect(total).not.toContainText('734,29');
+  expect(await height()).toBe(before);
+  await page.goto('/accounts/' + account.id);
+  await expect(page.getByTestId('account-equivalent')).toContainText('€');
+  await expect(trigger).toContainText('EUR');
+  await page.goto('/goals');
+  await expect(page.getByTestId('goal-equivalent')).toContainText('€');
+  await page.goto('/goals/' + goal.id);
+  const equivalent = page.getByTestId('goal-equivalent');
+  await expect(equivalent).toContainText('€');
+  await trigger.click();
+  await choice('KPW').click();
+  await expect(equivalent).toContainText('нет курса');
+  await whileOffline(async () => {
+    await trigger.click();
+    await choice('USD').click();
+    await expect(trigger).toContainText('USD');
+    await expect(equivalent).toHaveCount(0);
+    await trigger.click();
+    await choice('EUR').click();
+    await expect(equivalent).toContainText('€');
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('currency-switch').locator('[aria-pressed=true]')).toContainText(
+    'EUR',
+  );
+  await expect(trigger).toHaveCount(0);
+  await page.getByTestId('home-hide-amounts').click();
+  await expect(page.getByTestId('home-hide-amounts')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => hiddenOnDevice(page)).toBe(true);
+  await page.goto('/goals');
+  await expect(page.getByTestId('goal-card-' + goal.id)).toContainText('••••');
+  await expect(page.getByTestId('goal-equivalent')).toHaveCount(0);
+  await trigger.click();
+  await choice('USD').click();
+  await expect(page.getByTestId('goal-equivalent')).toHaveCount(0);
+  await expect(page.getByTestId('goal-card-' + goal.id)).not.toContainText(/1\s?200/);
+});
+
+test('display currency under the title is absent for one currency', async ({ page, person }) => {
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan');
+  await expect(page.getByTestId('page-title')).toHaveText('План');
+  await expect(page.getByTestId('display-currency')).toHaveCount(0);
+});
