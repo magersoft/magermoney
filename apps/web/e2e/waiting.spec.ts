@@ -89,12 +89,14 @@ async function goalForm(page: Page, person: Person) {
 }
 
 /** Waiting is not «cannot be pressed»: the two are told apart by all of this. */
-async function expectWaiting(button: Locator, words: string, before: number[]) {
+async function expectWaiting(button: Locator, words: string, before: number[], name: string) {
   await expect(button).toHaveAttribute('aria-busy', 'true');
   await expect(button).toHaveAttribute('aria-disabled', 'true');
   expect(await button.evaluate((el: HTMLButtonElement) => el.disabled)).toBe(false);
   await expect(button.locator(RINGS)).toBeVisible();
   await expect(button.getByText(words)).toBeVisible();
+  /* The words are for the eye: it is still the same button to who hears it. */
+  await expect(button).toHaveAccessibleName(name);
   expect(await box(button)).toEqual(before);
 }
 
@@ -109,7 +111,7 @@ test('a form waits in its button, takes one press, and leaves with the answer', 
   const server = await hold(page, `${environment.api}/goals`);
   await save.focus();
   await page.keyboard.press('Enter');
-  await expectWaiting(save, 'Создаём…', before);
+  await expectWaiting(save, 'Создаём…', before, 'Создать цель');
   await expect(save).toBeFocused();
 
   await save.evaluate((el: HTMLElement) => el.click());
@@ -203,7 +205,7 @@ test('a sheet and a deletion wait in the button that was pressed', async ({
   const before = await box(confirm);
   const write = await hold(page, `${environment.api}/accounts/${id}/balances`);
   await confirm.click();
-  await expectWaiting(confirm, 'Записываем…', before);
+  await expectWaiting(confirm, 'Записываем…', before, 'Записать');
   await confirm.evaluate((el: HTMLElement) => el.click());
   expect(write.sent()).toBe(1);
   write.answer();
@@ -219,12 +221,40 @@ test('a sheet and a deletion wait in the button that was pressed', async ({
   await remove.click();
   await page.getByTestId('balance-delete-confirm').click();
   await expect(page.getByTestId('balance-delete-confirm')).toHaveCount(0);
-  await expectWaiting(remove, 'Удаляем…', size);
+  await expectWaiting(remove, 'Удаляем…', size, 'Удалить запись');
   gone.answer();
   goneToo.answer();
   await expect(remove).toHaveCount(0);
   expect(gone.sent() + goneToo.sent()).toBe(1);
   expect(await count(person, `/accounts/${id}/balances`)).toBe(1);
+});
+
+test('a button with room for longer words keeps its size and its name', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { id } = await person.createAccount('Alpha');
+  let answer!: () => void;
+  const held = new Promise<void>((done) => (answer = done));
+  let broken = true;
+  await page.route(`${environment.api}/accounts/${id}/balances**`, async (route) => {
+    if (broken) return route.fulfill({ status: 404, json: { code: 'not_found' } });
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto(`/accounts/${id}`);
+  const retry = page.getByTestId('account-journal-retry');
+  await expect(retry).toHaveAccessibleName('Повторить', { timeout: 20_000 });
+  const before = await box(retry);
+  broken = false;
+  await retry.click();
+  await expectWaiting(retry, 'Повторяем…', before, 'Повторить');
+  answer();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator('[data-testid^="balance-entry-"]')).toHaveCount(1);
 });
 
 test('with less motion the ring stands still, and the words are there', async ({
