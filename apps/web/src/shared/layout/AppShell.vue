@@ -85,7 +85,11 @@ useEventListener(document, 'click', guardTap, { capture: true });
 
     <AppHeader :action="bar.action.value" :title="title">
       <template v-if="$slots.currency" #currency="heading">
-        <slot name="currency" v-bind="heading" />
+        <slot
+          name="currency"
+          v-bind="heading"
+          :note="bar.title.value ? bar.currencyNote.value : '…'"
+        />
       </template>
       <template #lead>
         <slot name="lead" />

@@ -72,7 +72,7 @@ test('a month just closed is there though the page went before it was kept', asy
       return put.apply(this, args);
     };
   });
-  await openWithMonths(page, person, 2);
+  await openWithMonths(page, person, 2, ['USD', 'EUR']);
   const last = monthBack(1);
   await page.getByTestId('dash-results').click();
   await page.getByTestId('results-close').click();
@@ -85,9 +85,24 @@ test('a month just closed is there though the page went before it was kept', asy
 
   await page.goto(`/results/${last.key}`);
   await expect(page.getByTestId('month-saved')).toBeVisible();
+  await page.getByTestId('display-currency').filter({ visible: true }).click();
+  await expect(page.getByRole('menu')).toContainText('на день закрытия');
+  await expect(page.getByRole('menu')).not.toContainText(/По курсу на|нет курса/i);
   await page.goto('/goals?tab=results');
   await expect(page.getByTestId('results-month-name').first()).toHaveText(capital(last.name));
   await expect(page.getByTestId('results-close')).toHaveCount(0);
+  const currency = page.getByRole('button', { name: /Валюта показа/ });
+  await currency.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('на день закрытия');
+  await expect(menu).toContainText('сохранённые суммы');
+  await expect(menu).not.toContainText(/По курсу на|нет курса/i);
+  await page.keyboard.press('Escape');
+  await expect(currency).toBeFocused();
+  await page.getByRole('tab', { name: 'Цели' }).click();
+  await currency.click();
+  await expect(menu).toContainText('По курсу на');
+  await expect(menu).not.toContainText('на день закрытия');
 });
 
 test('a link opens the month it names, with nothing left to close', async ({ page, person }) => {
@@ -142,11 +157,18 @@ test('display currency under the title keeps the month and explains a missing to
 }) => {
   await person.api('POST', '/me/currencies', { code: 'KPW' });
   await openWithMonths(page, person, 1, ['USD', 'KPW']);
+  await page.goto('/goals?tab=results');
+  await expect(page.getByTestId('results-segment')).toBeVisible();
+  await page.getByRole('button', { name: /Валюта показа/ }).click();
+  await expect(page.getByRole('menu')).toContainText('сохранённые суммы');
+  await expect(page.getByRole('menu')).not.toContainText(/По курсу на|нет курса/i);
   const path = '/results/' + monthBack(2).key;
   await page.goto(path);
   const menu = page.getByRole('button', { name: /Валюта показа/ });
   await expect(page.getByTestId('month-now')).toContainText('4 900');
   await menu.click();
+  await expect(page.getByRole('menu')).toContainText('сохранённые суммы');
+  await expect(page.getByRole('menu')).not.toContainText(/По курсу на|нет курса/i);
   await page.getByRole('menuitemradio', { name: /KPW/ }).click();
   await expect(page.getByTestId('month-legacy-not-convertible')).toContainText('KPW');
   await expect(page.getByTestId('month-now')).toHaveCount(0);

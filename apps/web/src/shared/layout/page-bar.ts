@@ -79,6 +79,7 @@ export type PageBar = {
   readonly title: ShallowRef<string | null>;
   /** The record's whole name, for the tab, whatever word the bar has for it. */
   readonly name: ShallowRef<string | null>;
+  readonly currencyNote: ShallowRef<string | null>;
   readonly action: ShallowRef<PageAction | null>;
 };
 
@@ -100,6 +101,7 @@ export function providePageBar(): PageBar {
   const bar: PageBar = {
     title: shallowRef(null),
     name: shallowRef(null),
+    currencyNote: shallowRef(null),
     action: shallowRef(null),
   };
   provide(KEY, bar);
@@ -182,6 +184,11 @@ export function useRecordTitle(
     (bar) => bar.name,
     () => toValue(name) ?? null,
   );
+}
+
+/** A historical screen explains what its figures use instead of today's rates. */
+export function usePageCurrencyNote(source: MaybeRefOrGetter<string | null>): void {
+  claim((bar) => bar.currencyNote, source);
 }
 
 /** The screen's one action, shown in the bar's right-hand corner. */

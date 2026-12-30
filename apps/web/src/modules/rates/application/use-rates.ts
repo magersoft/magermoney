@@ -17,7 +17,10 @@ export const ratesKey = (date?: string) => ['rates', date ?? null] as const;
  * backend's currency list rather than the compiled-in defaults, so a currency
  * added to the database converts the same day it appears.
  */
-export function useRates(date?: string): {
+export function useRates(
+  date?: string,
+  enabled: boolean | ComputedRef<boolean> = true,
+): {
   table: ComputedRef<RateTable | undefined>;
   isLoading: ComputedRef<boolean>;
   isError: ComputedRef<boolean>;
@@ -31,7 +34,7 @@ export function useRates(date?: string): {
 } {
   const api = ratesApi(useApi());
   const registry = useCurrencyRegistry();
-  const query = useQuery({ queryKey: ratesKey(date), queryFn: () => api.list(date) });
+  const query = useQuery({ queryKey: ratesKey(date), queryFn: () => api.list(date), enabled });
 
   const table = computed(() => {
     const rates = query.data.value;

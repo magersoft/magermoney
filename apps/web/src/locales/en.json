@@ -1349,7 +1349,8 @@
   },
   "money": {
     "changeDisplay": "{title}. Display currency {code}. Change currency",
-    "historyDisplay": "Spreadsheet months use saved totals. Receipts use the rate on the day they arrived.",
+    "closedDisplay": "Closed months use the rates from the day each month was closed.",
+    "savedDisplay": "Spreadsheet months use saved totals.",
     "quoteBase": "Base currency for rates",
     "equivalent": "≈ {amount}",
     "goalEquivalent": "≈ {amount} of {target}",

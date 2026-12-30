@@ -57,7 +57,7 @@ import {
   type DateLocale,
 } from '@/shared/dates/format';
 import ScreenNotice from '@/shared/layout/ScreenNotice.vue';
-import { usePageAction, usePageTitle } from '@/shared/layout/page-bar';
+import { usePageAction, usePageTitle, usePageCurrencyNote } from '@/shared/layout/page-bar';
 import { useReadRegion } from '@/shared/query/screen-state';
 import { ReliefStage } from '@/shared/relief';
 import { claimJustClosed } from '../application/just-closed';
@@ -104,6 +104,9 @@ const snapshot = computed(() => {
     ? (snapshots.snapshots.value.find((s) => compareMonths(s.month, m) === 0) ?? null)
     : null;
 });
+usePageCurrencyNote(() =>
+  t(snapshot.value?.kind === 'legacy' ? 'money.savedDisplay' : 'money.closedDisplay'),
+);
 const previous = computed(() => {
   const m = month.value;
   return m

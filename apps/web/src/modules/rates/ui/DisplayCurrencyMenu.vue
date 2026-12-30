@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronDownIcon } from '@lucide/vue';
 import {
@@ -16,7 +16,7 @@ import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { useDisplayCurrency } from '../application/use-display-currency';
 import { useRates } from '../application/use-rates';
 
-const { note } = defineProps<{ title: string; testid: string; note?: string }>();
+const { note } = defineProps<{ title: string; testid: string; note: string | null }>();
 const { t, locale } = useI18n();
 const { options, current, set } = useDisplayCurrency();
 function choose(code: unknown) {
@@ -25,10 +25,15 @@ function choose(code: unknown) {
   announce(`${t('a11y.displayCurrency')} ${current.value}`);
 }
 const currencies = useCurrencyOptions(useCurrencies());
-// The menu is keyed by route. Historical totals never depend on today's table.
-const rates = note ? undefined : useRates();
+// The screen may still be loading when the bar appears, or change tabs in place.
+const open = ref(false);
+const trigger = useTemplateRef<HTMLButtonElement>('trigger');
+const rates = useRates(
+  undefined,
+  computed(() => open.value && !note),
+);
 function rateNote(code: string) {
-  if (!rates) return;
+  if (note) return;
   if (code === 'USD') return t('money.quoteBase');
   const date = rates.rows.value.find((row) => row.base === code)?.date;
   if (date) return t('rates.note.at', { date: formatDay(date, locale.value as DateLocale) });
@@ -47,15 +52,16 @@ const items = computed(() =>
 );
 </script>
 <template>
-  <DropdownMenu>
+  <DropdownMenu v-model:open="open">
     <DropdownMenuTrigger as-child>
       <button
+        ref="trigger"
         type="button"
         data-testid="display-currency"
         class="mx-auto flex min-h-[44px] min-w-[44px] max-w-full flex-col items-center justify-center rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
         :aria-label="t('money.changeDisplay', { title, code: current })"
       >
-        <span :data-testid="testid" class="max-w-full wrap-anywhere">{{ title }}</span>
+        <span :data-testid="testid" class="max-w-full hyphens-auto wrap-anywhere">{{ title }}</span>
         <span
           class="flex items-center gap-1 font-mono text-xs font-medium tracking-wide text-accent-foreground"
           >{{ current }}<ChevronDownIcon class="size-3" aria-hidden="true"
@@ -68,6 +74,7 @@ const items = computed(() =>
       :side-offset="8"
       :collision-padding="8"
       class="w-72 max-w-[calc(100vw-16px)] rounded-xl p-[6px] motion-reduce:animate-none"
+      @close-auto-focus.prevent="trigger?.focus({ preventScroll: true })"
     >
       <DropdownMenuRadioGroup :model-value="current" @update:model-value="choose">
         <DropdownMenuRadioItem

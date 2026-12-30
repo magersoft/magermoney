@@ -192,6 +192,10 @@ test('an offline receipt opens a new year without losing the previous year', asy
   await page.goto('/results/income');
   const total = page.getByTestId('income-total');
   await expect(total).toContainText('60,00');
+  await page.getByTestId('display-currency').filter({ visible: true }).click();
+  await expect(page.getByRole('menu')).toContainText('курс на день получения');
+  await expect(page.getByRole('menu')).not.toContainText(/таблиц|По курсу на/i);
+  await page.keyboard.press('Escape');
   await page.getByTestId('quick-add').click();
   await page.getByTestId('segment-inflow').click();
   await expect(page.getByTestId('inflow-source')).toContainText('Studio');

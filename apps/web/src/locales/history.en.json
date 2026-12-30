@@ -1,5 +1,7 @@
 {
   "annual": {
+    "savedRates": "Spreadsheet months use saved totals. Receipts use the rate on the day they arrived.",
+    "receiptRates": "Receipts use the rate on the day they arrived.",
     "empty": "No income yet",
     "start": "Record your first receipt in Income to see monthly and yearly totals here.",
     "year": "Year",

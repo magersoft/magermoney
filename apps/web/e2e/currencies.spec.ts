@@ -355,6 +355,25 @@ test('display currency under the title changes the figures everywhere and rememb
   await page.goto('/accounts/' + account.id);
   await expect(page.getByTestId('account-equivalent')).toContainText('€');
   await expect(trigger).toContainText('EUR');
+  const asset = await (
+    await person.api('POST', '/assets', {
+      name: 'Пианино',
+      currency: 'USD',
+      countsInTotal: true,
+    })
+  ).json();
+  await person.api('POST', '/assets/' + asset.id + '/valuations', { value: '825' });
+  await page.goto('/assets/' + asset.id);
+  const worth = page.getByTestId('asset-equivalent');
+  await expect(worth).toContainText('€');
+  await trigger.click();
+  await choice('USD').click();
+  await expect(worth).toHaveCount(0);
+  await trigger.click();
+  await choice('EUR').click();
+  await expect(worth).toContainText('€');
+  await expect(page.getByTestId('asset-price')).toContainText('825,00');
+  await expect(page.getByRole('listitem').filter({ hasText: '825,00' })).toContainText('$');
   await page.goto('/goals');
   await expect(page.getByTestId('goal-equivalent')).toContainText('€');
   await page.goto('/goals/' + goal.id);
@@ -396,4 +415,39 @@ test('display currency under the title is absent for one currency', async ({ pag
   await page.goto('/plan');
   await expect(page.getByTestId('page-title')).toHaveText('План');
   await expect(page.getByTestId('display-currency')).toHaveCount(0);
+});
+
+test('closing the currency menu keeps the reading position through repeated changes', async ({
+  page,
+  person,
+}) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await person.api('PATCH', '/me', { defaultCurrency: 'EUR', reportingCurrencies: ['EUR', 'RUB'] });
+  for (let i = 0; i < 15; i++) await person.createAccount('Pocket ' + i);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/accounts');
+  const trigger = page.getByRole('button', { name: /Валюта показа/ });
+  await expect(trigger).toContainText('EUR');
+  await expect(page.getByText('Pocket 14', { exact: true }).first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: 650, behavior: 'instant' }));
+  const y = () => page.evaluate(() => scrollY);
+  const start = await y();
+  expect(start).toBeGreaterThan(300);
+  for (const action of ['Escape', 'outside', 'RUB', 'EUR', 'RUB']) {
+    // Locator.click scrolls even a sticky title out from under scroll-padding before the click.
+    const box = (await trigger.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await y(), 'opened').toBe(start);
+    if (action === 'Escape') await page.keyboard.press('Escape');
+    else if (action === 'outside') await page.mouse.click(10, 500);
+    else {
+      await page.getByRole('menuitemradio', { name: new RegExp(action) }).click();
+      await expect(trigger).toContainText(action);
+    }
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(await y(), action).toBe(start);
+  }
 });

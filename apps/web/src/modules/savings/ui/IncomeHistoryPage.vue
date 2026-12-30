@@ -23,7 +23,7 @@ import {
   type DateLocale,
 } from '@/shared/dates/format';
 import { formatQuote, formatMoney, type MoneyLocale } from '@/shared/money/format';
-import { usePageTitle, usePageAction } from '@/shared/layout/page-bar';
+import { usePageTitle, usePageAction, usePageCurrencyNote } from '@/shared/layout/page-bar';
 import { useAmountsSwitch } from '@/shared/privacy/use-amounts-switch';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem } from '@/shared/query/screen-state';
@@ -46,6 +46,9 @@ usePageAction(() => ({
 }));
 const { book, today, current, state, retry, retrying, refreshFailed, savedAt } = useIncomeHistory();
 const years = computed(() => book.value?.years ?? []);
+usePageCurrencyNote(() =>
+  t(years.value.some((year) => year.sheet) ? 'annual.savedRates' : 'annual.receiptRates'),
+);
 const chosen = ref<number>();
 const at = computed(() => {
   const i = years.value.findIndex((y) => y.year === chosen.value);
