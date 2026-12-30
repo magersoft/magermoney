@@ -33,6 +33,7 @@ import {
   septemberLegacy,
   type CloseData,
 } from './fixtures/snapshots.js';
+import { spendDto } from './fixtures/spends.js';
 
 const november = {
   snapshots: [septemberLegacy, octoberClosed],
@@ -671,6 +672,61 @@ describe('CloseMonthPage — a retake', () => {
       await flushPromises();
       await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/results/2026-11'));
       expect(versions()).toEqual(['1']);
+      wrapper.unmount();
+    });
+  });
+
+  describe('and the Spends recorded since it was closed', () => {
+    const at = `/close?retake=${NOVEMBER_ID}&step=result`;
+    const closed = {
+      ...novemberClosed,
+      takenOn: '2026-12-12',
+      takenAt: '2026-12-12T10:00:00.000Z',
+    };
+    const world = (spends: () => Response | undefined, hasSpends = true) =>
+      [
+        { snapshots: [octoberClosed, closed] },
+        (path: string) => {
+          if (path === '/accounts') return json(accountsNow.map((a) => ({ ...a, hasSpends })));
+          return path.startsWith('/spends') ? spends() : undefined;
+        },
+      ] satisfies [CloseData, (path: string) => Response | undefined];
+    const list = (...items: unknown[]) => json({ items, next: null });
+    const known = (knownAt: string) => spendDto(1, { accountId: ACC_EUR, knownAt });
+    const words = 'Траты, записанные до сих пор, уйдут в закрытый месяц. Лимиты начнутся заново.';
+    const told = (w: Awaited<ReturnType<typeof open>>['wrapper']) =>
+      w.findAll('[data-testid="close-spends"]').map((p) => p.text());
+
+    it('warns that they go to the closed month, and names no number', async () => {
+      const { wrapper } = await open(at, ...world(() => list(known('2026-12-14T10:00:00.000Z'))));
+      expect(told(wrapper)).toEqual([words]);
+      expect(words).not.toMatch(/\d/);
+      wrapper.unmount();
+    });
+
+    it('warns where the list did not come', async () => {
+      const { wrapper } = await open(at, ...world(() => json({ code: 'internal' }, 500)));
+      expect(told(wrapper)).toEqual([words]);
+      wrapper.unmount();
+    });
+
+    it('says nothing of the ones already in it, nor where there are none', async () => {
+      const before = await open(at, ...world(() => list(known('2026-12-12T09:00:00.000Z'))));
+      expect(told(before.wrapper)).toEqual([]);
+      before.wrapper.unmount();
+      const none = await open(at, ...world(() => undefined, false));
+      expect(told(none.wrapper)).toEqual([]);
+      none.wrapper.unmount();
+    });
+
+    it('says nothing where a month is closed for the first time', async () => {
+      const { wrapper } = await open(
+        '/close?step=result',
+        november,
+        world(() => list(known('2026-12-14T10:00:00.000Z')))[1],
+      );
+      expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(true);
+      expect(told(wrapper)).toEqual([]);
       wrapper.unmount();
     });
   });

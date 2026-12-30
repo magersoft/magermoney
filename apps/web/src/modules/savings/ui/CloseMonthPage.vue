@@ -91,6 +91,7 @@ import { prepareEngine } from '@/shared/relief';
 import { markJustClosed } from '../application/just-closed';
 import CloseBalancesStep from './CloseBalancesStep.vue';
 import CloseResultStep from './CloseResultStep.vue';
+import RetakenSpends from './RetakenSpends.vue';
 import CloseSteps, { type CloseStep } from './CloseSteps.vue';
 import { useToday } from '@/shared/dates/today';
 
@@ -500,6 +501,7 @@ watch(step, async () => {
                   : t('close.consequence', { until: retakeUntil })
               }}
             </p>
+            <RetakenSpends v-if="retaking?.kind === 'closed'" :month="retaking" />
             <Button
               size="lg"
               class="h-auto min-h-12 w-full rounded-xl py-3 whitespace-normal wrap-anywhere md:w-72"
