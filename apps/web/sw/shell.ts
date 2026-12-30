@@ -41,16 +41,14 @@ async function complete(response: Response): Promise<Response> {
   return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
 
-// Workbox resolves the revision and opens the named cache afresh on each
-// matchPrecache call. Cache reads cannot be aborted, but a late read has no
-// side effects. Leave time for the server within the startup limit (ADR 0029).
-async function read(file: string | Request) {
+// A timeout only starts another path. A slow read can still win afterwards.
+async function within(result: Promise<Response>, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      matchPrecache(file).then((response) => response && complete(response)),
+      result,
       new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), 1500);
+        timer = setTimeout(() => resolve(undefined), ms);
       }),
     ]);
   } catch {
@@ -60,17 +58,41 @@ async function read(file: string | Request) {
   }
 }
 
-export async function serveShell(file: string | Request, navigation: boolean): Promise<Response> {
-  const first = await read(file);
-  if (first) return first;
+// Workbox opens the named cache afresh each time. A miss must not win
+// Promise.any while another path can still return a complete response.
+async function read(file: string | Request) {
+  const response = await matchPrecache(file);
+  if (!response) throw new Error('Missing shell file');
+  return complete(response);
+}
+
+async function load(file: string | Request, network: AbortController) {
+  const first = read(file);
+  const local = await within(first, 1500);
+  if (local) return local;
   await new Promise((resolve) => setTimeout(resolve, 50));
-  const second = await read(file);
-  if (second) return second;
+  const cached = Promise.any([first, read(file)]);
+  const retried = await within(cached, 1500);
+  if (retried) return retried;
+
+  const timer = setTimeout(() => network.abort(), 5000);
   try {
-    const response = await fetch(file, { signal: AbortSignal.timeout(5000) });
-    if (response.ok) return await complete(response);
-  } catch {
-    // The browser must still have a page to show with the server gone.
+    const online = fetch(file, { signal: network.signal }).then((response) => {
+      if (!response.ok) throw new Error('Shell request failed');
+      return complete(response);
+    });
+    return await Promise.any([cached, online]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+export async function serveShell(file: string | Request, navigation: boolean): Promise<Response> {
+  const network = new AbortController();
+  // One deadline for both reads and the network. Leave a second for the
+  // browser to show the answer within the ten seconds of ADR 0029.
+  const response = await within(load(file, network), 9000);
+  network.abort();
+  if (response) return response;
   return navigation ? retryPage() : new Response(null, { status: 503 });
 }
