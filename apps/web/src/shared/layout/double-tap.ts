@@ -39,16 +39,21 @@ export function doubleTapGuard(
   const forget = () => (last.at = last.heard = Number.NEGATIVE_INFINITY);
   const isSoon = (event: MouseEvent) =>
     Math.min(event.timeStamp - last.at, performance.now() - last.heard) < DOUBLE_TAP_MS;
-  /** A button that goes away under the finger gives no click, and the gesture goes on through it. */
-  const pressed = (event: PointerEvent) => {
+  /**
+   * A button that goes away under the finger gives no click, and the gesture goes on through
+   * it: its release stands for the click.
+   */
+  const touched = (event: PointerEvent) => {
     if (!isNear(event, last) || !isSoon(event)) forget();
     else Object.assign(last, { at: event.timeStamp, heard: performance.now() });
   };
   if (getCurrentScope()) {
-    window.addEventListener('pointerdown', pressed, true);
+    window.addEventListener('pointerdown', touched, true);
+    window.addEventListener('pointerup', touched, true);
     window.addEventListener('keydown', forget, true);
     onScopeDispose(() => {
-      window.removeEventListener('pointerdown', pressed, true);
+      window.removeEventListener('pointerdown', touched, true);
+      window.removeEventListener('pointerup', touched, true);
       window.removeEventListener('keydown', forget, true);
     });
   }

@@ -119,6 +119,18 @@ describe('what is not one gesture', () => {
     expect(second(guard)).toBe(true);
   });
 
+  it('is counted from the release of such a tap, as from a click', () => {
+    const guard = guarding();
+    first(guard);
+    const at = { clientX: 300, clientY: 20 };
+    now += 100;
+    window.dispatchEvent(new PointerEvent('pointerdown', at));
+    now += 300;
+    window.dispatchEvent(new PointerEvent('pointerup', at));
+    now += 200;
+    expect(second(guard)).toBe(false);
+  });
+
   it('is not one with a tap that came later and had no click either', () => {
     const guard = guarding();
     first(guard);
