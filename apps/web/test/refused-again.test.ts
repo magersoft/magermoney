@@ -9,6 +9,7 @@ import TransferSheet from '../src/modules/transfers/ui/TransferSheet.vue';
 import { UnsavedNotice } from '../src/modules/unsaved/index.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import ru from '../src/locales/ru.json';
+import refusals from '../src/locales/unsaved.ru.json';
 import { UNSAVED_KEY, unsavedWrites, type UnsavedWrite } from '../src/shared/api/unsaved-writes.js';
 import { OWNER_KEY } from '../src/shared/api/use-api.js';
 import { clearClientCaches } from '../src/shared/cache/client-caches.js';
@@ -360,7 +361,7 @@ describe('the writes the server refused, put right one after another', () => {
     await act('w1', 'retry');
     expect(server.rows(kind.path)).toHaveLength(1);
     expect(body().get('[data-testid="unsaved-row-w1"]').text()).toContain(
-      ru.unsaved.reason.savedOtherwise,
+      refusals.unsaved.reason.savedOtherwise,
     );
 
     await act('w1', 'fix');

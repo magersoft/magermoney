@@ -28,7 +28,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { RefusedSpend } from '@/modules/plan';
 import { sendUnsaved } from '@/shared/api/unsaved-writes';
-import { useI18n } from 'vue-i18n';
+import { useUnsavedWords } from './unsaved-words';
 import {
   Button,
   Sheet,
@@ -59,7 +59,7 @@ const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ 'update:open': [open: boolean]; fix: [row: UnsavedRow] }>();
 
 const qc = useQueryClient();
-const { t, locale } = useI18n();
+const { t, locale } = useUnsavedWords();
 const uiLocale = computed(() => locale.value as DateLocale);
 const { toast } = useToast();
 const currencies = useCurrencies();

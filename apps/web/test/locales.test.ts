@@ -1,3 +1,5 @@
+import enUnsaved from '../src/locales/unsaved.en.json';
+import ruUnsaved from '../src/locales/unsaved.ru.json';
 import enDistribute from '../src/locales/distribute.en.json';
 import ruDistribute from '../src/locales/distribute.ru.json';
 import enPurchase from '../src/locales/purchase.en.json';
@@ -28,6 +30,11 @@ type Dictionary = { [key: string]: string | Dictionary };
 // screens that name them (`useCountryWords`), not with the entry.
 const ru = {
   ...ruEntry,
+  unsaved: {
+    ...ruEntry.unsaved,
+    ...ruUnsaved.unsaved,
+    reason: { ...ruEntry.unsaved.reason, ...ruUnsaved.unsaved.reason },
+  },
   ...ruHistory,
   ...ruPurchase,
   ...ruDistribute,
@@ -39,6 +46,11 @@ const ru = {
 };
 const en = {
   ...enEntry,
+  unsaved: {
+    ...enEntry.unsaved,
+    ...enUnsaved.unsaved,
+    reason: { ...enEntry.unsaved.reason, ...enUnsaved.unsaved.reason },
+  },
   ...enHistory,
   ...enPurchase,
   ...enDistribute,
@@ -107,6 +119,17 @@ function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: s
 }
 
 describe('locale messages', () => {
+  it.each([ruEntry, enEntry])(
+    'keeps the notice and fallback available before the refused list loads',
+    ({ unsaved }) => {
+      expect(unsaved.notice).toBeTruthy();
+      expect(unsaved.failed).toBeTruthy();
+      expect(unsaved.reason.readOnlySpend).toBeTruthy();
+      expect(unsaved).not.toHaveProperty('moved');
+      expect(unsaved).not.toHaveProperty('kind');
+    },
+  );
+
   it.each([
     { label: 'application dictionaries', messages: { ru, en } },
     {

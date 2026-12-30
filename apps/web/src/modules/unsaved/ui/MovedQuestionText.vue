@@ -7,7 +7,7 @@
  * hidden: how many lines there are says something of the money too.
  */
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useUnsavedWords } from './unsaved-words';
 import { formatDay, formatTime, type DateLocale } from '@/shared/dates/format';
 import { localDay, todayIso } from '@/shared/dates/today';
 import AmountText from '@/shared/money/AmountText.vue';
@@ -22,7 +22,7 @@ const { question, madeAt, money } = defineProps<{
     look?: { flow?: 'in'; signed?: boolean },
   ) => string;
 }>();
-const { t, locale } = useI18n();
+const { t, locale } = useUnsavedWords();
 const uiLocale = computed(() => locale.value as DateLocale);
 
 const sentenceTime = (iso: string) => {

@@ -5,6 +5,7 @@ import { h } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ru from '../src/locales/ru.json';
+import refusals from '../src/locales/unsaved.ru.json';
 import { ruPlural } from '../src/app/i18n.js';
 import { registerOfflineWrites } from '../src/app/offline-writes.js';
 import { defaultQueryOptions } from '../src/app/query.js';
@@ -283,7 +284,7 @@ describe('a record the list on the device does not know', () => {
   const problem = (kind: string) =>
     body().find(`[data-testid="unsaved-${kind === 'an inflow' ? 'sources' : 'accounts'}-problem"]`);
   const saysGone = () =>
-    Object.values(ru.unsaved.gone).some((words) => row('w').text().includes(words));
+    Object.values(refusals.unsaved.gone).some((words) => row('w').text().includes(words));
 
   /** The list is open over an old answer; the test gives the next one, to every try there is. */
   async function openOver(kind: keyof typeof KINDS, saved = [acc(RUB_ACC, 'RUB')]) {
@@ -541,8 +542,8 @@ describe('an edit of a record that was changed elsewhere (ADR 0031)', () => {
     expect(plain(card.get('[data-testid="changed-now"]').text())).toContain('7 654 321');
     expect(plain(card.get('[data-testid="changed-mine"]').text())).toContain('1 234 567');
     expect(card.findAll('dt').map((dt) => dt.text())).toEqual(['Сейчас', 'Было']);
-    expect(action('w-delete', 'retry').text()).toBe(ru.unsaved.action.delete);
-    expect(action('w-delete', 'dismiss').text()).toBe(ru.unsaved.action.keep);
+    expect(action('w-delete', 'retry').text()).toBe(refusals.unsaved.action.delete);
+    expect(action('w-delete', 'dismiss').text()).toBe(refusals.unsaved.action.keep);
   });
 
   it('is deleted over the value they were shown', async () => {
@@ -610,7 +611,7 @@ describe('the notice of writes that were not saved', () => {
 
     expect(sheet().exists()).toBe(true);
     const made = row('w-balance');
-    expect(made.text()).toContain(ru.unsaved.kind.balanceRecord);
+    expect(made.text()).toContain(refusals.unsaved.kind.balanceRecord);
     expect(made.text()).toContain('Acc RUB');
     expect(made.text()).toContain(formatMoney('1520.40', 'RUB', 'ru'));
     expect(made.text()).toContain(ru.errors.recordedBeforePrevious);
@@ -618,14 +619,14 @@ describe('the notice of writes that were not saved', () => {
     expect(action('w-balance', 'retry').exists()).toBe(true);
 
     const removal = row('w-removal');
-    expect(removal.text()).toContain(ru.unsaved.kind.transferDelete);
+    expect(removal.text()).toContain(refusals.unsaved.kind.transferDelete);
     expect(removal.text()).toContain(ru.errors.transferNotLatest);
     expect(action('w-removal', 'fix').exists()).toBe(false);
     expect(action('w-removal', 'retry').exists()).toBe(true);
 
     const old = row('w-old');
-    expect(old.text()).toContain(ru.unsaved.kind.unknown);
-    expect(old.text()).toContain(ru.unsaved.reason.unreplayable);
+    expect(old.text()).toContain(refusals.unsaved.kind.unknown);
+    expect(old.text()).toContain(refusals.unsaved.reason.unreplayable);
     expect(old.text()).not.toContain('777');
     expect(action('w-old', 'fix').exists()).toBe(false);
     expect(action('w-old', 'retry').exists()).toBe(false);
@@ -694,8 +695,8 @@ describe('the notice of writes that were not saved', () => {
     const { qc } = await openApp([onGone], fetch);
     await openList();
 
-    expect(row('w-balance').text()).toContain(ru.unsaved.gone.account);
-    expect(row('w-balance').text()).not.toContain(ru.unsaved.reason.notFound);
+    expect(row('w-balance').text()).toContain(refusals.unsaved.gone.account);
+    expect(row('w-balance').text()).not.toContain(refusals.unsaved.reason.notFound);
 
     await action('w-balance', 'retry').trigger('click');
     await until(() => unsavedWrites(qc)[0]?.refusedAt !== onGone.refusedAt, 'the refusal');
@@ -704,7 +705,7 @@ describe('the notice of writes that were not saved', () => {
       'the announcement',
     );
     expect(body().get('[data-testid="unsaved-announce"]').text()).toContain(
-      ru.unsaved.gone.account,
+      refusals.unsaved.gone.account,
     );
   });
 
@@ -1036,7 +1037,7 @@ describe('a write that came late over a balance', () => {
     expect(text).toContain(rub('50', { signed: true }));
     expect(text).toContain('Вы уже учли эту операцию, когда вводили остаток?');
     /* The words that stand alone while amounts are hidden are not said twice. */
-    expect(text).not.toContain(ru.unsaved.moved.balance);
+    expect(text).not.toContain(refusals.unsaved.moved.balance);
     expect(plain(button('typed').text())).toBe(`Да, записать ${rub('300')}`);
     expect(plain(button('together').text())).toBe(`Нет, записать ${rub('350')}`);
     expect(button('dismiss').text()).toBe('Не записывать');
@@ -1062,7 +1063,7 @@ describe('a write that came late over a balance', () => {
     await openList();
     const text = plain(row('w-balance').text());
     expect(text).toContain('Перевод со счёта «Копилка», исправлен');
-    expect(text).toContain(`${ru.unsaved.moved.now}${rub('950')}`);
+    expect(text).toContain(`${refusals.unsaved.moved.now}${rub('950')}`);
     expect(button('together').exists()).toBe(false);
     expect(plain(button('typed').text())).toBe(`Да, записать ${rub('300')}`);
     await button('enter').trigger('click');
@@ -1079,7 +1080,7 @@ describe('a write that came late over a balance', () => {
     const text = plain(row('w-transfer').text());
     expect(text).toContain('вы записали перевод. После этого остаток ввели заново:');
     expect(text).toContain(rub('700'));
-    expect(text).toContain(`${ru.unsaved.moved.withTransfer}${rub('750')}`);
+    expect(text).toContain(`${refusals.unsaved.moved.withTransfer}${rub('750')}`);
     expect(text).toContain('Перевод уже учтён в этом остатке?');
     expect(text).toContain('остаток заново не вводили');
     /* «Yes» comes first, as on the other cards. */
@@ -1115,7 +1116,7 @@ describe('a write that came late over a balance', () => {
       await openApp([write], fetch);
       await openList();
       expect(leaks(document, ['1234567', '7654321'])).toEqual([]);
-      expect(row('w-balance').text()).toContain(ru.unsaved.moved.balance);
+      expect(row('w-balance').text()).toContain(refusals.unsaved.moved.balance);
       expect(row('w-balance').text()).not.toContain('Копилка');
       expect(body().find('[data-testid="moved-operation"]').exists()).toBe(false);
       expect(button('together').exists()).toBe(false);
