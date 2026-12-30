@@ -765,6 +765,9 @@ for (const [currency, before, after, delta] of [
       await page.getByTestId('quick-add').click();
       await amount(page).fill(after);
       await save(page).click();
+      // Cross-currency rows appear disabled until the rates arrive. Enter
+      // would otherwise go to the sheet title while it still has focus.
+      await expect(choose(page)).toBeEnabled();
       await choose(page).press('Enter');
       const input = field(page);
       await expect.poll(async () => (await input.inputValue()).replace(/\s/g, '')).toBe(delta);
