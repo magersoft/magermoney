@@ -123,3 +123,72 @@ it('retries a broken cache body and catches a broken network body before sending
   expect(read).toHaveBeenCalledTimes(2);
   expect(network).toHaveBeenCalledOnce();
 });
+
+const stalled = () => new Promise<Response>(() => {});
+const slow = (ms: number) =>
+  new Promise<Response>((resolve) => setTimeout(() => resolve(new Response('local')), ms));
+
+for (const path of ['index.html', 'assets/entry.js', 'assets/main.css']) {
+  it.each([2000, 4000])(
+    'keeps the first read of ' + path + ' alive for %i ms offline',
+    async (ms) => {
+      read.mockImplementationOnce(() => slow(ms)).mockImplementation(stalled);
+      network.mockRejectedValue(failed);
+      const received = vi.fn();
+      void serveShell(new URL(path, index).href, path === 'index.html').then(received);
+      await vi.advanceTimersByTimeAsync(ms);
+      expect(received).toHaveBeenCalledOnce();
+      expect(await received.mock.calls[0]![0].text()).toBe('local');
+      expect(read).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(network).toHaveBeenCalledTimes(ms === 2000 ? 0 : 1);
+    },
+  );
+}
+
+it('accepts a slow second read after the first read and network have failed', async () => {
+  read.mockRejectedValueOnce(failed).mockImplementation(() => slow(4000));
+  network.mockRejectedValue(failed);
+  const reply = serveShell(index, true);
+  await vi.advanceTimersByTimeAsync(4100);
+  expect(await (await reply).text()).toBe('local');
+});
+
+it('stops a silent network five seconds after the request starts', async () => {
+  read.mockRejectedValue(failed);
+  const aborted = vi.fn();
+  network.mockImplementation(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          aborted();
+          reject(failed);
+        });
+      }),
+  );
+  const received = vi.fn();
+  void serveShell(index, true).then(received);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(network).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(aborted).not.toHaveBeenCalled();
+  expect(received).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(aborted).toHaveBeenCalledOnce();
+  expect(received).toHaveBeenCalledOnce();
+  expect(received.mock.calls[0]![0].status).toBe(503);
+});
+
+it('offers a retry at nine seconds when neither cache read settles offline', async () => {
+  read.mockImplementation(stalled);
+  network.mockRejectedValue(failed);
+  const received = vi.fn();
+  void serveShell(index, true).then(received);
+  await vi.advanceTimersByTimeAsync(8999);
+  expect(received).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(received).toHaveBeenCalledOnce();
+  const response: Response = received.mock.calls[0]![0];
+  expect(response.status).toBe(503);
+  expect(await response.text()).toMatch(/Повторить|Retry/);
+});

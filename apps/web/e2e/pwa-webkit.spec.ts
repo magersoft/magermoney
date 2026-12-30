@@ -305,3 +305,44 @@ test('after both shell reads fail offline the recovery link reopens the requeste
     site.close();
   }
 });
+
+for (const delay of [2000, 4000, 'stalled'] as const) {
+  test(`opening offline when the cache is slow (${delay})`, async ({ browser, environment }) => {
+    // At 2 s delay every file. At 4 s isolate the document from the page's own clock.
+    const fault = `
+      let armed = false;
+      self.addEventListener('fetch', e => {
+        if (e.request.mode === 'navigate') armed = true;
+      });
+      const match = Cache.prototype.match;
+      Cache.prototype.match = async function (request, options) {
+        const path = new URL(request.url || request, location.href).pathname;
+        if (armed && (path === '/index.html' || '${delay}' === '2000')) {
+          if ('${delay}' === 'stalled') return new Promise(() => {});
+          await new Promise(resolve => setTimeout(resolve, Number('${delay}')));
+        }
+        return match.call(this, request, options);
+      };
+    `;
+    const site = await workerProxy(environment.web, undefined, fault);
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+      site.stop();
+      const response = await page.goto('/', { timeout: 13_000 });
+      expect(response?.fromServiceWorker()).toBe(true);
+      if (delay === 'stalled') {
+        expect(response?.status()).toBe(503);
+        await expect(page.getByRole('link', { name: /Повторить|Retry/ })).toBeVisible();
+      } else {
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible({ timeout: 10_000 });
+      }
+    } finally {
+      await context.close();
+      site.close();
+    }
+  });
+}
