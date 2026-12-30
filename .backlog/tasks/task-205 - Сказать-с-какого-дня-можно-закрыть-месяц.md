@@ -1,11 +1,11 @@
 ---
 id: TASK-205
 title: Сказать, с какого дня можно закрыть месяц
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-30T01:05:52Z'
-updated_date: '2026-12-30T03:01:52Z'
+updated_date: '2026-12-30T04:03:00Z'
 labels:
   - web
   - domain
