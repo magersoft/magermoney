@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/vue-query';
 import { defineComponent, h, ref, type Component } from 'vue';
 import type { Router } from 'vue-router';
 import QuickActions from '../src/app/QuickActions.vue';
+import { RecurringExpense } from './fixtures/expense-sheet';
 import RecordBalanceSheet from '../src/modules/accounts/ui/RecordBalanceSheet.vue';
 import ValuationSheet from '../src/modules/assets/ui/ValuationSheet.vue';
 import ManualRateSheet from '../src/modules/rates/ui/ManualRateSheet.vue';
@@ -142,6 +143,7 @@ const KINDS: { kind: string; sheet?: Component; paths: string[]; fill: () => Pro
     },
     {
       kind: 'expense',
+      sheet: RecurringExpense,
       paths: ['/expenses'],
       fill: async () => {
         await control('expense-name').setValue('Аренда');

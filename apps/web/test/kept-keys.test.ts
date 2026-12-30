@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import type { Component } from 'vue';
 import type { Router } from 'vue-router';
 import QuickActions from '../src/app/QuickActions.vue';
+import { RecurringExpense } from './fixtures/expense-sheet';
 import ValuationSheet from '../src/modules/assets/ui/ValuationSheet.vue';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
 import GoalFormPage from '../src/modules/goals/ui/GoalFormPage.vue';
@@ -175,7 +176,7 @@ async function fill(kind: Kind, value = '10') {
   await amount().setValue(value);
 }
 const open = async (kind: Kind) => {
-  await mountSheet(QuickActions, { open: true });
+  await mountSheet(kind.kind === 'expense' ? RecurringExpense : QuickActions, { open: true });
   await fill(kind);
 };
 async function openAgain() {
@@ -220,7 +221,7 @@ describe('an expense in a category that is not there yet', () => {
   });
 });
 
-describe.each(KINDS)('the «+» closed after a lost answer and opened again: $kind', (kind) => {
+describe.each(KINDS)('a sheet closed after a lost answer and opened again: $kind', (kind) => {
   async function lostAndOpenedAgain() {
     await open(kind);
     lose(kind.path);

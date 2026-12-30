@@ -51,7 +51,7 @@ it('warns about the list, keeps the writes and retries when the list is reopened
   }
 });
 
-it.each(['expense', 'transfer', 'inflow'] as const)(
+it.each(['spend', 'transfer', 'inflow'] as const)(
   'names the missing %s form and offers a reload after ten seconds',
   async (kind) => {
     request.mockReset().mockImplementation(() => new Promise(() => {}));
