@@ -643,10 +643,23 @@ describe('DashboardPage', () => {
     );
   });
   describe('the vessel', () => {
+    it('names missing rates in the plan even before the first close', async () => {
+      rateRows = [];
+      const w = await open({
+        ...month,
+        snapshots: [],
+        budgets: [{ ...groceries, currency: 'EUR', name: 'Books' }],
+        expenses: [rent, { ...rent, id: groceries.id, currency: 'EUR', name: 'Music' }],
+      });
+      expect(w.get('[data-testid="dash-vessel"]').attributes('data-reason')).toBe('no-close');
+      expect(at(w, 'vessel-omitted')).toMatch(/Нет курса.*Music.*Books/);
+    });
+
     it('says what is free of the plan, until when and by which balances', async () => {
       const w = await open(kept);
       const card = w.get('[data-testid="dash-vessel"]');
       expect(card.attributes('data-state')).toBe('ok');
+      expect(card.find('[data-testid="vessel-omitted"]').exists()).toBe(false);
       expect(at(w, 'capital-total')).toContain('950,00');
       expect(norm(card.get('h2').text())).toBe('Свободно до 10 октября');
       /* 810 planned, 50 gone, 500 of rent ahead. */

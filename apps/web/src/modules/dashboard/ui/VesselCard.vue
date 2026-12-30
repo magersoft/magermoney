@@ -87,6 +87,11 @@ const PILL: Record<VesselState, { icon: Component; tone: string }> = {
 const why = computed(() =>
   view.value.kind === 'plan' && progress.kind === 'plan' ? progress.why : null,
 );
+const omitted = computed(() =>
+  why.value && progress.kind === 'plan'
+    ? progress.unconvertible.map((item) => item.name).join(', ')
+    : '',
+);
 const named = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? '').join(', ');
 /** Written already, and only the server has not got it: asked for again, it would be there twice. */
 const inflowUnsaved = useUnsavedInflow();
@@ -304,6 +309,13 @@ const paceAmount = computed(() => {
       </template>
     </p>
 
+    <p
+      v-if="omitted"
+      class="text-sm text-muted-foreground wrap-anywhere"
+      data-testid="vessel-omitted"
+    >
+      {{ t('dashboard.unconvertible', { codes: omitted }) }}
+    </p>
     <p v-if="opens" class="text-sm text-muted-foreground" data-testid="vessel-opens">
       {{ opens }}
     </p>
