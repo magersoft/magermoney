@@ -12,6 +12,8 @@ export const deleteAccount =
     deps.uow(async (repos) => {
       const [row] = await repos.accounts.lock(userId, [id]);
       if (!row) return err(new NotFoundError('account'));
+      if (await repos.spends.has(userId, id))
+        return err(new ConflictError('account_has_spends', 'Archive the account instead'));
       const outcome = await repos.accounts.delete(userId, id);
       if (outcome === 'not_found') return err(new NotFoundError('account'));
       if (outcome === 'has_transfers')

@@ -55,6 +55,13 @@ export const disconnectCurrency =
         );
 
       const usage = await repos.userCurrencies.usage(userId, code);
+      const spends = await repos.spends.currencyCount(userId, code);
+      if (spends)
+        return err(
+          new ConflictError('CURRENCY_IN_USE', 'Currency used by spends', {
+            usage: { ...usage, spends },
+          }),
+        );
       const where = describe(usage);
       if (where)
         return err(

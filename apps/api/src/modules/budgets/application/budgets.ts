@@ -1,9 +1,14 @@
 import { err, ok, type Result } from 'neverthrow';
-import { UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
-import type { BudgetDto, BudgetInput, UpdateBudgetInput } from '@magermoney/contracts';
+import { Decimal, UnknownCurrencyError, type Clock, type CurrencyLookup } from '@magermoney/domain';
+import type {
+  BudgetSpends,
+  BudgetDto,
+  BudgetInput,
+  UpdateBudgetInput,
+} from '@magermoney/contracts';
 import type { Repos } from '../../../app.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
-import { NotFoundError, ValidationError } from '../../../shared/errors/http.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { enterCurrency } from '../../currencies/application/enter-currency.js';
 import type { BudgetPatch, NewBudget } from './budget-repository.js';
 import { toBudgetDto } from './dto.js';
@@ -15,7 +20,7 @@ export interface BudgetDeps {
   registry: CurrencyLookup;
   clock: Clock;
 }
-export type BudgetFailure = NotFoundError | ValidationError | UnknownCurrencyError;
+export type BudgetFailure = ConflictError | NotFoundError | ValidationError | UnknownCurrencyError;
 
 type BudgetShape = Pick<NewBudget, 'monthlyLimit' | 'currency' | 'activeFrom' | 'activeTo'>;
 
@@ -81,20 +86,40 @@ export const updateBudget =
           async () => (await repos.budgets.findById(userId, id))?.currency,
         );
         if (entered.isErr()) return err(entered.error);
+        await repos.budgets.hold(userId, [id]);
+        const held = await repos.budgets.findById(userId, id);
+        if (held?.spends?.count && held.currency !== patch.currency)
+          return err(
+            new ConflictError('budget_has_spends', 'The budget has spends', {
+              current: { ...toBudgetDto(held) },
+            }),
+          );
       }
       const row = await repos.budgets.update(userId, id, patch);
       return row ? ok(toBudgetDto(row)) : err(new NotFoundError('budget'));
     });
   };
 
-/**
- * Unconditional, because nothing refers to a budget: it is a limit, the app
- * records no spending against it (ADR 0019), and a closed month freezes its
- * planned outgo as a figure of its own rather than pointing at budgets.
- */
 export const deleteBudget =
   (deps: BudgetDeps) =>
-  async (userId: string, id: string): Promise<Result<void, NotFoundError>> =>
-    (await deps.repos.budgets.delete(userId, id))
-      ? ok(undefined)
-      : err(new NotFoundError('budget'));
+  (
+    user: string,
+    id: string,
+    seen?: BudgetSpends,
+  ): Promise<Result<void, NotFoundError | ConflictError>> =>
+    deps.uow(async (repos) => {
+      await repos.accounts.lockAll(user);
+      await repos.budgets.hold(user, [id]);
+      const budget = await repos.budgets.findById(user, id);
+      if (!budget) return err(new NotFoundError('budget'));
+      const total = budget.spends ?? { count: 0, total: '0' };
+      if ((seen?.count ?? 0) !== total.count || !new Decimal(seen?.total ?? '0').eq(total.total))
+        return err(
+          new ConflictError('budget_has_spends', 'Confirm the current spend total', {
+            current: { ...toBudgetDto(budget) },
+          }),
+        );
+      if (total.count) await repos.spends.detach(user, id);
+      await repos.budgets.delete(user, id);
+      return ok(undefined);
+    });

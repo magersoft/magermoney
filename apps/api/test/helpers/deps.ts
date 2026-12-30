@@ -57,6 +57,9 @@ export function memoryRepos(
     if (t) return t.fromAccountId === entry.accountId ? '-' + t.amountSent : t.amountReceived;
     return inflows.rows.find((i) => i.id === entry.inflowId)?.creditedAmount ?? '0';
   };
+  const spends = new MemorySpendRepository(balances);
+  const budgets = new MemoryBudgetRepository();
+  budgets.totals = (id) => spends.budgetTotal(id);
   const expenses = new MemoryExpenseRepository();
   const expenseCategories = new MemoryExpenseCategoryRepository(expenses);
   const valuations = new MemoryValuationRepository();
@@ -70,8 +73,8 @@ export function memoryRepos(
     inflows,
     expenseCategories,
     expenses,
-    budgets: new MemoryBudgetRepository(),
-    spends: new MemorySpendRepository(balances),
+    budgets,
+    spends,
     goals,
     assets: new MemoryAssetRepository(valuations),
     valuations,

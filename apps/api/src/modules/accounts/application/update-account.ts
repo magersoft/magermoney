@@ -28,6 +28,12 @@ export const updateAccount =
     input.goalIds || input.goalId !== undefined || input.currency !== undefined
       ? deps.uow(async (repos) => {
           await repos.accounts.lock(userId, [id]);
+          if (
+            input.currency !== undefined &&
+            input.currency !== (await repos.accounts.findById(userId, id))?.currency &&
+            (await repos.spends.has(userId, id))
+          )
+            return err(new ConflictError('account_has_spends', 'The account has spends'));
           return write({ ...deps, repos, uow: (fn) => fn(repos) })(userId, id, input);
         })
       : write(deps)(userId, id, input);

@@ -9,8 +9,11 @@ import type {
 
 export class MemoryBudgetRepository implements BudgetRepository {
   constructor(public rows: BudgetRow[] = []) {}
+  totals: (id: string) => { count: number; total: string } = () => ({ count: 0, total: '0' });
   private mine(userId: string) {
-    return this.rows.filter((r) => r.userId === userId);
+    return this.rows
+      .filter((r) => r.userId === userId)
+      .map((r) => Object.assign(r, { spends: this.totals(r.id) }));
   }
   async hold() {}
   async list(userId: string) {

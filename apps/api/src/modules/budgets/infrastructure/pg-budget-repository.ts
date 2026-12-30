@@ -8,6 +8,8 @@ import type {
 
 /** `active_from` / `active_to` are `date`: read them as text so no timezone can shift the day. */
 const COLS = `id, xmin::text as version, user_id, name, icon, monthly_limit::text as monthly_limit, currency,
+  (select json_build_object('count',count(*),'total',coalesce(sum(s.budget_amount),0)::text)
+     from spends s where s.user_id=budgets.user_id and s.budget_id=budgets.id) as spends,
   to_char(active_from, 'YYYY-MM-DD') as active_from, to_char(active_to, 'YYYY-MM-DD') as active_to`;
 
 const toColumns = (p: BudgetPatch): Record<string, unknown> => {

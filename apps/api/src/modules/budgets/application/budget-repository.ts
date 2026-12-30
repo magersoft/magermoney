@@ -1,4 +1,6 @@
+import type { BudgetSpends } from '@magermoney/contracts';
 export interface BudgetRow {
+  spends?: BudgetSpends;
   /** Which state of the row this is; the repository says it (ADR 0031). */
   version?: string | undefined;
   id: string;
@@ -10,11 +12,10 @@ export interface BudgetRow {
   activeFrom: string; // YYYY-MM-DD
   activeTo: string | null; // YYYY-MM-DD
 }
-export type NewBudget = Omit<BudgetRow, 'id' | 'version' | 'userId'>;
+export type NewBudget = Omit<BudgetRow, 'spends' | 'id' | 'version' | 'userId'>;
 export type BudgetPatch = Partial<NewBudget>;
 
 export interface BudgetRepository {
-  /** Includes ended budgets; ordered by name, then id. */
   hold(userId: string, ids: string[]): Promise<void>;
   list(userId: string): Promise<BudgetRow[]>;
   findById(userId: string, id: string): Promise<BudgetRow | null>;

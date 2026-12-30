@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   BudgetDtoSchema,
+  BudgetSpendsSchema,
   BudgetInputSchema,
   IdempotencyKeyHeaderSchema,
   IdParamSchema,
@@ -101,13 +102,20 @@ export function budgetRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { id } = c.req.valid('param');
+      // Earlier clients send no body, sometimes with a JSON content type.
+      const text = await c.req.text();
+      const confirmation = z
+        .object({ spends: BudgetSpendsSchema.optional() })
+        .safeParse(text ? await c.req.json().catch(() => null) : {});
+      if (!confirmation.success)
+        return c.json({ code: 'VALIDATION', message: 'Invalid confirmation' }, 400);
       return deleteOnce(c, deps, {
         record: `budgets/${id}`,
         read: async ({ repos }) => {
           const row = await repos.budgets.findById(c.var.userId, id);
           return row && toBudgetDto(row);
         },
-        run: (tx) => deleteBudget({ ...uc, ...tx })(c.var.userId, id),
+        run: (tx) => deleteBudget({ ...uc, ...tx })(c.var.userId, id, confirmation.data.spends),
       });
     },
   );

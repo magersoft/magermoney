@@ -164,3 +164,88 @@ it('a fallback deployment reads the journal and protects it with spend writes of
   );
   expect((await deps.repos.accounts.findById(uid, a.id))?.balance).toBe('1394.9');
 });
+
+type Person = Awaited<ReturnType<typeof fixture>>;
+async function budget(p: Person, name = 'Food', currency = p.a.currency) {
+  await deps.repos.userCurrencies.connect(p.uid, currency);
+  return deps.repos.budgets.insert(p.uid, {
+    currency,
+    monthlyLimit: '500',
+    activeFrom: '2026-01-01',
+    activeTo: null,
+    name,
+    icon: null,
+  });
+}
+it('A1–A3: a distribution is atomic, capped only at submission and replayed once', async () => {
+  const p = await fixture();
+  const b = await budget(p);
+  await p.create({ amount: '282.40', budgetId: b.id, way: 'counted' });
+  const entry = await p.balance('1292.90');
+  expect(entry.fell).toBe('120');
+  const good = { budgetId: b.id, amount: '80' };
+  const submit = (rows: object[], headers: Record<string, string>) =>
+    p.api('POST', '/spends/from-balance', { entry, spentOn: day, rows }, headers);
+  expect((await submit([good], {})).status).toBe(400);
+  expect((await submit([good, { ...good, amount: '40.01' }], key())).status).toBe(400);
+  expect((await submit([good, { budgetId: crypto.randomUUID(), amount: '1' }], key())).status).toBe(
+    404,
+  );
+  const headers = key();
+  const rows = await result<SpendDto[]>(submit([good], headers));
+  expect(await result(submit([good], headers))).toEqual(rows);
+  const totals = async () =>
+    (await result<{ spends: { total: string } }[]>(p.api('GET', '/budgets'), 200))[0]!.spends;
+  expect(await totals()).toEqual({ count: 2, total: '362.4' });
+  const s = rows[0]!;
+  const up = await result<SpendDto>(
+    p.api('PATCH', '/spends/' + s.id, { amount: '150' }, version(s)),
+    200,
+  );
+  expect(await totals()).toEqual({ count: 2, total: '432.4' });
+  expect((await p.account()).balance).toBe('1292.90');
+  expect((await p.api('DELETE', '/spends/' + up.id, {}, version(up))).status).toBe(204);
+  expect((await p.account()).balance).toBe('1292.90');
+});
+
+it('E1, E2: a changed count or total requires confirmation and detachment keeps the account intact', async () => {
+  const p = await fixture();
+  const b = await budget(p, 'Dining');
+  const path = '/budgets/' + b.id;
+  const remove = (count: number, total: string) =>
+    p.api('DELETE', path, { spends: { count, total } }, version(b));
+  for (let i = 0; i < 5; i++) await p.create({ amount: '30', budgetId: b.id });
+  const last = await p.create({ amount: '13.77', budgetId: b.id });
+  expect((await p.api('DELETE', path)).status).toBe(409);
+  expect((await remove(5, '163.77')).status).toBe(409);
+  await deps.repos.userCurrencies.connect(p.uid, 'EUR');
+  expect((await p.api('PATCH', path, { currency: 'EUR' })).status).toBe(409);
+  const changed = await p.edit(last, { amount: '20.77' });
+  expect(await result(remove(6, '163.77'), 409)).toMatchObject({
+    code: 'budget_has_spends',
+    current: { spends: { count: 6, total: '170.77' } },
+  });
+  const before = await p.account();
+  expect((await remove(6, '170.77')).status).toBe(204);
+  expect(await p.account()).toEqual(before);
+  const free = await result<SpendDto[]>(p.api('GET', '/spends?budgetId=none'), 200);
+  expect(free).toHaveLength(6);
+  expect(free.every((s) => s.budgetAmount === null && s.budgetId === null)).toBe(true);
+  expect(free.find((s) => s.id === last.id)?.knownAt).toBe(changed.knownAt);
+  expect((await p.api('DELETE', '/budgets/' + (await budget(p)).id)).status).toBe(204);
+});
+
+it('keeps an account and its currency even without an entry, and the currency typed on a spend', async () => {
+  const p = await fixture();
+  const empty = await deps.repos.accounts.create(p.uid, usd('Empty'));
+  await deps.repos.userCurrencies.connect(p.uid, 'EUR');
+  await sql`insert into spends(user_id,account_id,amount,currency,account_amount,way,spent_on)
+  values(${p.uid},${empty.id},1,'EUR',2,'counted',${day})`;
+  expect(await result(p.api('DELETE', '/accounts/' + empty.id), 409)).toMatchObject({
+    code: 'account_has_spends',
+  });
+  expect((await p.api('PATCH', '/accounts/' + empty.id, { currency: 'EUR' })).status).toBe(409);
+  expect(await result(p.api('DELETE', '/me/currencies/EUR'), 409)).toMatchObject({
+    usage: { spends: 1 },
+  });
+});

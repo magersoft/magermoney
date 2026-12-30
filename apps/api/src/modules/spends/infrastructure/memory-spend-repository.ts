@@ -33,6 +33,13 @@ export class MemorySpendRepository implements SpendRepository {
   async find(user: string, id: string) {
     return this.mine(user).find((s) => s.id === id) ?? null;
   }
+  budgetTotal(id: string) {
+    const rows = [...this.rows.values()].flat().filter((s) => s.budgetId === id);
+    return {
+      count: rows.length,
+      total: rows.reduce((sum, s) => sum.plus(s.budgetAmount!), new Decimal(0)).toFixed(),
+    };
+  }
   async has(user: string, account: string) {
     return this.mine(user).some((s) => s.accountId === account);
   }
