@@ -282,6 +282,7 @@ async function undo() {
   if (early()) return;
   if (!revealFirst() || frozen.value || !online.value) return;
   const stop = hold.wait();
+  failure.value = undefined;
   undoing.value = true;
   try {
     const outcome = await shownLine.last.value.undo();

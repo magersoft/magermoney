@@ -233,6 +233,35 @@ for (const how of ['changed', 'deleted'] as const)
       expect(await model.list()).toHaveLength(how === 'deleted' ? 0 : 1);
     },
   );
+test('a repeated undo clears its refusal while the server is answering', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  const hold = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route('**/balances/*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    if (++attempts === 1)
+      return route.fulfill({ status: 409, json: { code: 'conflict', message: 'Conflict' } });
+    await hold.promise;
+    await route.continue();
+  });
+  await undo(page).click();
+  await expect(problem(page)).toContainText('Не удалось отменить');
+  await undo(page).click();
+  try {
+    await expect.poll(() => attempts).toBe(2);
+    await expect(problem(page)).toBeHidden();
+  } finally {
+    hold.resolve();
+  }
+  await expect(sheet(page)).toBeHidden();
+  expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1412.90');
+});
+
 for (const how of ['undo', 'protected', 'moved'] as const)
   test('undo the balance: ' + how, async ({ page, person, environment }) => {
     const model = await setup(person, environment.api);
