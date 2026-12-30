@@ -71,6 +71,32 @@ it('shows linked wallet balances at their own scale', async () => {
   wrapper.unmount();
 });
 
+it('comes with its accounts, not a moment before them', async () => {
+  let answer: () => void = () => undefined;
+  const { wrapper } = await mountAt(
+    GoalPage,
+    `/goals/${GOAL_ID}`,
+    apiOf((p) => {
+      if (p === '/me/currencies') return json([cur('USD')]);
+      if (p === '/goals') return json([goalDto({ version: '1' })]);
+      if (p === '/accounts')
+        return new Promise((resolve) => {
+          answer = () => resolve(json([acc(ACC_A, 'USD', { goalId: GOAL_ID })]));
+        });
+      return undefined;
+    }),
+  );
+  await settle();
+  expect(wrapper.find('[data-slot="skeleton"]').exists()).toBe(true);
+  expect(wrapper.find('[data-testid="goal-summary"]').exists()).toBe(false);
+  expect(wrapper.find('[data-testid="goal-delete"]').exists()).toBe(false);
+  answer();
+  await settle();
+  expect(wrapper.find('[data-testid="goal-funded"]').exists()).toBe(true);
+  expect(wrapper.find('[data-testid="goal-delete"]').exists()).toBe(true);
+  wrapper.unmount();
+});
+
 describe('deleting a goal', () => {
   it('is a button, and asks first, naming how many accounts it lets go', async () => {
     const { wrapper, writes } = await mountGoal([

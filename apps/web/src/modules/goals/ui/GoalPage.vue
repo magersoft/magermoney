@@ -8,7 +8,7 @@
  * the question a person is answering is "what pays for this", not "what is this
  * account for". Shared balances are shown in goal order.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { PencilIcon } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import type { GoalDto } from '@magermoney/contracts';
@@ -76,6 +76,23 @@ const {
 } = useReadRegion({
   keys: () => [ACCOUNTS_KEY],
 });
+/*
+ * The goal, its accounts and the rates are asked for together: the first to come alone would only
+ * move the page twice. It is waited for once. What stands on the page asks for the accounts again
+ * as it comes, and a page that went away for that would never stop asking.
+ */
+const arrived = ref(false);
+watch(
+  () =>
+    state.value !== 'loading' &&
+    (!goal.value ||
+      !!issue.value ||
+      !!progress.value ||
+      [ratesState.value, fundingState.value].some(hasReadProblem) ||
+      ![ratesState.value, fundingState.value].includes('loading')),
+  (now) => (arrived.value ||= now),
+  { immediate: true, flush: 'sync' },
+);
 const { update } = useUpdateAccount();
 const { archive, isPending: deleting } = useArchiveGoal();
 
@@ -157,7 +174,7 @@ async function deleteGoal(record: GoalDto) {
   <section class="flex flex-col gap-5 pb-8">
     <h1
       class="text-lg font-semibold tracking-[-0.01em] wrap-anywhere hyphens-auto md:text-2xl"
-      :class="fitsBar(goal?.name ?? '') && 'sr-only md:not-sr-only'"
+      :class="(!arrived || fitsBar(goal?.name ?? '')) && 'sr-only md:not-sr-only'"
     >
       {{ goal?.name ?? t('goals.detailTitle') }}
     </h1>
@@ -171,7 +188,7 @@ async function deleteGoal(record: GoalDto) {
       />
     </div>
 
-    <GoalSkeleton v-else-if="state === 'loading'" page />
+    <GoalSkeleton v-else-if="state === 'loading' || !arrived" page />
 
     <p v-else-if="missing" class="text-muted-foreground text-sm" data-testid="goal-missing">
       {{ t('goals.form.missing') }}
