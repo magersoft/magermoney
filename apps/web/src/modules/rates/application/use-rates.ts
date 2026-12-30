@@ -1,4 +1,4 @@
-import { computed, type ComputedRef } from 'vue';
+import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import type { RateDto } from '@magermoney/contracts';
 import { RateTable } from '@magermoney/domain';
@@ -18,7 +18,7 @@ export const ratesKey = (date?: string) => ['rates', date ?? null] as const;
  * added to the database converts the same day it appears.
  */
 export function useRates(
-  date?: string,
+  day?: MaybeRefOrGetter<string | undefined>,
   enabled: boolean | ComputedRef<boolean> = true,
 ): {
   table: ComputedRef<RateTable | undefined>;
@@ -34,12 +34,21 @@ export function useRates(
 } {
   const api = ratesApi(useApi());
   const registry = useCurrencyRegistry();
-  const query = useQuery({ queryKey: ratesKey(date), queryFn: () => api.list(date), enabled });
+  const query = useQuery(
+    computed(() => {
+      const date = toValue(day);
+      return { queryKey: ratesKey(date), queryFn: () => api.list(date), enabled: toValue(enabled) };
+    }),
+  );
 
   const table = computed(() => {
     const rates = query.data.value;
     if (!rates || registry.value.all().length === 0) return undefined;
-    return new RateTable(date ?? rates[0]?.date ?? todayIso(), rates.map(toRate), registry.value);
+    return new RateTable(
+      toValue(day) ?? rates[0]?.date ?? todayIso(),
+      rates.map(toRate),
+      registry.value,
+    );
   });
 
   return {
@@ -48,7 +57,7 @@ export function useRates(
     isError: computed(() => query.isError.value),
     isLoaded: computed(() => query.data.value !== undefined),
     refetch: () => void query.refetch(),
-    date: computed(() => table.value?.date ?? date ?? todayIso()),
+    date: computed(() => table.value?.date ?? toValue(day) ?? todayIso()),
     rows: computed(() => query.data.value ?? []),
   };
 }

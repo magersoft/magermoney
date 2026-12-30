@@ -920,6 +920,7 @@
   },
   "budgets": {
     "title": "Budgets",
+    "detailTitle": "Budget",
     "add": "Add budget",
     "unconvertible": "Excluded from the total because of missing rates: {names}",
     "categories": "Budget categories",
@@ -1590,7 +1591,11 @@
     "separateIncome": "Separate income can’t be primary or credited to an account. Choose another source for deposits.",
     "sourceHasCredits": "This source already has deposits in an account. Create another source to count income separately.",
     "paydayUndoConflict": "The income source changed, so we couldn’t undo this. Delete the receipt from the list.",
-    "paydayChanged": "The schedule changed. Check the pay date and try again."
+    "paydayChanged": "The schedule changed. Check the pay date and try again.",
+    "accountHasSpends": "Spends are recorded from this account. You can archive it.",
+    "balanceHasSpends": "Spends have changed since this balance. Correct its amount: it can’t be deleted.",
+    "budgetHasSpends": "This budget has spends, so its currency can’t change.",
+    "spendsReadOnly": "Spends are view-only right now. Try again later."
   },
   "offline": {
     "saved": "Saved on this device. We’ll send it as soon as we can.",

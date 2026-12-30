@@ -7,6 +7,7 @@ import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
 import CurrencySettings from '../src/modules/currencies/ui/CurrencySettings.vue';
 import ExpenseFormPage from '../src/modules/expenses/ui/ExpenseFormPage.vue';
+import SpendFormPage from '../src/modules/plan/ui/SpendFormPage.vue';
 import GoalPage from '../src/modules/goals/ui/GoalPage.vue';
 import GoalsSegment from '../src/modules/goals/ui/GoalsSegment.vue';
 import IncomeSourcePage from '../src/modules/income/ui/IncomeSourcePage.vue';
@@ -102,6 +103,30 @@ const EXPENSE = {
   screen: ExpenseFormPage,
   at: `/plan/expenses/${ID}/edit`,
   reads: { '/expenses': [expense] },
+};
+const spend = {
+  id: ID,
+  accountId: OTHER,
+  way: 'debit',
+  amount: '18',
+  currency: 'EUR',
+  accountAmount: '18',
+  budgetId: null,
+  budgetAmount: null,
+  spentOn: '2026-09-01',
+  note: null,
+  createdAt: '2026-09-01T10:00:00.000Z',
+  knownAt: '2026-09-01T10:00:00.000Z',
+  updatedAt: '2026-09-01T10:00:00.000Z',
+  version: '1',
+};
+const SPEND = {
+  screen: SpendFormPage,
+  at: `/plan/spends/${ID}/edit`,
+  reads: {
+    '/spends?limit=200': { items: [spend], next: null },
+    '/accounts': [acc(OTHER, 'EUR', { version: '1' })],
+  },
 };
 const SOURCE = {
   screen: IncomeSourcePage,
@@ -201,10 +226,12 @@ const inMenu = (word: string) => async () => {
     .click();
   await settle();
 };
-const save = (field: string) => async () => {
-  await at(field).get('input').setValue('Other');
-  await page().get('form').trigger('submit');
-};
+const save =
+  (field: string, value = 'Other') =>
+  async () => {
+    await at(field).get('input').setValue(value);
+    await page().get('form').trigger('submit');
+  };
 
 const CASES: Case[] = [
   {
@@ -252,6 +279,22 @@ const CASES: Case[] = [
     pressed: 'expense-delete',
     says: 'Удаляем…',
     press: asks('expense-delete'),
+  },
+  {
+    what: 'saving a spend',
+    on: SPEND,
+    all: ['form-submit', 'spend-delete'],
+    pressed: 'form-submit',
+    says: 'Сохраняем…',
+    press: save('spend-amount', '20'),
+  },
+  {
+    what: 'deleting a spend',
+    on: SPEND,
+    all: ['form-submit', 'spend-delete'],
+    pressed: 'spend-delete',
+    says: 'Удаляем…',
+    press: asks('spend-delete'),
   },
   {
     what: 'ending a source',

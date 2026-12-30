@@ -12,23 +12,21 @@
     "row": "{name}, {left} left of {limit}",
     "rowOver": "{name}, over by {left}, limit {limit}",
     "loose": "Spends without a budget",
-    "looseRow": "Spends without a budget, {amount} since {date}",
     "notLoaded": "Spends didn’t load",
     "late": "{month} isn’t closed, and the spends here already cover {n} day. Close it and the limits start again. | {month} isn’t closed, and the spends here already cover {n} days. Close it and the limits start again.",
     "page": {
       "recorded": "recorded {amount} of {limit}",
-      "recordedOnly": "recorded {amount}",
       "limit": "Monthly limit",
-      "starts": "Starts {date}",
-      "ended": "Ended {date}",
       "none": "No spends yet",
       "now": "This month",
       "past": "Earlier",
       "more": "Show {n} more | Show {n} more",
       "edit": "Edit budget",
-      "notFound": "Budget not found. It was probably deleted.",
       "fromBalance": "from a balance",
-      "fromBudget": "{amount} from the budget"
+      "fromBudget": "{amount} from the budget",
+      "left": "Left",
+      "change": "Edit",
+      "over": "Over the limit"
     },
     "form": {
       "title": "Edit spend",
@@ -54,9 +52,11 @@
       "debit": "Not yet, becomes {to}",
       "countedOnly": "Already taken",
       "debitOnly": "Not yet",
-      "online": "You need a connection",
       "moved": "The account balance has changed. Check what it becomes and save again.",
-      "movedDelete": "The account balance has changed."
+      "movedDelete": "The account balance has changed.",
+      "tooSmall": "The amount is too small for the currency of the account or the budget",
+      "starts": "“{name}” starts {date}",
+      "ended": "“{name}” ended {date}"
     },
     "way": {
       "debit": "not taken yet",

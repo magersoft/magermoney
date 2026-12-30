@@ -22,6 +22,8 @@ const TOGETHER: readonly (readonly string[])[] = [
   ['paidThrough', 'payDays'],
   ['separate', 'isPrimary', 'defaultAccountId'],
   ['purchasePrice', 'currency'],
+  /* Whether it had been taken is asked about that day, and the day decides it (ADR 0040). */
+  ['spentOn', 'way'],
   ['period', 'billingDay', 'billingMonth'],
   /* Each of a card's fields is of a card; one of them has nothing to do with another. */
   ['kind', 'cardType'],

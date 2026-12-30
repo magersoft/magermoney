@@ -96,10 +96,28 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'budgets.form.createTitle' },
   },
   {
+    path: '/plan/budgets/none',
+    name: 'spends-without-budget',
+    component: () => import('@/modules/plan').then((m) => m.LooseSpendsPage),
+    meta: { title: 'budgets.title' },
+  },
+  {
+    path: '/plan/budgets/:id',
+    name: 'budget',
+    component: () => import('@/modules/plan').then((m) => m.BudgetPage),
+    meta: { title: 'budgets.detailTitle' },
+  },
+  {
     path: '/plan/budgets/:id/edit',
     name: 'budget-edit',
     component: () => import('@/modules/budgets').then((m) => m.BudgetFormPage),
     meta: { title: 'budgets.form.editTitle' },
+  },
+  {
+    path: '/plan/spends/:id/edit',
+    name: 'spend-edit',
+    component: () => import('@/modules/plan').then((m) => m.SpendFormPage),
+    meta: { title: 'write.kind.spend' },
   },
   {
     path: '/goals',

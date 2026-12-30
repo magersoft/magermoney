@@ -13,6 +13,7 @@ import { ChevronRightIcon } from '@lucide/vue';
 import type { Budget, BudgetSpending } from '@magermoney/domain';
 import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatOwnMoney } from '@/shared/money/format';
+import LimitBar from './LimitBar.vue';
 import { useSpendWords } from './spend-words';
 
 const { budget, spending } = defineProps<{
@@ -25,12 +26,6 @@ const { t, locale } = useSpendWords();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 const over = computed(() => !amountsHidden() && !!spending?.over);
-/** A float, for drawing only (ADR 0001). */
-const share = computed(() => {
-  if (!spending || amountsHidden()) return null;
-  const limit = budget.monthlyLimit.amount;
-  return limit.isZero() ? 1 : Math.min(1, spending.recorded.amount.div(limit).toNumber());
-});
 const money = (of: BudgetSpending['left'], spoken = false) =>
   formatOwnMoney(of, amountLocale.value, { spoken });
 /** What is over the limit, without the minus: the word says it. */
@@ -83,18 +78,7 @@ const said = computed(() => {
           <span v-if="over" class="text-xs text-negative">{{ t('spends.over') }}</span>
         </span>
       </span>
-      <span
-        v-if="share !== null"
-        aria-hidden="true"
-        class="block h-1.5 overflow-hidden rounded-full bg-surface-sunken"
-        data-testid="budget-bar"
-      >
-        <span
-          class="block h-full origin-left rounded-full"
-          :class="over ? 'bg-negative' : 'bg-primary'"
-          :style="{ transform: `scaleX(${share})` }"
-        />
-      </span>
+      <LimitBar v-if="spending" :budget="budget" :spending="spending" />
     </span>
     <ChevronRightIcon aria-hidden="true" class="size-[20px] shrink-0 text-muted-foreground" />
   </RouterLink>

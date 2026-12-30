@@ -1,7 +1,7 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
-import { useAccounts } from '@/modules/accounts';
+import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi } from '../infrastructure/spends-api';
@@ -9,8 +9,11 @@ import { listedSpend, spendKey, spendsUnderKey } from './spend-lists';
 
 /** Whether the server may have any: an answer of the accounts that does not say may hide some. */
 function useSome() {
-  const { accounts } = useAccounts();
+  const { accounts, isLoaded, isLoading } = useAccounts();
   return {
+    /** Until the accounts are here, nobody knows whether there are any. */
+    isLoaded,
+    isLoading,
     some: computed(() => accounts.value.some((a) => a.hasSpends !== false)),
     sure: computed(() => accounts.value.some((a) => a.hasSpends)),
   };
@@ -29,7 +32,7 @@ export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
 } {
   const api = spendsApi(useApi());
   const client = useQueryClient();
-  const { some, sure } = useSome();
+  const { some, sure, isLoaded, isLoading } = useSome();
   const key = () => spendsUnderKey(toValue(budgetId));
   const query = useQuery(
     computed(() => {
@@ -42,15 +45,19 @@ export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
     }),
   );
   return {
-    spends: computed(() => (some.value ? query.data.value : [])),
+    spends: computed(() => {
+      if (!isLoaded.value) return undefined;
+      return some.value ? query.data.value : [];
+    }),
     isLoading: computed(
       () =>
-        some.value &&
-        query.isPending.value &&
-        query.fetchStatus.value !== 'paused' &&
-        !isLateAt(client, key()),
+        (isLoading.value && !isLateAt(client, ACCOUNTS_KEY)) ||
+        (some.value &&
+          query.isPending.value &&
+          query.fetchStatus.value !== 'paused' &&
+          !isLateAt(client, key())),
     ),
-    keys: () => (some.value ? [key()] : []),
+    keys: () => [ACCOUNTS_KEY, ...(some.value ? [key()] : [])],
   };
 }
 

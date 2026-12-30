@@ -118,6 +118,7 @@ const LABELS: Readonly<Record<string, string>> = {
   creditedAmount: 'inflows.credited',
   receivedOn: 'inflows.date',
   spentOn: 'inflows.date',
+  way: 'spends.form.way',
   budgetId: 'write.kind.budget',
   realisedRateToUsd: 'inflows.usdRate',
   balance: 'write.kind.balance',
@@ -145,6 +146,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
   avatarColor: 'settings.profile.avatar.colors',
   country: 'country',
   period: 'expenses.period',
+  way: 'spends.way',
   locale: 'settings.language',
 };
 /** What an amount of this record does, as its row says it («Цвет суммы», direction.md). The rest lies, or is moved. */

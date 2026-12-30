@@ -109,6 +109,7 @@ export const backShown = (path: string): 'always' | 'phone' | 'never' => {
 const SEGMENTS: readonly (readonly [owns: string, to: string])[] = [
   ['/plan/expenses/', '/plan?tab=expenses'],
   ['/plan/budgets/', '/plan?tab=budgets'],
+  ['/plan/spends/', '/plan?tab=budgets'],
   ['/results/income', '/goals?tab=results'],
   ['/assets/', '/goals?tab=assets'],
 ];
