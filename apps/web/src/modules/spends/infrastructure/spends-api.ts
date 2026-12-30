@@ -31,6 +31,12 @@ export const NO_BUDGET = 'none';
 /** As many as the API gives at once. */
 const SPENDS_PAGE = 200;
 
+export interface SpendList {
+  startedAt: number;
+  items: SpendDto[];
+}
+let lastStart = 0;
+
 /**
  * A refusal is about the Spend, changed elsewhere, or about its Account: the balance the
  * promise was worked out from is another one by now.
@@ -85,8 +91,11 @@ export const spendsApi = (client: ApiClient) => {
      * All of them, newest first: a part of the list would pass for the whole of it.
      * `some`: the server has said that there are some.
      */
-    all: (asked: SpendsSince | SpendsUnder, some: boolean): Promise<SpendDto[]> =>
-      read({ ...asked }, some),
+    all: async (asked: SpendsSince | SpendsUnder, some: boolean): Promise<SpendList> => {
+      // Date the whole list before page one, ordering even reads in the same millisecond.
+      lastStart = Math.max(Date.now(), lastStart + 1);
+      return { startedAt: lastStart, items: await read({ ...asked }, some) };
+    },
     /** One by its id. The server has no address for it, so the list is read until it is there. */
     one: async (id: string): Promise<SpendDto | null> => {
       const is = (s: SpendDto) => s.id === id;

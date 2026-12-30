@@ -4,7 +4,12 @@ import type { SpendDto } from '@magermoney/contracts';
 import { addDays, type IsoDate } from '@magermoney/domain';
 import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { isReplayed } from '@/shared/api/replayed';
-import { NO_BUDGET, type SpendsSince, type SpendsUnder } from '../infrastructure/spends-api';
+import {
+  NO_BUDGET,
+  type SpendList,
+  type SpendsSince,
+  type SpendsUnder,
+} from '../infrastructure/spends-api';
 
 /**
  * Under the key of the accounts, so that whatever reads the balances again reads the
@@ -41,15 +46,27 @@ const lists = (client: QueryClient) =>
     .getQueryCache()
     .findAll({ queryKey: SPENDS_KEY, predicate: (q) => q.queryKey[2] !== 'one' });
 
+/** Earlier releases cached just the rows. */
+type Cached = SpendList | SpendDto[];
+export function startedAt({ state }: Query): number {
+  const data = state.data as Cached | undefined;
+  return Array.isArray(data) ? 0 : (data?.startedAt ?? 0);
+}
+
 /** A list is as old as its last reading, whatever is written into it: which one is the later goes by that. */
 const write = (
   client: QueryClient,
   { queryKey, state }: Query,
   next: (list: SpendDto[]) => SpendDto[],
 ) =>
-  client.setQueryData<SpendDto[]>(queryKey, (list) => list && next(list), {
-    updatedAt: state.dataUpdatedAt,
-  });
+  client.setQueryData<Cached>(
+    queryKey,
+    (data) => {
+      if (!data) return;
+      return Array.isArray(data) ? next(data) : { ...data, items: next(data.items) };
+    },
+    { updatedAt: state.dataUpdatedAt },
+  );
 
 /** Puts what the server has answered with into every list it belongs in, and out of the others. */
 export function putSpend(client: QueryClient, spend: SpendDto): void {
@@ -74,7 +91,11 @@ export function dropSpend(client: QueryClient, id: string): void {
 const readLists = (client: QueryClient) =>
   lists(client)
     .filter(({ state }) => state.data !== undefined)
-    .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+    .sort((a, b) => startedAt(a) - startedAt(b) || a.state.dataUpdatedAt - b.state.dataUpdatedAt)
+    .map(({ queryKey, state }) => {
+      const data = state.data as Cached;
+      return { queryKey, items: Array.isArray(data) ? data : data.items, at: state.dataUpdatedAt };
+    });
 
 /**
  * What a list asked for like this has, as everything read by now knows it. The lists of the
@@ -84,10 +105,10 @@ const readLists = (client: QueryClient) =>
  */
 export function latestSpends(client: QueryClient, asked: SpendsSince | SpendsUnder): SpendDto[] {
   const known = new Map<string, SpendDto>();
-  for (const { queryKey, state } of readLists(client)) {
+  for (const { queryKey, items } of readLists(client)) {
     for (const s of known.values())
       if (holds(queryKey[2] as SpendsSince | SpendsUnder, s)) known.delete(s.id);
-    for (const s of state.data as SpendDto[]) known.set(s.id, s);
+    for (const s of items) known.set(s.id, s);
   }
   return [...known.values()].filter((s) => holds(asked, s)).sort(newestFirst);
 }
@@ -107,9 +128,9 @@ export function useListsVersion(client: QueryClient): Readonly<Ref<number>> {
 
 /** One that some list has, from the one read last, with when that was. */
 export function listedSpend(client: QueryClient, id: string) {
-  for (const { state } of readLists(client).reverse()) {
-    const found = (state.data as SpendDto[]).find((s) => s.id === id);
-    if (found) return { found, at: state.dataUpdatedAt };
+  for (const { items, at } of readLists(client).reverse()) {
+    const found = items.find((s) => s.id === id);
+    if (found) return { found, at };
   }
   return undefined;
 }

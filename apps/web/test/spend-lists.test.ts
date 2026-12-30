@@ -1,5 +1,5 @@
-import { QueryClient } from '@tanstack/vue-query';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, dehydrate, hydrate } from '@tanstack/vue-query';
+import { describe, expect, it, vi } from 'vitest';
 import type { SpendDto } from '@magermoney/contracts';
 import { ApiError } from '../src/shared/api/client.js';
 import { markReplayed } from '../src/shared/api/replayed.js';
@@ -105,6 +105,64 @@ describe('lists read at different times', () => {
   const seen = (qc: QueryClient, asked: Parameters<typeof latestSpends>[1]) =>
     latestSpends(qc, asked).map((s) => [s.id, s.amount]);
 
+  for (const budgetId of [FOOD, 'none']) {
+    const own = { budgetId };
+    const made = budgetId === 'none' ? spend(1) : under(1, budgetId);
+    it.each(['period', 'history'])(
+      'keeps the later read when the %s started first and its second page finished last under ' +
+        budgetId,
+      async (first) => {
+        using clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+        const qc = new QueryClient();
+        const held = Promise.withResolvers<Response>();
+        const page = (items: SpendDto[], next: string | null = null) =>
+          Response.json({ items, next });
+        const calls: string[] = [];
+        const api = spendsApi({
+          fetch: async (path) => {
+            calls.push(path);
+            return calls.length === 1 ? held.promise : page(calls.length === 2 ? [made] : []);
+          },
+        });
+        const read = (period: boolean) =>
+          qc.fetchQuery({
+            queryKey: period ? spendsSinceKey(since) : spendsUnderKey(budgetId),
+            queryFn: () => api.all(period ? since : own, true),
+          });
+        const slow = read(first === 'period');
+        expect(calls).toHaveLength(1);
+        clock.mockReturnValue(11_000);
+        await read(first !== 'period');
+        clock.mockReturnValue(12_600);
+        held.resolve(page([], 'older'));
+        await slow;
+        expect(calls[2]).toContain('before=older');
+        const restored = new QueryClient();
+        hydrate(restored, JSON.parse(JSON.stringify(dehydrate(qc))));
+        for (const client of [qc, restored]) {
+          expect(seen(client, since)).toEqual([[made.id, '10']]);
+          expect(seen(client, own)).toEqual([[made.id, '10']]);
+        }
+      },
+    );
+  }
+
+  it('prefers a new read to an unstamped list from the previous release, even after a write', async () => {
+    const qc = new QueryClient();
+    const api = spendsApi({
+      fetch: async () => Response.json({ items: [under(1, FOOD)], next: null }),
+    });
+    await qc.fetchQuery({ queryKey: spendsSinceKey(since), queryFn: () => api.all(since, true) });
+    qc.setQueryData(spendsUnderKey(FOOD), [], { updatedAt: Date.now() + 2000 });
+    putSpend(qc, under(2, FOOD));
+    expect(seen(qc, { budgetId: FOOD })).toEqual([
+      [id(2), '10'],
+      [id(1), '10'],
+    ]);
+    dropSpend(qc, id(2));
+    expect(seen(qc, since)).toEqual([[id(1), '10']]);
+  });
+
   it('say the same of the period, and the older ones come from the list of their Budget', () => {
     const own = [under(2, FOOD), under(1, FOOD), under(9, FOOD, october)];
     const period = [spend(4), under(3, FOOD), under(1, FOOD, { amount: '12' })];
@@ -179,7 +237,7 @@ describe('the requests', () => {
       { budgetId: 'none' },
       true,
     );
-    expect(list).toHaveLength(1);
+    expect(list.items).toHaveLength(1);
     expect(asked[0]![1]).toBe('/spends?budgetId=none&limit=200');
   });
 

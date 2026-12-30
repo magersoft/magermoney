@@ -6,7 +6,7 @@ import { ApiError } from '@/shared/api/client';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi, type SpendsSince } from '../infrastructure/spends-api';
-import { latestSpends, spendsSinceKey, useListsVersion } from './spend-lists';
+import { latestSpends, spendsSinceKey, startedAt, useListsVersion } from './spend-lists';
 
 /**
  * The Spends on the server, whole. The accounts say whether there are any: without one
@@ -57,11 +57,15 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
           /* The ones of older balances are of no use to anybody now. */
           client.removeQueries({
             queryKey: lists,
-            predicate: (q) => !q.isActive() && q.queryKey.at(-1) !== of,
+            predicate: (q) =>
+              !q.isActive() &&
+              q.queryKey.at(-1) !== of &&
+              q.state.fetchStatus === 'idle' &&
+              startedAt(q) < list.startedAt,
           });
           return list;
         },
-        select: (list: SpendDto[]) => ({ of, list }),
+        select: () => ({ of }),
         enabled: some.value,
       };
     }),

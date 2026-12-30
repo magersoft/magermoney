@@ -53,7 +53,7 @@ export function keepSpend(
   rememberSentId(qc, pendingId(vars.idempotencyKey), s.id);
   if (isReplayed(s)) {
     for (const query of qc.getQueryCache().findAll({ queryKey: SPENDS_KEY }))
-      if (Array.isArray(query.state.data)) query.reset();
+      if (query.queryKey[2] !== 'one') query.reset();
   } else putSpend(qc, s);
   qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
     list?.map((a) =>
