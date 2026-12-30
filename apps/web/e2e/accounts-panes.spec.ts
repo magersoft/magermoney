@@ -681,6 +681,10 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
     });
   }
   await page.setViewportSize({ width: 320, height: 800 });
+  // Keep the account relief in its SVG form, so its actual fill can be read.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
+  });
   await page.goto('/sign-in');
   await person.openSession(page);
   await page.goto('/accounts');
@@ -718,4 +722,17 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
       }
     }
   }
+
+  await marks.first().click();
+  await expect(page.locator('[data-slot=relief-stage] g[fill]').first()).toHaveAttribute(
+    'fill',
+    'oklch(0 0 0)',
+  );
+  await page.goto('/start');
+  await page.getByTestId('step-next').click();
+  const accounts = page.getByTestId('first-run-accounts-list');
+  await expect(accounts.locator('[data-slot=account-kind-mark]').first()).toHaveCSS(
+    'background-color',
+    'oklch(0 0 0)',
+  );
 });
