@@ -183,6 +183,8 @@ const landed = (f: Inflow): Money => f.creditedAmount ?? f.amount;
 /** What has gone, in the display currency. */
 export interface OutflowsFound {
   total: Money;
+  /** `total` before it was rounded: whatever is taken off it is rounded once, after that. */
+  exact: Money;
   /** By Account: what each lacks of what it had and what was recorded on it. */
   lost: ReadonlyMap<string, Money>;
   /** What of that was paid for Assets, so it is not in `total`. */
@@ -354,6 +356,7 @@ export function findOutflows(all: OutflowsInput): Result<OutflowsFound, Outflows
       // Less than the display currency can show is nothing, and never a minus zero.
       return ok({
         total: total.isZero() ? Money.zero(display) : total,
+        exact: sum,
         lost,
         bought: spent,
         payToday: payToday.map((s) => s.id),

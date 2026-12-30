@@ -432,9 +432,9 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     list.reduce((sum, o) => add(sum, o.amount), zero);
   const gone = sumOf(mixed.gone);
   const due = add(p.between(takenOn, addDays(from, -1)), gone);
-  /** What has gone without `list`, never below nothing. */
+  /** What has gone without `list`, never below nothing. Rounded once, or half a cent of a Spend becomes a whole one. */
   const goneBut = (list: readonly KnownSpend[]) => {
-    const rest = less(outflows, sumOf(list)).round();
+    const rest = less(found.value.exact, sumOf(list)).round();
     return rest.amount.gt(0) ? rest : zero;
   };
   const evidence = goneBut(spends);

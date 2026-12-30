@@ -303,6 +303,59 @@ describe('the pace with recorded Spends (F8)', () => {
   });
 });
 
+/*
+ * € 1 is $1.25, so a purchase in euros may come to half a cent. What has gone is shown
+ * rounded, and a Spend taken off that sum instead of the exact one left a cent over.
+ */
+describe('a Spend that comes to half a cent', () => {
+  const euros = (cents: number) => m(new Decimal(cents).div(100).toFixed(), 'EUR');
+  /** 5000 euros at the close less one purchase, which is recorded, and dollars beside them. */
+  const at = (cents: number, over: { usd: string; on: number }) => {
+    const input = scene({ days: [20, 20], card: '0' });
+    return {
+      ...input,
+      snapshots: [closed({ old: m('4300'), card: euros(500_000) }, CLOSE)],
+      accounts: [
+        account('old', m(over.usd), { updatedOn: day(20) }),
+        account('card', euros(500_000 - cents), { updatedOn: day(20) }),
+      ],
+      spends: [spend('0', over.on, { accountAmount: euros(cents) })],
+    };
+  };
+
+  it('pays not a cent of the rent: the plan is exceeded by one, and is not kept', () => {
+    const p = factOf({
+      ...at(51_202, { usd: '4300', on: 14 }),
+      budgets: [budget('food', m('640.02'))],
+    });
+    expect(shown(p)).toEqual({ gone: '640.03', ahead: '640', free: '-0.01' });
+    expect(p.status).toBe('over');
+  });
+
+  it('adds not a cent to the pace: 700 of the 700 planned', () => {
+    const p = factOf({
+      ...at(1_202, { usd: '3600', on: 21 }),
+      expenses: [],
+      budgets: [budget('food', m('2712.5'))],
+    });
+    expect([p.outflows, p.expected, p.paced].map(String)).toEqual(['715.03', '700', '700']);
+    expect(p.status).toBe('ok');
+  });
+
+  it('does neither for any price from 10.00 to 10.99', () => {
+    for (let cents = 1_000; cents < 1_100; cents += 1) {
+      const rent = factOf(at(cents, { usd: '4300', on: 14 }));
+      expect([cents, `${rent.ahead}`]).toEqual([cents, '640']);
+      const pace = factOf({
+        ...at(cents, { usd: '3600', on: 21 }),
+        expenses: [],
+        budgets: [budget('food', m('2712.5'))],
+      });
+      expect([cents, `${pace.paced}`, pace.status]).toEqual([cents, '700', 'ok']);
+    }
+  });
+});
+
 describe('Spends nobody can place', () => {
   it('has no fact where the close does not say its moment and a Spend may be from before it', () => {
     const untold = { ...CLOSE, takenAt: undefined };
