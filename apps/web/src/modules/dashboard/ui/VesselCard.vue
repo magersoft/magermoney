@@ -283,25 +283,6 @@ const paceAmount = computed(() => {
       />
     </template>
     <p
-      v-if="view.perDay && view.until"
-      class="text-sm text-ink"
-      :class="view.pay === 'unseen' && 'invisible'"
-      data-testid="vessel-per-day"
-    >
-      <i18n-t keypath="dashboard.vessel.perDay" scope="global">
-        <template #amount>
-          <AmountLockup
-            class="whitespace-nowrap"
-            v-bind="wholeLockup(view.perDay)"
-            :locale="amountLocale"
-          />
-        </template>
-        <template #date>
-          {{ formatNearDay(view.until, dateLocale) }}
-        </template>
-      </i18n-t>
-    </p>
-    <p
       class="text-sm"
       :class="why ? 'text-ink' : 'text-muted-foreground'"
       data-testid="vessel-as-of"

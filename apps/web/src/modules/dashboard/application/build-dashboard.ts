@@ -128,6 +128,16 @@ export interface DashboardModel {
   inflowSource: string | null;
   /** The day of the oldest balance among the accounts one spends from; null when one was never written. */
   asOf: IsoDate | null;
+  spending: {
+    count: number;
+    chargesBeforePay: boolean;
+    currency: Currency;
+    total: Money | null;
+    missingRate: boolean;
+    asOf: IsoDate | null;
+    stale: boolean;
+    oldestId: string | null;
+  };
   payday: Payday | null;
   calendar: CalendarDay[];
   /** Active expenses no day of the calendar can have: no billing day, or yearly without a month. */
@@ -279,7 +289,10 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
   const active = accounts.filter((a) => !a.archived);
   const spending = active.filter((a) => a.isSpending);
   const written = (spending.length ? spending : active).map((a) => a.updatedOn);
+  const asOf = written.includes(null) ? null : (written.sort()[0] ?? null);
+  const oldest = spending.find((a) => a.updatedOn === asOf);
   const now = months.at(-1);
+  const payday = paydayOf(sources, today);
   const activeExpenses = expenses.filter((e) => isActiveOn(e, today));
 
   const period = closed?.kind === 'closed' ? planPeriod(closed.takenOn) : null;
@@ -305,8 +318,21 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
       expenses.some(
         (e) => e.period === 'yearly' && occurrencesBetween(e, period.from, period.to).length > 0,
       ),
-    asOf: written.includes(null) ? null : (written.sort()[0] ?? null),
-    payday: paydayOf(sources, today),
+    asOf,
+    spending: {
+      count: spending.length,
+      // A chosen pay day can be beyond the five weeks drawn in the calendar.
+      chargesBeforePay:
+        !!payday?.days &&
+        expenses.some((e) => occurrencesBetween(e, today, addDays(payday.date, -1)).length > 0),
+      currency: display,
+      total: capital.availableUntilPayday,
+      missingRate: capital.unconvertible.some((a) => a.isSpending),
+      asOf: oldest ? asOf : null,
+      stale: asOf === null || daysBetween(asOf, today) >= input.oldAfter,
+      oldestId: oldest?.id ?? null,
+    },
+    payday,
     calendar: calendarOf(input),
     undatedExpenses: activeExpenses.filter(isUndated).length,
     saved: (input.savings ?? [])

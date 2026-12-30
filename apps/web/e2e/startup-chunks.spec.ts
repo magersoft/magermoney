@@ -1,3 +1,4 @@
+import { workerProxy } from './support/worker-proxy';
 import { pageClock } from './support/page-clock';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -142,3 +143,71 @@ test.describe('before the first installation', () => {
     }
   });
 });
+
+for (const extension of ['js', 'css']) {
+  test(`a slow cached ${extension} file beats HTML from a newer release`, async ({
+    browser,
+    environment,
+  }) => {
+    // After installation an old asset URL returns the new site's HTML with HTTP 200.
+    const fault = `
+      let armed = false, writes = 0, rewrites = 0;
+      self.addEventListener('fetch', e => {
+        if (e.request.mode === 'navigate') armed = true;
+      });
+      const affected = request => armed &&
+        new URL(request.url || request, location.href).pathname.endsWith('.${extension}');
+      const match = Cache.prototype.match;
+      Cache.prototype.match = async function (request, options) {
+        if (affected(request)) await new Promise(resolve => setTimeout(resolve, 3200));
+        return match.call(this, request, options);
+      };
+      const put = Cache.prototype.put;
+      Cache.prototype.put = function (request, response) {
+        if (armed) writes++;
+        return put.call(this, request, response);
+      };
+      const original = self.fetch;
+      self.fetch = async (request, options) => {
+        if (!affected(request)) return original(request, options);
+        rewrites++;
+        return new Response('<!doctype html><title>New release</title>', {
+          headers: {'Content-Type': 'text/html; charset=utf-8'}
+        });
+      };
+      self.addEventListener('message', e => {
+        if (e.data === 'rewrites') e.ports[0].postMessage({ rewrites, writes });
+      });
+    `;
+    const site = await workerProxy(environment.web, undefined, fault);
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect
+        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
+        .toBe(true);
+      const asset = page.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith('.' + extension),
+      );
+      await page.goto('/');
+      expect((await asset).headers()['content-type']).toMatch(
+        extension === 'js' ? /javascript/ : /text\/css/,
+      );
+      await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible({ timeout: 10000 });
+      const stats = await page.evaluate(
+        () =>
+          new Promise<{ rewrites: number; writes: number }>((resolve) => {
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = (event) => resolve(event.data);
+            navigator.serviceWorker.controller!.postMessage('rewrites', [port2]);
+          }),
+      );
+      expect(stats.rewrites).toBeGreaterThan(0);
+      expect(stats.writes).toBe(0);
+    } finally {
+      await context.close();
+      site.close();
+    }
+  });
+}

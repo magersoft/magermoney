@@ -255,7 +255,7 @@ const AMOUNTS: [string, string, string, string[]][] = [
   ['Home with fresh balances', 'what is missing', id('vessel-headline'), ['$100 ink']],
   ['Home with fresh balances', 'what has gone', id('vessel-gone'), ['−$100 outflow']],
   ['Home with fresh balances', 'the plan it is of', id('vessel-plan'), ['$125 ink']],
-  ['Home', 'the next payday', id('dash-payday'), ['+$3000 inflow']],
+  ['Home', 'the next payday', id('dash-payout'), ['+$3000 inflow']],
   ['Home', 'the change of last month', id('dash-saved-amount'), ['−$500 negative']],
   [
     'a day of the calendar',

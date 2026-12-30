@@ -32,7 +32,6 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   room: m('900'),
   free: m('400'),
   until: period.to,
-  perDay: m('30'),
   expected: m('450'),
   expectedOn: TODAY,
   status: 'ok',
@@ -86,9 +85,7 @@ describe('the vessel with a fact', () => {
   });
 
   it('hatches the gap when the charges ahead stand higher than what is left', () => {
-    const v = view(
-      fact({ status: 'over', outflows: m('900'), left: m('-100'), free: m('-100'), perDay: null }),
-    );
+    const v = view(fact({ status: 'over', outflows: m('900'), left: m('-100'), free: m('-100') }));
     expect(v).toMatchObject({ state: 'over', headline: 'missing', gap: true, charges: 0.2 });
     expect(v.level).toBeCloseTo(0.1);
     expect(v.amount.toString()).toBe('100');
@@ -97,13 +94,10 @@ describe('the vessel with a fact', () => {
   });
 
   it('names the smaller of two sums and why, when the money is less than the plan leaves', () => {
-    const v = view(
-      fact({ room: m('90'), free: m('90'), until: '2027-01-04', perDay: m('12'), cash: 'tight' }),
-    );
+    const v = view(fact({ room: m('90'), free: m('90'), until: '2027-01-04', cash: 'tight' }));
     expect(v).toMatchObject({ state: 'tight', headline: 'free', until: '2027-01-04' });
     expect(v.amount.toString()).toBe('90');
     expect(v.pace).toEqual({ kind: 'cash' });
-    expect(v.perDay?.toString()).toBe('12');
     /* The liquid is the smaller of the two as well: 90 over the 200 of charges. */
     expect(v.level).toBeCloseTo(0.29);
     expect(v.gap).toBe(false);
@@ -112,16 +106,6 @@ describe('the vessel with a fact', () => {
     expect(labels(v).gone).toEqual([0.8, '400']);
     /* And the liquid has a name and a sum of its own, the one of the headline. */
     expect(labels(v).free).toEqual([expect.closeTo(0.245), '90']);
-  });
-
-  it('gives a day its share under the figure, and none to a day that is alone', () => {
-    expect(view(fact()).perDay?.toString()).toBe('30');
-    /* On a tight pay day the money has to last until tonight: a share a day would argue with it. */
-    const tight = { room: m('90'), free: m('90'), perDay: m('12'), cash: 'tight' as const };
-    expect(view(fact({ ...tight, until: TODAY })).perDay).toBeNull();
-    expect(view(fact({ ...tight, until: '2026-12-29' })).perDay?.toString()).toBe('12');
-    /* Nor while the figure itself may hold a pay nobody has recorded. */
-    expect(view(fact({ payToday: ['salary'] })).perDay).toBeNull();
   });
 
   it('says nothing for the pace while a pay may be missing from what has gone', () => {
@@ -134,9 +118,8 @@ describe('the vessel with a fact', () => {
       expect(view(fact({ ...over, room: m('90'), free: m('90') })).pace).toEqual({ kind: 'cash' });
     }
     expect(view(fact()).pace).toMatchObject({ kind: 'less' });
-    /* Nor is there a share a day, or a word that it is on plan: they stand on the same figure. */
     for (const over of [{ payDue: true }, { payToday: ['salary'] }, early])
-      expect(view(fact(over))).toMatchObject({ perDay: null, pay: 'missing' });
+      expect(view(fact(over))).toMatchObject({ pay: 'missing' });
     expect(view(fact(early))).toMatchObject(early);
     expect(view(fact()).pay).toBe('known');
   });
@@ -154,13 +137,11 @@ describe('the vessel with a fact', () => {
     expect(unseen()).toMatchObject({ pay: 'unseen', pace: null });
     expect(unseen({ expected: m('400') }).pace).toBeNull();
     expect(unseen({ expected: m('300') }).pace).toMatchObject({ kind: 'more' });
-    /* The card keeps the place of the share a day; pay that is missing gives it away. */
-    expect(unseen().perDay?.toString()).toBe('30');
-    expect(unseen({ payDue: true })).toMatchObject({ pay: 'missing', perDay: null });
+    expect(unseen({ payDue: true })).toMatchObject({ pay: 'missing' });
   });
 
   it('has no layer for nothing', () => {
-    const v = view(fact({ outflows: m('800'), left: m('0'), free: m('0'), perDay: null }));
+    const v = view(fact({ outflows: m('800'), left: m('0'), free: m('0') }));
     expect(Object.keys(labels(v))).toEqual(['plan', 'gone', 'today', 'charges']);
   });
 
@@ -219,9 +200,7 @@ describe('the vessel with a fact', () => {
   });
 
   it('says it is the charges the money is short of', () => {
-    const v = view(
-      fact({ room: m('-60'), free: m('-60'), until: '2027-01-04', perDay: null, cash: 'short' }),
-    );
+    const v = view(fact({ room: m('-60'), free: m('-60'), until: '2027-01-04', cash: 'short' }));
     expect(v).toMatchObject({
       state: 'short',
       headline: 'unpaid',
@@ -292,13 +271,12 @@ describe('the vessel with the amounts hidden', () => {
     JSON.stringify({
       ...v,
       amount: null,
-      perDay: v.perDay !== null,
       yearly: v.yearly !== null,
       labels: v.labels.map(({ id, at }) => [id, at]),
     });
 
   it.each<[string, PlanWithFact | VesselPlan]>([
-    ['exceeded', fact({ status: 'over', left: m('-1'), free: m('-1'), perDay: null })],
+    ['exceeded', fact({ status: 'over', left: m('-1'), free: m('-1') })],
     ['near its end', fact({ status: 'near' })],
     ['held back by the money', fact({ cash: 'tight', room: m('1'), until: '2027-01-02' })],
     ['short of the charges', fact({ cash: 'short', room: m('-1'), until: '2027-01-02' })],

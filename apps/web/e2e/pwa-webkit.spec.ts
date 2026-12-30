@@ -203,3 +203,146 @@ test('a stranded install starts again on the next launch and keeps the unsent en
   await expect(next.locator('html')).toHaveAttribute('data-launch', 'same');
   expect(await rows()).toBe(initial + 1);
 });
+
+for (const stage of ['lookup', 'stream']) {
+  test(`the first cache ${stage} of the page, scripts and styles can fail without a server`, async ({
+    browser,
+    environment,
+  }) => {
+    // Intercept the Cache API inside the actual worker. Leave installation alone.
+    const fault = `
+    let armed = false;
+    const failed = new Set();
+    self.addEventListener('fetch', e => {
+      if(e.request.mode === 'navigate') armed = true;
+    });
+    for (const prototype of [CacheStorage.prototype, Cache.prototype]) {
+      const match = prototype.match;
+      prototype.match = async function (request, options) {
+        const path = new URL(request.url || request, location.href).pathname;
+        if (armed && /[.](html|js|css)$/.test(path) && !failed.has(path)) {
+          failed.add(path);
+          if ('${stage}' === 'stream') {
+            const response = await match.call(this, request, options);
+            return new Response(new ReadableStream({
+              start(controller) {
+                setTimeout(() => controller.error(new TypeError('Internal error')), 10);
+              }
+            }), {headers:response.headers});
+          }
+          throw new TypeError('Internal error');
+        }
+        return match.call(this, request, options);
+      };
+    }
+    self.addEventListener('message', e => {
+      if (e.data === 'faults')
+        e.ports[0].postMessage([...new Set([...failed].map(path => path.split('.').pop()))].sort());
+    });
+  `;
+    const site = await workerProxy(environment.web, undefined, fault);
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+      site.stop();
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+      expect(
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.onmessage = (event) => resolve(event.data);
+              navigator.serviceWorker.controller!.postMessage('faults', [port2]);
+            }),
+        ),
+      ).toEqual(['css', 'html', 'js']);
+    } finally {
+      await context.close();
+      site.close();
+    }
+  });
+}
+
+test('after both shell reads fail offline the recovery link reopens the requested address', async ({
+  browser,
+  environment,
+}) => {
+  const fault = `
+    let left = 2;
+    let armed = false;
+    self.addEventListener('fetch', e => {
+      if(e.request.mode === 'navigate') armed = true;
+    });
+    const match = Cache.prototype.match;
+    Cache.prototype.match = async function (request, options) {
+      if (armed && new URL(request.url || request, location.href).pathname === '/index.html' && left-- > 0)
+        throw new TypeError('Internal error');
+      return match.call(this, request, options);
+    };
+  `;
+  const site = await workerProxy(environment.web, undefined, fault);
+  const context = await browser.newContext({ baseURL: site.origin, locale: 'ru-RU' });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+    site.stop();
+    const response = await page.goto('/accounts?from=test');
+    expect(response?.status()).toBe(503);
+    expect(response?.fromServiceWorker()).toBe(true);
+    await expect(page.getByRole('heading')).toHaveText(
+      /Приложение не открылось|The app didn’t open/,
+    );
+    const retried = page.waitForRequest((request) => request.isNavigationRequest());
+    await page.getByRole('link', { name: /Повторить|Retry/ }).click();
+    expect((await retried).url()).toBe(site.origin + '/accounts?from=test');
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
+  } finally {
+    await context.close();
+    site.close();
+  }
+});
+
+for (const delay of [2000, 4000, 'stalled'] as const) {
+  test(`opening offline when the cache is slow (${delay})`, async ({ browser, environment }) => {
+    // At 2 s delay every file. At 4 s isolate the document from the page's own clock.
+    const fault = `
+      let armed = false;
+      self.addEventListener('fetch', e => {
+        if (e.request.mode === 'navigate') armed = true;
+      });
+      const match = Cache.prototype.match;
+      Cache.prototype.match = async function (request, options) {
+        const path = new URL(request.url || request, location.href).pathname;
+        if (armed && (path === '/index.html' || '${delay}' === '2000')) {
+          if ('${delay}' === 'stalled') return new Promise(() => {});
+          await new Promise(resolve => setTimeout(resolve, Number('${delay}')));
+        }
+        return match.call(this, request, options);
+      };
+    `;
+    const site = await workerProxy(environment.web, undefined, fault);
+    const context = await browser.newContext({ baseURL: site.origin });
+    try {
+      const page = await context.newPage();
+      await page.goto('/sign-in');
+      await expect.poll(() => controlled(page, 1000), { timeout: 20_000 }).toBe(true);
+      site.stop();
+      const response = await page.goto('/', { timeout: 13_000 });
+      expect(response?.fromServiceWorker()).toBe(true);
+      if (delay === 'stalled') {
+        expect(response?.status()).toBe(503);
+        await expect(page.getByRole('link', { name: /Повторить|Retry/ })).toBeVisible();
+      } else {
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible({ timeout: 10_000 });
+      }
+    } finally {
+      await context.close();
+      site.close();
+    }
+  });
+}

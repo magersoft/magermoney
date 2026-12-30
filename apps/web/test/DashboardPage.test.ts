@@ -653,9 +653,9 @@ describe('DashboardPage', () => {
       expect(at(w, 'vessel-headline')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       expect(at(w, 'vessel-state')).toBe('В плане');
-      /* The layer says its own sum, and the share of a day stands under the figure. */
+      /* The layer says its own sum. Only the calendar gives a daily amount. */
       expect(at(w, 'vessel-free')).toMatch(/^Свободно.*\$260$/);
-      expect(at(w, 'vessel-per-day')).toMatch(/^.*\$11 в день до 10 октября$/);
+      expect(at(w, 'dash-vessel')).not.toContain('в день');
       expect(at(w, 'vessel-today')).toBe('по плану на сегодня');
       /* Beside the figure there are no cents. */
       expect(at(w, 'vessel-gone')).toContain('−$50');
@@ -1109,8 +1109,10 @@ describe('DashboardPage', () => {
       inTokyo(async () => {
         const w = await open({
           ...kept,
+          sources: [sourceDto],
           accounts: [{ ...account, balance: '950', balanceRecordedAt: '2026-09-16T16:00:00.000Z' }],
         });
+        expect(at(w, 'dash-spending')).toContain('17 сентября');
         expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       }));
 
@@ -1176,9 +1178,8 @@ describe('DashboardPage', () => {
         expect(w.get('[data-testid="vessel-headline"]').element.nextElementSibling).toBe(
           w.get(line).element,
         );
-        /* Nothing is called «on plan», and nobody is told what to spend a day. */
+        /* Nothing is called «on plan». */
         expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         const { InflowSheet } = await import('../src/modules/income/index.js');
         await w.get('[data-testid="vessel-pay-action"]').trigger('click');
         expect(w.getComponent(InflowSheet).props()).toMatchObject({
@@ -1266,7 +1267,6 @@ describe('DashboardPage', () => {
           ],
         });
         expect(title(w)).toBe('Свободно на сегодня');
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         expect(w.text()).not.toContain('в день');
       });
     });
@@ -1334,7 +1334,6 @@ describe('DashboardPage', () => {
         expect(at(w, 'vessel-pay-today')).toMatch(/^Возможно, выплата уже на счёте/);
         expect(at(w, 'vessel-pay-today')).toContain('«Свободно» завышено');
         expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
         const { InflowSheet } = await import('../src/modules/income/index.js');
         await w.get('[data-testid="vessel-pay-action"]').trigger('click');
@@ -1384,8 +1383,7 @@ describe('DashboardPage', () => {
         expect(at(w, 'vessel-headline')).toContain('250,00');
         expect(w.find(line).exists()).toBe(false);
         expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
-        for (const id of ['vessel-state', 'vessel-per-day'])
-          expect(w.get(`[data-testid="${id}"]`).classes(), id).toContain('invisible');
+        expect(w.get('[data-testid="vessel-state"]').classes()).toContain('invisible');
       };
 
       it('does not wait for the journal, and says nothing it may take back', async () => {
@@ -1397,8 +1395,7 @@ describe('DashboardPage', () => {
         inFlight = () => false;
         const w = await open({ ...early, journal: [entry(3, '2026-09-16', '940'), journal[2]!] });
         expect(at(w, 'vessel-pace')).toContain('меньше, чем по плану');
-        for (const id of ['vessel-state', 'vessel-per-day'])
-          expect(w.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
+        expect(w.get('[data-testid="vessel-state"]').classes()).not.toContain('invisible');
       });
 
       it('says as little while a balance is newer than its journal: it was written without a connection', async () => {
@@ -1483,11 +1480,8 @@ describe('DashboardPage', () => {
       const [due, plain] = [await paid(17), await paid(27)];
       expect(at(due, 'vessel-pace')).toBe('7-й день из 30.');
       expect(at(plain, 'vessel-pace')).toContain('меньше, чем по плану');
-      /* Nor that it is on plan, or how much there is for a day. */
-      for (const id of ['vessel-state', 'vessel-per-day']) {
-        expect(due.find(`[data-testid="${id}"]`).exists(), id).toBe(false);
-        expect(plain.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
-      }
+      expect(due.find('[data-testid="vessel-state"]').exists()).toBe(false);
+      expect(plain.get('[data-testid="vessel-state"]').classes()).not.toContain('invisible');
     });
 
     it('counts a charge of today as still ahead, and says so', async () => {
@@ -1559,10 +1553,245 @@ describe('DashboardPage', () => {
     expect(none.find('[data-testid="dash-since"]').exists()).toBe(false);
   });
 
+  describe('daily spending until payday', () => {
+    const data = { ...month, snapshots: [], sources: [sourceDto] };
+    const daily = '[data-testid="dash-daily"]';
+    const details = '[data-testid="dash-spending"]';
+    const other = {
+      ...account,
+      id: '34343434-3434-4343-8343-343434343434',
+      currency: 'EUR',
+      balance: '100',
+    };
+    it('shows the same number in the dial and title and labels the balance in display currency', async () => {
+      const w = await open({ ...data, sources: [{ ...sourceDto, currency: 'EUR' }] });
+      expect(w.get('.payday-days b').text()).toBe('8');
+      expect(at(w, 'dash-days')).toContain('8 дней');
+      expect(at(w, 'dash-payout')).toContain('€');
+      expect(at(w, 'dash-daily')).toContain('$100,00');
+      expect(at(w, 'dash-spending')).toMatch(
+        /^Из .*\$800,00.*Самый давний остаток на.*17 сентября/,
+      );
+      expect(w.get(details).attributes('href')).toBe('/accounts/' + ACCOUNT);
+    });
+    it.each(['savings', 'archive'])('ignores a missing rate in %s', async (where) => {
+      rateRows = [];
+      const w = await open({
+        ...data,
+        accounts: [
+          account,
+          {
+            ...other,
+            isSpending: where === 'archive',
+            archivedAt: where === 'archive' ? '2026-09-10T02:00:00Z' : null,
+          },
+        ],
+      });
+      expect(at(w, 'dash-daily')).toContain('$100,00');
+      expect(at(w, 'dash-spending')).toContain('1 счёт для трат');
+    });
+    it('mentions charges from today through the eve of payday only', async () => {
+      for (const [billingDay, applies] of [
+        [16, false],
+        [17, true],
+        [24, true],
+        [25, false],
+        [null, false],
+      ] as const) {
+        const w = await open({ ...data, expenses: [{ ...expenseDto, billingDay }] });
+        expect(at(w, 'dash-spending').includes('без вычета списаний'), String(billingDay)).toBe(
+          applies,
+        );
+        expect(at(w, 'dash-daily')).toContain('$100,00');
+      }
+    });
+    it('includes charges beyond the five weeks of the calendar after moving the payday', async () => {
+      const w = await open({
+        ...data,
+        sources: [{ ...sourceDto, paidThrough: '2026-10-10' }],
+        expenses: [{ ...expenseDto, activeFrom: '2026-10-01', billingDay: 24 }],
+      });
+      expect(at(w, 'dash-spending')).toContain('без вычета списаний');
+    });
+    it('keeps the presence of a balance private in the caption and its destination', async () => {
+      const hidden = amountsSwitch(true);
+      try {
+        for (const extra of [[], [other]]) {
+          const caption = async (first: unknown) => {
+            const w = await open({ ...data, accounts: [first, ...extra] });
+            return w.get(details).html();
+          };
+          const present = await caption(account);
+          expect(
+            await caption({
+              ...account,
+              balance: null,
+              balanceDeclaredAt: null,
+              balanceRecordedAt: null,
+            }),
+          ).toBe(present);
+          expect(await caption({ ...account, balanceDeclaredAt: '2026-06-10T02:00:00Z' })).toBe(
+            present,
+          );
+        }
+      } finally {
+        hidden.value = false;
+      }
+    });
+    it('links straight to creating the first account and puts the pencil first in tab order', async () => {
+      const w = await open({ ...data, accounts: [] });
+      expect(w.get(details).attributes('href')).toBe('/accounts/new');
+      expect(at(w, 'dash-spending')).toContain('Создайте счёт');
+      expect(
+        w.get('[data-testid="dash-calendar"]').findAll('button,a')[0]?.attributes('data-testid'),
+      ).toBe('payday-settings');
+    });
+    it('shows the minor unit as an upper bound for very small debts', async () => {
+      rateRows = [{ ...rates[0], value: '0.2' }];
+      const w = await open({
+        ...data,
+        accounts: [{ ...other, kind: 'card', cardType: 'credit', balance: '-0.01' }],
+      });
+      expect(at(w, 'dash-debt')).toMatch(/Долг меньше.*\$0,01/);
+      expect(w.find(daily).exists()).toBe(false);
+    });
+    it('uses the marked countdown including today, with no deduction for the plan or charges', async () => {
+      vi.setSystemTime(new Date('2026-12-30T09:00:00Z'));
+      const w = await open({
+        ...data,
+        sources: [{ ...sourceDto, payDays: [5], paidThrough: '2027-01-05' }],
+        accounts: [{ ...account, balance: '3700' }],
+      });
+      expect(at(w, 'dash-days')).toBe('До зарплаты 37 дней');
+      expect(w.get('[data-testid="dash-payday"] time').attributes('datetime')).toBe('2027-02-05');
+      expect(at(w, 'dash-daily')).toMatch(/\$100,00\s*в день/);
+      expect(at(w, 'dash-spending')).toContain('1 счёт для трат');
+      expect(w.get(details).attributes('href')).toBe('/accounts/' + ACCOUNT);
+    });
+    it('converts only spending accounts, dates them by the oldest manual balance and links to the list', async () => {
+      const w = await open({
+        ...data,
+        accounts: [
+          account,
+          { ...other, balanceDeclaredAt: '2026-08-19T12:00:00Z' },
+          { ...account, id: SRC, archivedAt: '2026-09-10T02:00:00Z', balanceDeclaredAt: null },
+          { ...account, id: profile.id, isSpending: false, balanceDeclaredAt: null },
+        ],
+      });
+      expect(at(w, 'dash-daily')).toMatch(/\$115,00\s*в день/);
+      expect(at(w, 'dash-spending')).toMatch(/\$920,00.*2 счёта для трат.*19 августа/);
+      expect(at(w, 'dash-spending')).not.toContain('Обновить');
+      expect(w.get(details).attributes('href')).toBe('/accounts');
+    });
+    it('offers the oldest account at thirty days even after a recent credit', async () => {
+      const w = await open({
+        ...data,
+        accounts: [account, { ...other, balanceDeclaredAt: '2026-08-18T12:00:00Z' }],
+      });
+      expect(at(w, 'dash-spending')).toMatch(/18 августа.*Обновить/);
+      expect(w.get(details).attributes('href')).toBe('/accounts/' + other.id);
+    });
+    it('does not present an unknown balance, a missing rate or an unmarked account as zero', async () => {
+      const none = await open({ ...data, accounts: [{ ...account, isSpending: false }] });
+      expect(at(none, 'dash-spending')).toContain('Расходный счёт');
+      expect(none.get(details).attributes('href')).toBe('/accounts');
+      const missing = await open({
+        ...data,
+        accounts: [account, { ...other, balance: null, balanceRecordedAt: null }],
+      });
+      expect(at(missing, 'dash-spending')).toContain('Запишите остаток');
+      expect(missing.get(details).attributes('href')).toBe('/accounts/' + other.id);
+      rateRows = [];
+      const fx = await open({ ...data, accounts: [account, other] });
+      expect(at(fx, 'dash-spending')).toContain('Нет курса');
+      expect(fx.get(details).attributes('href')).toBe('/settings/rates');
+      for (const w of [none, missing, fx]) expect(w.find(daily).exists()).toBe(false);
+    });
+    it('distinguishes an actual zero from a negative total', async () => {
+      const zero = await open({ ...data, accounts: [{ ...account, balance: '0' }] });
+      expect(at(zero, 'dash-daily')).toMatch(/\$0,00\s*в день/);
+      const debt = await open({
+        ...data,
+        accounts: [{ ...account, kind: 'card', cardType: 'credit', balance: '-900' }, other],
+      });
+      expect(at(debt, 'dash-payday')).toMatch(/−\$780,00.*в минусе/i);
+      expect(debt.find(daily).exists()).toBe(false);
+      expect(at(debt, 'dash-spending')).not.toContain('780');
+      expect(at(debt, 'dash-calendar')).not.toContain('в день');
+    });
+    it('has no divisor on payday or without a date', async () => {
+      const today = await open({ ...data, sources: [{ ...sourceDto, payDays: [17] }] });
+      expect(at(today, 'dash-days')).toBe('Зарплата сегодня');
+      const none = await open({ ...data, sources: [{ ...sourceDto, payDays: [] }] });
+      for (const w of [today, none])
+        expect(w.find(details).exists() || w.find(daily).exists()).toBe(false);
+    });
+    it('reveals neither amount nor sign through the caption or accessible names', async () => {
+      const hidden = amountsSwitch(false);
+      try {
+        const states = [];
+        for (const balance of ['8642392', '-8642392', '0']) {
+          const w = await open({
+            ...data,
+            accounts: [{ ...account, kind: 'card', cardType: 'credit', balance }],
+          });
+          const cal = w.get('[data-testid="dash-calendar"]');
+          if (!hidden.value) {
+            for (const value of ['8642392', '1080299'])
+              expect(leaks(cal.element, [value])).toContain('text');
+            hidden.value = true;
+            await flushPromises();
+          }
+          for (const row of [daily, details])
+            expect(w.get(row).get('.sr-only').text()).toContain('Сумма скрыта');
+          expect(leaks(cal.element, ['8642392', '1080299'])).toEqual([]);
+          states.push([
+            norm(cal.text()),
+            cal.findAll('[aria-label]').map((el) => el.attributes('aria-label')),
+          ]);
+        }
+        expect(states[1]).toEqual(states[0]);
+        expect(states[2]).toEqual(states[0]);
+      } finally {
+        hidden.value = false;
+      }
+    });
+    it('uses the cached balance offline and turns at local midnight with the dial', async () => {
+      const stop = keepToday();
+      const client = appClient();
+      try {
+        const w = mountPage(data, undefined, client, 'en');
+        await flushPromises();
+        expect(at(w, 'dash-spending')).toContain('1 spending account');
+        w.unmount();
+        onlineManager.setOnline(false);
+        const offline = mountPage(data, undefined, client, 'en');
+        await flushPromises();
+        expect(at(offline, 'dash-daily')).toMatch(/\$100\.00\s*a day/);
+        vi.setSystemTime(new Date(2026, 8, 18, 0, 1));
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushPromises();
+        expect(at(offline, 'dash-days')).toBe('7 days to payday');
+        expect(at(offline, 'dash-daily')).toMatch(/\$114\.29\s*a day/);
+        expect(at(offline, 'dash-spending')).toContain('Sep 17');
+      } finally {
+        stop();
+      }
+    });
+    it('waits for the balances without inviting another spending account', async () => {
+      inFlight = (path) => path === '/accounts';
+      const w = await open(data);
+      expect(w.find('[data-testid="dash-loading"]').exists()).toBe(true);
+      expect(w.find(details).exists() || w.find(daily).exists()).toBe(false);
+    });
+  });
+
   describe('the calendar', () => {
     it('counts the days to the pay and shows what falls on a day', async () => {
       const w = await open({ ...month, sources: [sourceDto] });
       expect(at(w, 'dash-days')).toBe('До зарплаты 8 дней');
+      expect(at(w, 'dash-daily')).toMatch(/\$100,00\s*в день/);
+      expect(w.text().match(/в день/g)).toHaveLength(1);
       expect(at(w, 'dash-payday')).toContain('+$1 500');
       expect(at(w, 'dash-day')).toMatch(/^25 сентября ?Job.*\+\$1 500$/);
       const second = w.get('[data-testid="dash-day-2026-10-02"]');

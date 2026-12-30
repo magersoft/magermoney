@@ -105,6 +105,15 @@ describe('payoutsBetween', () => {
 
 describe('nextPayday and daysToPayday', () => {
   const other = source({ id: 's2', isPrimary: false, payDays: [1] });
+  it('excludes separate income even when the schedule resolver knows an earlier date', () => {
+    const separate = source({ id: 'outside', isPrimary: false, separate: true, payDays: [18] });
+    const personal = source({ isPrimary: false });
+    const choice = paydayChoice([separate, personal], '2026-09-17', (s) =>
+      s.id === separate.id ? '2026-09-18' : '2026-09-25',
+    );
+    expect(choice).toEqual({ source: personal, date: '2026-09-25' });
+    expect(nextPayday([separate], '2026-09-17')).toBeNull();
+  });
   it('counts to the primary source only', () => {
     expect(nextPayday([other, source()], '2026-09-17')).toBe('2026-09-25');
     expect(daysToPayday([other, source()], '2026-09-17')).toBe(8);

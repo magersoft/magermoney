@@ -46,10 +46,25 @@ describe('summarise', () => {
       'USD',
     )!;
     expect(s.total.round().toString()).toBe('216');
-    expect(s.availableUntilPayday!.toString()).toBe('100');
+    expect(s.availableUntilPayday).toBeNull();
     expect(s.unconvertible.map((a) => a.id)).toEqual(['c']);
     expect(s.groups.map((g) => g.bank)).toEqual(['B', 'C']);
     expect(s.groups[0]?.total.toString()).toBe('100');
+  });
+  it('counts only active spending balances and requires every one to be known', () => {
+    const total = (...extra: AccountDto[]) =>
+      summarise([base, ...extra], table, reg, 'USD')!.availableUntilPayday?.toString();
+    expect(
+      total(
+        { ...base, id: 'b', currency: 'EUR' },
+        { ...base, id: 'c', currency: 'BTC', isSpending: false },
+        { ...base, id: 'd', balance: null, archivedAt: '2026-09-10' },
+      ),
+    ).toBe('216');
+    expect(total({ ...base, id: 'b', balance: null })).toBeUndefined();
+    expect(
+      summarise([{ ...base, isSpending: false }], table, reg, 'USD')!.availableUntilPayday,
+    ).toBeNull();
   });
   it('is undefined until rates and a display currency exist', () => {
     expect(summarise([base], undefined, reg, 'USD')).toBeUndefined();
