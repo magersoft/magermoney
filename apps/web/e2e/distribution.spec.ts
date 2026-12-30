@@ -550,7 +550,9 @@ test('a budget read that never answers cannot hold a saved balance', async ({
   await page.getByTestId('account-record').click();
   await amount(page).fill('1292,90');
   await save(page).click();
-  await expect(page.getByTestId('recorded-undo')).toBeVisible({ timeout: 3500 });
+  await expect(
+    page.locator('[data-sonner-toast]').getByRole('button', { name: 'Отменить' }),
+  ).toBeVisible({ timeout: 3500 });
   expect(reads).toBeGreaterThan(0);
   await expect(sheet(page)).toHaveCount(0);
   expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1292.90');

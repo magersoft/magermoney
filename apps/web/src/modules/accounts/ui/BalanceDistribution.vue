@@ -358,7 +358,7 @@ async function correct() {
         >
           <button
             type="button"
-            class="text-ink hover:text-accent focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-md text-start outline-offset-2 focus-visible:outline-2"
+            class="text-ink hover:text-accent-foreground focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-md text-start outline-offset-2 focus-visible:outline-2"
             :disabled="frozen || !!row.missing || anyInvalid || removed.has(row.id)"
             :aria-pressed="!amountsHidden() && !!values[row.id]"
             :data-testid="'allocate-' + row.id"
@@ -386,7 +386,7 @@ async function correct() {
                 split &&
                 (values[row.id] || (!split.over && split.left !== '0'))
               "
-              class="text-accent bg-accent/10 shrink-0 rounded-md px-2 py-1 text-sm font-medium"
+              class="text-accent-foreground bg-accent shrink-0 rounded-md px-2 py-1 text-sm font-medium"
             >
               {{
                 t(
