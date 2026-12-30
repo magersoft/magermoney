@@ -1,6 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import {
   CreateSpendInputSchema,
+  ErrorDtoSchema,
   UpdateSpendInputSchema,
   DeleteSpendInputSchema,
   SpendsFromBalanceInputSchema,
@@ -49,6 +50,10 @@ function decode(value: string) {
     return null;
   }
 }
+const writeErrors = {
+  ...ERRORS,
+  503: json(ErrorDtoSchema, 'Spend writes are temporarily disabled'),
+};
 const security = [{ bearer: [] }];
 export function spendRoutes(deps: AppDeps) {
   const r = new OpenAPIHono<AppEnv>();
@@ -78,14 +83,23 @@ export function spendRoutes(deps: AppDeps) {
     },
   );
   // A fallback deployment must still understand movements and guard the existing journal.
-  if (deps.spendsReadOnly) return r;
+  // The client treats 404 on DELETE as success. Refuse before consuming any write key.
+  if (deps.spendsReadOnly) {
+    const unavailable = () =>
+      Response.json(
+        { code: 'spends_read_only', message: 'Spend writes are temporarily disabled' },
+        { status: 503 },
+      );
+    r.on('POST', ['/spends', '/spends/from-balance'], unavailable);
+    r.on(['PATCH', 'DELETE'], '/spends/:id', unavailable);
+  }
   r.openapi(
     createRoute({
       method: 'post',
       path: '/spends',
       security,
       request: { headers, body: body(CreateSpendInputSchema) },
-      responses: { 201: json(SpendDtoSchema, 'Created'), ...ERRORS, ...ONCE_ERRORS },
+      responses: { 201: json(SpendDtoSchema, 'Created'), ...writeErrors, ...ONCE_ERRORS },
     }),
     async (c) => {
       const input = c.req.valid('json');
@@ -100,7 +114,11 @@ export function spendRoutes(deps: AppDeps) {
       path: '/spends/from-balance',
       security,
       request: { headers, body: body(SpendsFromBalanceInputSchema) },
-      responses: { 201: json(z.array(SpendDtoSchema), 'Distributed'), ...ERRORS, ...ONCE_ERRORS },
+      responses: {
+        201: json(z.array(SpendDtoSchema), 'Distributed'),
+        ...writeErrors,
+        ...ONCE_ERRORS,
+      },
     }),
     async (c) => {
       const input = c.req.valid('json');
@@ -115,7 +133,7 @@ export function spendRoutes(deps: AppDeps) {
       path: '/spends/{id}',
       security,
       request: { ...change, body: body(UpdateSpendInputSchema) },
-      responses: { 200: json(SpendDtoSchema, 'Updated'), ...ERRORS, ...ONCE_ERRORS },
+      responses: { 200: json(SpendDtoSchema, 'Updated'), ...writeErrors, ...ONCE_ERRORS },
     }),
     async (c) => {
       const input = c.req.valid('json');
@@ -134,7 +152,7 @@ export function spendRoutes(deps: AppDeps) {
       path: '/spends/{id}',
       security,
       request: change,
-      responses: { 204: { description: 'Deleted' }, ...ERRORS },
+      responses: { 204: { description: 'Deleted' }, ...writeErrors },
     }),
     async (c) => {
       const { id } = c.req.valid('param');

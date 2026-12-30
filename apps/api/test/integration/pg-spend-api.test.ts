@@ -127,7 +127,7 @@ it('B2: counted, idempotency, stale seen and the queued exception', async () => 
 });
 
 it('a fallback deployment reads the journal and protects it with spend writes off', async () => {
-  const { uid, a, create, quick } = await fixture();
+  const { uid, a, create, quick, api } = await fixture();
   const s = await create();
   const fallback = createApp({ ...testDeps({ ...deps, jwtSecret: SECRET }), spendsReadOnly: true });
   const rows = await result<BalanceEntryDto[]>(
@@ -138,11 +138,25 @@ it('a fallback deployment reads the journal and protects it with spend writes of
   expect(
     (await authed(fallback, 'DELETE', '/balances/' + rows[0]!.id, undefined, uid)).status,
   ).toBe(409);
-  expect((await authed(fallback, 'POST', '/spends', await quick(), uid, key())).status).toBe(404);
-  expect((await authed(fallback, 'DELETE', '/spends/' + s.id, {}, uid, version(s))).status).toBe(
-    404,
-  );
+  const headers = key();
+  const body = await quick();
+  const path = '/spends/' + s.id;
+  const entry = await deps.repos.balances.latest(uid, a.id);
+  const split = { entry, spentOn: day, rows: [{ budgetId: crypto.randomUUID(), amount: '1' }] };
+  const read = await result<SpendsPage>(authed(fallback, 'GET', '/spends', undefined, uid), 200);
+  expect(read.items).toEqual([s]);
+  for (const response of [
+    authed(fallback, 'POST', '/spends', body, uid, headers),
+    authed(fallback, 'POST', '/spends/from-balance', split, uid, key()),
+    authed(fallback, 'PATCH', path, { amount: '10', seen: body.seen }, uid, version(s)),
+    authed(fallback, 'DELETE', path, { seen: body.seen }, uid, version(s)),
+  ])
+    expect(await result(response, 503)).toMatchObject({ code: 'spends_read_only' });
+  expect(await deps.repos.spends.find(uid, s.id)).toEqual(s);
   expect((await deps.repos.accounts.findById(uid, a.id))?.balance).toBe('1394.9');
+  const retry = () => result(api('POST', '/spends', body, headers));
+  expect(await retry()).toEqual(await retry());
+  expect(await deps.repos.spends.list(uid, { limit: 10 })).toHaveLength(2);
 });
 
 it('A1–A3: a distribution is atomic, capped only at submission and replayed once', async () => {
