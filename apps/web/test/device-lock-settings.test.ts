@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils';
 import type { Privacy, PrivacyRecord, PrivacyStorage } from '../src/shared/privacy';
 import { privacyDevice } from './fixtures/privacy-tab';
 import ru from '../src/locales/ru.json';
+import settings from '../src/locales/lock-settings.ru.json';
 
 /**
  * TASK-121: the lock's settings with the real PIN module and the real privacy
@@ -34,7 +35,7 @@ const passkey = {
   rpId: 'localhost',
   algorithm: -7 as const,
 };
-const copy = ru.lockSettings;
+const copy = { ...ru.lockSettings, ...settings.lockSettings };
 
 const device = {} as PrivacyStorage;
 let intact: PrivacyStorage;

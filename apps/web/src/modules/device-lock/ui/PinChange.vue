@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** A new PIN, confirmed by the current one or by the device's own check when the PIN is forgotten. */
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useLockSettingsWords } from './lock-settings-words';
 import { Button } from '@magermoney/ui';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import { deviceWay } from '@/shared/privacy/device-way';
@@ -18,7 +18,7 @@ const props = defineProps<{
   pause: Pause;
 }>();
 const emit = defineEmits<{ done: [] }>();
-const { t } = useI18n();
+const { t } = useLockSettingsWords();
 const way = deviceWay();
 const { busy, slow, wrong, problem, submit, stop, forget } = useLockForm(props.pause);
 

@@ -6,7 +6,7 @@
  * screen opens again.
  */
 import { computed, nextTick, onActivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useLockSettingsWords } from './lock-settings-words';
 import { Check, LockKeyhole, TriangleAlert } from '@lucide/vue';
 import { Button, RowGroup } from '@magermoney/ui';
 import { usePageTitle } from '@/shared/layout/page-bar';
@@ -21,7 +21,7 @@ import PasskeySetup from './PasskeySetup.vue';
 import PinChange from './PinChange.vue';
 import PinSetup from './PinSetup.vue';
 
-const { t } = useI18n();
+const { t } = useLockSettingsWords();
 const privacy = usePrivacy();
 const way = deviceWay();
 const lock = createDeviceLock(privacy);

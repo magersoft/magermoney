@@ -1747,81 +1747,11 @@
   },
   "lockSettings": {
     "title": "Screen lock",
-    "heading": "Screen lock",
     "row": "Screen lock",
     "status": {
       "on": "On",
       "off": "Off",
       "unknown": "Couldn’t check"
-    },
-    "about": {
-      "lead": "A PIN hides the screen from other people if your phone or computer is left on without you.",
-      "noCipher": "It doesn’t encrypt the data on the device.",
-      "forgot": "To remove a forgotten PIN, sign in to your account again.",
-      "more": "What else to know",
-      "when": "The screen closes if you leave the app for more than a minute, or don’t touch anything for five.",
-      "limits": "The PIN doesn’t encrypt the data on this device and won’t help if the device itself is broken into. Amounts can still show in screenshots and in the app switcher.",
-      "reach": "The PIN won’t help if the device itself is broken into. Amounts can still show in screenshots and in the app switcher.",
-      "anyone": "Anyone else who signs in to your account on this device can remove the PIN too.",
-      "separate": "Every browser and the installed app have a lock of their own. Don’t clear the app’s data: entries not sent yet would go with the lock."
-    },
-    "newPin": "New PIN",
-    "repeatPin": "Once more",
-    "currentPin": "Current PIN",
-    "sixDigits": "Six digits.",
-    "next": "Six digits. After the sixth, the cursor moves to the next field.",
-    "short": "It takes six digits.",
-    "mismatch": "The PINs don’t match. Enter it once more.",
-    "enable": "Turn on the PIN",
-    "enableNote": "The screen closes right away and asks for the new PIN.",
-    "change": "Change PIN",
-    "changeNote": "After the change the screen closes and asks for the new PIN. So do your other tabs.",
-    "changeByDevice": {
-      "face": "Forgot it? Confirm with Face ID or fingerprint",
-      "touch": "Forgot it? Confirm with Touch ID",
-      "hello": "Forgot it? Confirm with Windows Hello",
-      "other": "Forgot it? Confirm on this device"
-    },
-    "changeByPin": "Confirm with the current PIN",
-    "deviceWillAsk": "The device will ask you to confirm it’s you.",
-    "lockNow": "Lock now",
-    "lockNowNote": "Locks every open tab.",
-    "device": {
-      "on": "On",
-      "off": "Off",
-      "about": "One touch will open the screen. The PIN stays as a fallback.",
-      "none": "This device isn’t offering its own check, so only the PIN opens the screen.",
-      "notLoaded": "This setting didn’t load.",
-      "replaceNote": "If this no longer opens the screen, the key may have been deleted from the device’s passwords. Replace it then.",
-      "replace": "Replace",
-      "remove": "Remove",
-      "removeNote": "Only the PIN will open the screen. The key itself stays among the device’s passwords, and you can delete it there.",
-      "step": "Step {n} of 3",
-      "confirm": "Enter your PIN to continue.",
-      "create": "The PIN is right. Now the device creates a key and asks you to confirm it’s you.",
-      "createAction": "Create the key",
-      "try": "The key is ready. Check that it works: the screen then closes, and you can open it the new way.",
-      "tryAction": "Check the key",
-      "failed": "The check didn’t finish, so nothing changed. Start again with your PIN."
-    },
-    "off": "Turn off the lock",
-    "offNote": "The PIN and opening with your face or fingerprint stop working. The screen will be open to anyone holding this device.",
-    "done": {
-      "enabled": "The PIN is on. The screen closes by itself when you step away.",
-      "changed": "The PIN is changed.",
-      "keyAdded": "Done. One touch opens the screen now.",
-      "keyRemoved": "Only the PIN opens the screen now.",
-      "off": "The lock is off.",
-      "notEverywhere": "This tab closed, but the device didn’t save the lock. Other tabs may still be open, so check them."
-    },
-    "problem": {
-      "noCrypto": "This browser can’t check a PIN, so the lock can’t be turned on. Update it or open the app in another one.",
-      "storage": "The device can’t read or write its data, so nothing changed. Close other tabs with the app, free up some space and try again.",
-      "stale": "The check was interrupted and nothing changed. This happens if the app went to the background or the lock was changed in another tab. Try again.",
-      "unfinished": "The check didn’t finish and nothing changed. Try again.",
-      "keyGone": "The key this needs is no longer on the device. Confirm with your current PIN.",
-      "keyRejected": "The device’s answer didn’t match and nothing changed. Confirm with your current PIN.",
-      "unread": "Couldn’t check the lock on this device. Close other tabs with the app and try again."
     }
   },
   "form": {

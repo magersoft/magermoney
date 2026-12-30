@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** A step that takes something off the lock: what it costs, the current PIN, and the button. */
 import { computed, ref, useId, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useLockSettingsWords } from './lock-settings-words';
 import { Button } from '@magermoney/ui';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import PinField, { PIN_LENGTH } from '@/shared/privacy/PinField.vue';
@@ -18,7 +18,7 @@ const props = defineProps<{
   run: (pin: string) => Promise<PinResult | PasskeyResult>;
 }>();
 const emit = defineEmits<{ done: [] }>();
-const { t } = useI18n();
+const { t } = useLockSettingsWords();
 const id = useId();
 const { busy, slow, wrong, problem, submit, stop, forget } = useLockForm(props.pause);
 

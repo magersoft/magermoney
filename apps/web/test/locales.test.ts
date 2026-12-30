@@ -1,3 +1,5 @@
+import enLock from '../src/locales/lock-settings.en.json';
+import ruLock from '../src/locales/lock-settings.ru.json';
 import enUnsaved from '../src/locales/unsaved.en.json';
 import ruUnsaved from '../src/locales/unsaved.ru.json';
 import enDistribute from '../src/locales/distribute.en.json';
@@ -30,6 +32,7 @@ type Dictionary = { [key: string]: string | Dictionary };
 // screens that name them (`useCountryWords`), not with the entry.
 const ru = {
   ...ruEntry,
+  lockSettings: { ...ruEntry.lockSettings, ...ruLock.lockSettings },
   unsaved: {
     ...ruEntry.unsaved,
     ...ruUnsaved.unsaved,
@@ -46,6 +49,7 @@ const ru = {
 };
 const en = {
   ...enEntry,
+  lockSettings: { ...enEntry.lockSettings, ...enLock.lockSettings },
   unsaved: {
     ...enEntry.unsaved,
     ...enUnsaved.unsaved,
@@ -119,6 +123,12 @@ function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: s
 }
 
 describe('locale messages', () => {
+  it.each([ruEntry, enEntry])(
+    'keeps only the settings row and route title before PIN setup',
+    ({ lockSettings }) => {
+      expect(Object.keys(lockSettings).sort()).toEqual(['row', 'status', 'title']);
+    },
+  );
   it.each([ruEntry, enEntry])(
     'keeps the notice and fallback available before the refused list loads',
     ({ unsaved }) => {

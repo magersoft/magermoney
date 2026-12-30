@@ -6,7 +6,7 @@
  * screen closes and asks for it, and whatever stood here waits behind the lock.
  */
 import { computed, ref, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useLockSettingsWords } from './lock-settings-words';
 import { ChevronDown } from '@lucide/vue';
 import { Button } from '@magermoney/ui';
 import { usePrivacy } from '@/shared/privacy';
@@ -17,7 +17,7 @@ import { useLockForm } from '../application/use-lock-form';
 
 /** The PIN is on. The screen has closed by then or is about to. */
 const emit = defineEmits<{ done: [] }>();
-const { t } = useI18n();
+const { t } = useLockSettingsWords();
 const privacy = usePrivacy();
 const lock = createDeviceLock(privacy);
 const supported = lock.supported();

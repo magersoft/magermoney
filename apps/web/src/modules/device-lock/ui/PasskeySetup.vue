@@ -5,7 +5,7 @@
  * and a try of that key. Until the last one the lock is as it was.
  */
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useLockSettingsWords } from './lock-settings-words';
 import { Button } from '@magermoney/ui';
 import CheckProgress from '@/shared/privacy/CheckProgress.vue';
 import PinField from '@/shared/privacy/PinField.vue';
@@ -17,7 +17,7 @@ import { useLockForm } from '../application/use-lock-form';
 
 const props = defineProps<{ passkeys: Passkeys; pause: Pause }>();
 const emit = defineEmits<{ done: [] }>();
-const { t } = useI18n();
+const { t } = useLockSettingsWords();
 const id = useId();
 const { busy, slow, wrong, problem, submit, stop, forget } = useLockForm(props.pause);
 
