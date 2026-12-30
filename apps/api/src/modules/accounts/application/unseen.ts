@@ -226,7 +226,8 @@ export async function toldOf(
         ? { bySpend: true as const, spendId: entry.spendId ?? null, spent: entry.spent }
         : {}),
       edited,
-      amount: moves ?? entry.amount,
+      // Earlier clients read every 'balance' as the resulting balance. The delta is in spent.
+      amount: entry.spent ? entry.amount : (moves ?? entry.amount),
       name: named?.name ?? null,
       cameAt: transfer && edited ? transfer.updatedAt : entry.createdAt,
       recordedAt: entry.recordedAt,

@@ -438,7 +438,10 @@ it('tells an old client about an unseen spend as a balance, skipping its own key
   expect(other).toMatchObject({
     code: 'balance_moved',
     moved: [
-      { together: '82', since: [{ kind: 'balance', bySpend: true, spent: '18', spendId: s.id }] },
+      {
+        together: '82',
+        since: [{ kind: 'balance', amount: '82', bySpend: true, spent: '18', spendId: s.id }],
+      },
     ],
   });
   const own = { ...written, after: [header['idempotency-key']] };
@@ -454,7 +457,9 @@ it('tells an old client about an unseen spend as a balance, skipping its own key
   await p.edit(s, { amount: '36' });
   expect(
     await result(p.api('POST', path, { amount: '100', written: own }, key()), 409),
-  ).toMatchObject({ moved: [{ since: [{ spent: '18', kind: 'balance', edited: true }] }] });
+  ).toMatchObject({
+    moved: [{ since: [{ spent: '18', kind: 'balance', amount: '64', edited: true }] }],
+  });
   const q = await fixture();
   const h = key();
   await result(q.api('POST', '/spends', await q.quick(), h));
