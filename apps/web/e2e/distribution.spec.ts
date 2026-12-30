@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { AccountDto, SpendDto, SpendsPage } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
+import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap';
 import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: true });
@@ -141,8 +142,11 @@ test('A1–A3, F9: distribute the fall, then correct a Spend on the other phone'
   ).toBeFocused();
   await expect(choose(page)).toContainText('217,60');
   await expect(save(page)).toHaveCount(0);
+  await expect(rest(page)).toHaveCount(0);
+  await expect(choose(page)).toContainText('Всё');
   await choose(page).click();
-  await expect(rest(page)).toContainText('0,00');
+  await expect(rest(page)).toHaveCount(0);
+  await expect(page.getByTestId('distribution-said')).not.toContainText('Не из бюджетов');
   await field(page).fill('120,01');
   await expect(rest(page)).toContainText(/0,01.*больше/);
   await expect(save(page)).toBeDisabled();
@@ -191,6 +195,9 @@ test('two taps allocate everything and a lost answer reuses the whole intent', a
   await save(page).tap();
   await expect(problem(page)).toContainText('Ответа нет');
   await expect(field(page)).toBeDisabled();
+  await skip(page).press('Enter');
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
   await save(page).tap();
   await expect(sheet(page)).toBeHidden();
   expect(calls).toHaveLength(2);
@@ -216,7 +223,7 @@ for (const how of ['changed', 'deleted'] as const)
       if (how === 'deleted') {
         await expect(page.getByTestId('recorded-line')).toHaveCount(0);
         await expect(save(page)).toHaveCount(0);
-        await skip(page).click();
+        await skip(page).press('Enter');
       } else {
         await expect(rest(page)).toContainText('20,00');
         await save(page).click();
@@ -261,11 +268,11 @@ test('while offline the draft stays, closing asks and skipping says nothing', as
   await context.setOffline(true);
   await expect(problem(page)).toContainText('Нужна сеть');
   await expect(save(page)).toBeDisabled();
-  await page.locator('[data-slot="quick-action-close"]').click();
+  await page.locator('[data-slot="quick-action-close"]').press('Enter');
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(field(page)).toHaveValue(/^38/);
-  await skip(page).click();
+  await skip(page).press('Enter');
   await expect(sheet(page)).toBeHidden();
   await context.setOffline(false);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
@@ -312,12 +319,12 @@ for (const early of [false, true])
     'one question per account at the end of a round, early exit ' + early,
     async ({ page, person, environment }) => {
       await round(page, person, environment.api);
-      if (early) await page.locator('[data-slot="quick-action-close"]').click();
+      if (early) await page.locator('[data-slot="quick-action-close"]').press('Enter');
       else {
-        await skip(page).click();
+        await skip(page).press('Enter');
         await expect(sheet(page)).toContainText('2 из 2 · Наличные');
         await expect(page.getByRole('textbox', { name: /Кафе/ })).toHaveAccessibleName(/USD/);
-        await skip(page).click();
+        await skip(page).press('Enter');
       }
       await expect(sheet(page)).toBeHidden();
       await expect(page.getByTestId('old-balances')).toBeHidden();
@@ -376,7 +383,8 @@ test('a budget without a rate cannot take part, the remaining rows still split e
   await second.press('Space');
   const said = page.getByTestId('distribution-said');
   await expect(said).toHaveAttribute('aria-live', 'polite');
-  await expect(said).toHaveText(/Рестораны.*40.*Не из бюджетов.*0/);
+  await expect(said).toHaveText(/Рестораны.*40/);
+  await expect(said).not.toContainText('Не из бюджетов');
   await second.press('Space');
   await expect(rest(page)).toContainText('40,00');
   await second.press('Space');
@@ -391,7 +399,7 @@ test('English words and no confirmation on skip', async ({ page, person, environ
   await open(page, person);
   await expect(sheet(page).getByRole('heading')).toContainText(/120.*What was it for/);
   await expect(skip(page)).toHaveText('Skip');
-  await skip(page).click();
+  await skip(page).press('Enter');
   await expect(sheet(page)).toBeHidden();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
@@ -455,4 +463,156 @@ test('the first amount leaves the title and the undo button in view on a small p
   await expect(undo(page)).toBeInViewport({ ratio: 1 });
   await expect(field(page)).toBeInViewport({ ratio: 1 });
   await expect(save(page)).toBeInViewport({ ratio: 1 });
+});
+
+// Hold the second touch past the guard interval. It is the press, not the release, that counts.
+for (const circle of [false, true])
+  test(
+    'a second press cannot skip a new question, round ' + circle,
+    async ({ page, person, environment }) => {
+      if (circle) await round(page, person, environment.api);
+      else {
+        await setup(person, environment.api);
+        await enter(page, person);
+        await page.getByTestId('quick-add').click();
+        await amount(page).fill('1292,90');
+      }
+      const selector = circle
+        ? '[data-slot="quick-action-close"]'
+        : '[data-testid="distribution-skip"]';
+      await page.evaluate(
+        ({ selector, circle, ms }) => {
+          const observer = new MutationObserver(() => {
+            const next = document.querySelector('[data-testid="distribution"]');
+            if (!next || (circle && !next.textContent?.includes('2 из 2'))) return;
+            const button = next.querySelector<HTMLButtonElement>(selector);
+            if (!button) return;
+            observer.disconnect();
+            button.dispatchEvent(
+              new PointerEvent('pointerdown', { bubbles: true, clientX: 140, clientY: 500 }),
+            );
+            setTimeout(() => {
+              button.click();
+              document.documentElement.dataset.pressed = 'yes';
+            }, ms + 50);
+          });
+          observer.observe(document.documentElement, { childList: true, subtree: true });
+        },
+        { selector, circle, ms: DOUBLE_TAP_MS },
+      );
+      if (circle) await skip(page).press('Enter');
+      else await save(page).click();
+      await expect(page.locator('html')).toHaveAttribute('data-pressed', 'yes');
+      await expect(sheet(page)).toBeVisible();
+      await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+      await page.locator(selector).tap();
+      await expect(sheet(page)).toHaveCount(0);
+    },
+  );
+
+test('the previous day is the day of all purchases in its split', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api, 5);
+  await enter(page, person);
+  await page.goto('/accounts/' + model.id);
+  await page.getByTestId('account-record').click();
+  await amount(page).fill('1292,90');
+  const yesterday = day(ago(1));
+  await page
+    .getByTestId('balance-recorded-at')
+    .locator('input')
+    .fill(yesterday + 'T12:00');
+  await save(page).click();
+  await choose(page).click();
+  await save(page).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect((await model.list()).map((s) => s.spentOn)).toEqual([yesterday]);
+});
+
+test('a budget read that never answers cannot hold a saved balance', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  let reads = 0;
+  await page.route('**/budgets', async (route) => {
+    reads++;
+    await new Promise<void>((resolve) => page.once('close', () => resolve()));
+    await route.abort().catch(() => {});
+  });
+  await page.goto('/accounts/' + model.id);
+  await page.getByTestId('account-record').click();
+  await amount(page).fill('1292,90');
+  await save(page).click();
+  await expect(page.getByTestId('recorded-undo')).toBeVisible({ timeout: 3500 });
+  expect(reads).toBeGreaterThan(0);
+  await expect(sheet(page)).toHaveCount(0);
+  expect(new Decimal((await model.account()).balance!).toFixed(2)).toBe('1292.90');
+});
+
+for (const readOnly of [true, false])
+  test(
+    'a refusal and retry are in view on a short phone at double text size, read only ' + readOnly,
+    async ({ page, person, environment }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const model = await setup(person, environment.api);
+      for (const name of ['Такси', 'Одежда', 'Дом']) await model.add(name);
+      await open(page, person);
+      await textWithReducedMotion(page, '200%');
+      await page.route('**/spends/from-balance', (route) =>
+        route.request().method() === 'POST'
+          ? readOnly
+            ? route.fulfill({
+                status: 503,
+                json: { code: 'spends_read_only', message: 'Unavailable' },
+              })
+            : route.abort()
+          : route.continue(),
+      );
+      await choose(page).tap();
+      await save(page).tap();
+      await expect(problem(page)).toContainText(
+        readOnly ? 'Запись трат временно отключена' : 'Ответа нет',
+      );
+      await expect(save(page)).toHaveText('Повторить');
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await expect(problem(page)).toBeInViewport({ ratio: 1 });
+      await expect(save(page)).toBeInViewport({ ratio: 1 });
+    },
+  );
+
+test('a budget deleted elsewhere is named among the two selected', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  await field(page).fill('40');
+  await page.getByRole('button', { name: /Рестораны/ }).click();
+  const list = await (await person.api('GET', '/budgets')).json();
+  await model.send(
+    'DELETE',
+    '/budgets/' + model.food.id,
+    undefined,
+    list.find((b: { id: string }) => b.id === model.food.id).version,
+  );
+  await save(page).click();
+  await expect(problem(page)).toContainText(/Продукты.*недоступен/);
+  await expect(problem(page)).not.toContainText('Рестораны');
+  await field(page).fill('');
+  await save(page).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await model.list()).toHaveLength(1);
 });

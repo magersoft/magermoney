@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useTemplateRef } from 'vue';
-import type { BalanceEntryDto, SpendsFromBalanceInput } from '@magermoney/contracts';
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  BudgetDtoSchema,
+  type BalanceEntryDto,
+  type SpendsFromBalanceInput,
+} from '@magermoney/contracts';
 import {
   Button,
   MoneyInput,
@@ -13,9 +17,10 @@ import {
 import { useCurrencies } from '@/modules/currencies';
 import { useDistribution } from '@/modules/spends';
 import { isTold } from '@/shared/api/late-answers';
-import { ApiError, isUnanswered, NotSentError } from '@/shared/api/client';
+import { ApiError, isUnanswered, NotSentError, listOf, parse } from '@/shared/api/client';
 import { useApi } from '@/shared/api/use-api';
 import { useOnline } from '@/shared/api/online';
+import { useEarlyTap } from '@/shared/layout/double-tap';
 import { localDay } from '@/shared/dates/today';
 import { LeaveGuard, RecordedLine, useWriteHold } from '@/shared/forms';
 import { formatMoney, type MoneyLocale } from '@/shared/money/format';
@@ -61,7 +66,8 @@ const anyInvalid = computed(() => Object.values(invalid.value).some(Boolean));
 const split = computed(() => (amountsHidden() ? null : allocation(entry.value.fell, values.value)));
 const dirty = () => anyInvalid.value || Object.values(values.value).some(Boolean);
 const guard = useTemplateRef<InstanceType<typeof LeaveGuard>>('guard');
-const api = accountsApi(useApi());
+const client = useApi();
+const api = accountsApi(client);
 const send = useDistribution();
 const hold = useWriteHold('record', () => true);
 const { remove } = useDeleteBalance();
@@ -98,7 +104,9 @@ const shownLine = {
 };
 const selected = computed(() => !!split.value && (split.value.rows.length > 0 || anyInvalid.value));
 const confirm = computed(() =>
-  !selected.value || blocked.value ? '' : t(retry.value ? 'distribute.retry' : 'distribute.save'),
+  !selected.value || blocked.value
+    ? ''
+    : t(retry.value || failure.value === 'readOnly' ? 'distribute.retry' : 'distribute.save'),
 );
 const disabled = computed(
   () =>
@@ -107,21 +115,29 @@ const disabled = computed(
     !!split.value?.over ||
     anyInvalid.value ||
     !split.value?.rows.length ||
-    (!retry.value && rows.value.some((b) => b.missing && values.value[b.id])),
+    (!retry.value &&
+      rows.value.some((b) => (b.missing || removed.value.has(b.id)) && values.value[b.id])),
+);
+const removed = ref(new Set<string>());
+const unavailable = computed(() =>
+  question.budgets.filter((b) => removed.value.has(b.id) && values.value[b.id]),
 );
 const message = computed(() => {
   if (!online.value) return t('distribute.offline');
   if (!failure.value) return '';
+  if (failure.value === 'gone')
+    return unavailable.value.map((b) => t('distribute.gone', { budget: b.name })).join(' ');
   if (failure.value === 'changed')
     return amountsHidden() ? '' : t('distribute.changed', { amount: show(entry.value.fell) });
   return t('distribute.' + failure.value);
 });
 // Keep the announcement inside this sheet so masking or dismissal also removes the amounts.
 const picked = ref<string>();
+const hasRest = computed(() => !!split.value?.rows.length && split.value.left !== '0');
 const announcement = computed(() => {
   const id = picked.value;
   if (!id || !split.value || anyInvalid.value || split.value.over) return '';
-  return t('distribute.checked', {
+  return t(hasRest.value ? 'distribute.checked' : 'distribute.picked', {
     budget: question.budgets.find((b) => b.id === id)?.name,
     amount: spoken(values.value[id] || '0'),
     rest: spoken(split.value.left),
@@ -136,9 +152,36 @@ function typeAmount(id: string, value: string) {
   picked.value = undefined;
   values.value[id] = value;
 }
+// The component is keyed by balance entry, including each step of a round.
+const { shown, early } = useEarlyTap();
+function skip() {
+  if (early() || busy.value) return;
+  if (retry.value) guard.value?.ask(() => emit('next'));
+  else emit('next');
+}
 function close() {
+  if (early()) return;
   guard.value?.ask(() => emit('close'));
 }
+
+// With enlarged text the footer scrolls with the fields. Keep the error and
+// the retry together when the new message makes the panel start scrolling.
+const warning = useTemplateRef<HTMLElement>('warning');
+watch(
+  failure,
+  (reason) => {
+    if (!reason) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const panel = warning.value?.closest<HTMLElement>(
+          '[data-slot="quick-action-sheet"][data-whole]',
+        );
+        if (panel) panel.scrollTop = panel.scrollHeight;
+      }),
+    );
+  },
+  { flush: 'post' },
+);
 
 async function refresh() {
   const journal = await api.balances(account.id);
@@ -212,7 +255,17 @@ async function save() {
       ) {
         try {
           await refresh();
-          if (error.status === 404 && failure.value === 'changed') failure.value = 'gone';
+          if (error.status === 404 && failure.value === 'changed') {
+            const budgets = await parse(
+              await client.fetch('/budgets', { method: 'GET' }),
+              listOf(BudgetDtoSchema),
+            );
+            const live = new Set(budgets.map((b) => b.id));
+            removed.value = new Set(
+              question.budgets.filter((b) => !live.has(b.id)).map((b) => b.id),
+            );
+            failure.value = unavailable.value.length ? 'gone' : 'error';
+          }
         } catch {
           failure.value = 'error';
         }
@@ -282,6 +335,7 @@ async function correct() {
     :busy-label="t('pending.recording')"
     :waits="disabled"
     data-testid="distribution"
+    @shown="shown"
     @update:open="close"
     @confirm="save"
   >
@@ -304,25 +358,46 @@ async function correct() {
         >
           <button
             type="button"
-            class="text-ink hover:text-accent focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-md text-start outline-offset-2 focus-visible:outline-2"
-            :disabled="frozen || !!row.missing || anyInvalid"
+            class="text-ink hover:text-accent focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-md text-start outline-offset-2 focus-visible:outline-2"
+            :disabled="frozen || !!row.missing || anyInvalid || removed.has(row.id)"
             :aria-pressed="!amountsHidden() && !!values[row.id]"
             :data-testid="'allocate-' + row.id"
             @click="toggle(row.id)"
           >
-            <span class="max-w-full break-words font-medium">{{ row.name }}</span>
+            <span class="flex min-w-0 flex-col"
+              ><span class="max-w-full break-words font-medium">{{ row.name }}</span>
+              <span
+                v-if="row.left && !row.missing && !removed.has(row.id)"
+                class="text-muted-foreground max-w-full text-sm break-words"
+                >{{
+                  t(row.left.isNegative() ? 'distribute.overLimit' : 'distribute.left', {
+                    amount: money(row.left.amount.abs().toFixed(), row.currency),
+                  })
+                }}</span
+              >
+              <span v-if="row.missing && !row.loading" class="text-muted-foreground text-sm">{{
+                t('distribute.unpriced', { code: row.missing })
+              }}</span>
+            </span>
             <span
-              v-if="row.left && !row.missing"
-              class="text-muted-foreground max-w-full text-sm break-words"
-              >{{
-                t(row.left.isNegative() ? 'distribute.overLimit' : 'distribute.left', {
-                  amount: money(row.left.amount.abs().toFixed(), row.currency),
-                })
-              }}</span
+              v-if="
+                !row.missing &&
+                !removed.has(row.id) &&
+                split &&
+                (values[row.id] || (!split.over && split.left !== '0'))
+              "
+              class="text-accent bg-accent/10 shrink-0 rounded-md px-2 py-1 text-sm font-medium"
             >
-            <span v-if="row.missing && !row.loading" class="text-muted-foreground text-sm">{{
-              t('distribute.unpriced', { code: row.missing })
-            }}</span>
+              {{
+                t(
+                  values[row.id]
+                    ? 'distribute.clear'
+                    : split.rows.length
+                      ? 'distribute.restTo'
+                      : 'distribute.all',
+                )
+              }}
+            </span>
           </button>
           <Skeleton v-if="row.loading" class="h-11 w-28" />
           <label
@@ -334,14 +409,16 @@ async function correct() {
               :currency="code"
               :scale="scale"
               :locale="lang"
-              :disabled="frozen || !!row.missing"
+              :disabled="frozen || !!row.missing || (removed.has(row.id) && !values[row.id])"
               :aria-label="t('distribute.field', { budget: row.name, code })"
               class="h-11 min-w-0 border-0 bg-transparent p-0 text-right text-base focus-visible:ring-0"
               placeholder="0"
               @update:model-value="typeAmount(row.id, $event)"
               @invalid-change="invalid[row.id] = $event"
             />
-            <span class="text-muted-foreground text-xs">{{ code }}</span>
+            <span v-if="row.currency !== code" class="text-muted-foreground text-xs">{{
+              code
+            }}</span>
           </label>
           <p v-if="invalid[row.id] && !amountsHidden()" class="text-destructive w-full text-sm">
             {{ t('money.checkAmount', { scale }) }}
@@ -351,22 +428,17 @@ async function correct() {
     </template>
     <template #above>
       <div
-        v-if="split && !anyInvalid && !blocked"
+        v-if="split && hasRest && !anyInvalid && !blocked"
         data-testid="distribution-rest"
         class="border-border border-t py-2 break-words group-data-keyboard/sheet:text-sm"
         :class="split.over && 'text-destructive'"
         :role="split.over ? 'alert' : undefined"
       >
         {{ t(split.over ? 'distribute.excess' : 'distribute.rest', { amount: show(split.left) }) }}
-        <p
-          v-if="!message && !split.over && split.left !== '0'"
-          class="text-muted-foreground mt-1 text-sm group-data-keyboard/sheet:hidden"
-        >
-          {{ t('distribute.hint') }}
-        </p>
       </div>
       <div
         v-if="message"
+        ref="warning"
         role="alert"
         class="pb-2 text-sm break-words"
         data-testid="distribution-error"
@@ -391,7 +463,7 @@ async function correct() {
         class="h-auto min-h-[48px] max-w-full grow whitespace-normal px-3 py-1"
         :disabled="busy"
         data-testid="distribution-skip"
-        @click="emit('next')"
+        @click="skip"
       >
         {{ t('distribute.skip') }}
       </Button>
@@ -404,9 +476,9 @@ async function correct() {
   container-type: inline-size;
 }
 .split-field {
-  width: min(47%, 11rem);
+  width: min(39%, 11rem);
 }
-@container (max-width: 19rem) {
+@container (max-width: 16.5rem) {
   .split-row > button,
   .split-field {
     flex-basis: 100%;

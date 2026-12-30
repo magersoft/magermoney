@@ -10,7 +10,6 @@
     "field": "{budget}, amount in {code}",
     "unpriced": "No rate for {code}",
     "rest": "Not from budgets: {amount}",
-    "hint": "Rent, transfers and anything else not listed",
     "excess": "You’ve allocated {amount} more than you spent.",
     "skip": "Skip",
     "save": "Record",
@@ -28,8 +27,12 @@
     "protected": "Spends have changed since this balance. You can correct the amount but can’t delete it.",
     "fix": "Correct amount",
     "again": "Record a new balance",
-    "gone": "This budget is no longer available.",
+    "gone": "The budget “{budget}” is no longer available.",
     "undoFailed": "Couldn’t undo this balance.",
-    "checked": "{budget}, {amount}. Not from budgets: {rest}."
+    "checked": "{budget}, {amount}. Not from budgets: {rest}.",
+    "all": "All",
+    "restTo": "Rest",
+    "clear": "Clear",
+    "picked": "{budget}, {amount}."
   }
 }

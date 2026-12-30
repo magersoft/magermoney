@@ -111,7 +111,7 @@ const TAP_LASTS = 1000;
  * It goes by the time of the event, not of its handler: taps wait in line while
  * the page is busy with the very change they were too early for.
  */
-export function usePressBegan(watching: () => boolean): () => number {
+export function usePressBegan(watching: () => boolean): (withoutTap?: number) => number {
   let first = 0;
   let last = Number.NEGATIVE_INFINITY;
   let x = 0;
@@ -139,8 +139,21 @@ export function usePressBegan(watching: () => boolean): () => number {
     { immediate: true },
   );
   onScopeDispose(stop);
-  return () => {
+  return (withoutTap) => {
     const now = performance.now();
-    return now - last < TAP_LASTS ? first : now;
+    return now - last < TAP_LASTS ? first : (withoutTap ?? now);
+  };
+}
+
+/** The next sheet can put an exit exactly under a second tap on Save.
+ * Keyboard and assistive activation without a pointer have no such risk. */
+export function useEarlyTap() {
+  const pressBegan = usePressBegan(() => true);
+  let arrived = performance.now();
+  return {
+    shown: () => {
+      arrived = performance.now();
+    },
+    early: () => pressBegan(Infinity) - arrived < DOUBLE_TAP_MS,
   };
 }

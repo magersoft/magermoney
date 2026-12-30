@@ -680,9 +680,7 @@ describe('asking what a balance paid for', () => {
     const toggle = body().get('[data-testid="allocate-' + b.id + '"]');
     await toggle.trigger('click');
     await flushPromises();
-    expect(body().get('[data-testid="distribution-said"]').text()).toMatch(
-      /Продукты.*1.234.567.*Не из бюджетов/,
-    );
+    expect(body().get('[data-testid="distribution-said"]').text()).toMatch(/Продукты.*1.234.567/);
     await field().setValue('7654321');
     expect(body().text()).toContain('больше, чем ушло');
     const unbind = bindAmountPrivacy({

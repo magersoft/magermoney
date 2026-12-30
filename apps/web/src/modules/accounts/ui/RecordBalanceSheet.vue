@@ -544,11 +544,22 @@ async function submit() {
         // A missing file or list must never turn a saved balance into a failed write.
         const target = account.value;
         try {
-          const part = await import('./balance-questions');
-          const offered = await part.offer(client, api, target, made);
-          if (offered && here() && props.open && !amountsHidden()) {
-            DistributionSheet.value = part.BalanceDistribution;
-            questions.push(offered);
+          // Neither a slow chunk nor the first budget read should hold the receipt.
+          // Let a late read finish for the cache, without opening another sheet.
+          const question = import('./balance-questions').then(async (part) => ({
+            sheet: part.BalanceDistribution,
+            offer: await part.offer(client, api, target, made),
+          }));
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const ready = await Promise.race([
+            question,
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), 2000);
+            }),
+          ]).finally(() => clearTimeout(timer));
+          if (ready?.offer && here() && props.open && !amountsHidden()) {
+            DistributionSheet.value = ready.sheet;
+            questions.push(ready.offer);
           }
         } catch {
           // The usual confirmation below still offers Undo.
