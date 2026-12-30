@@ -34,6 +34,7 @@ import {
   type Say,
 } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
+import { DisplayEquivalent } from '@/modules/rates';
 import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
 import { useArchiveAsset, useDeleteValuation } from '../application/use-asset-mutations';
@@ -201,6 +202,13 @@ async function dropValuation(record: ValuationDto) {
           :scale="asset.value.currency.scale"
           :locale="amountLocale"
           data-testid="asset-price"
+        />
+        <DisplayEquivalent
+          v-if="asset.value"
+          data-testid="asset-equivalent"
+          :amount="asset.value.toString()"
+          :currency="asset.value.currency.code"
+          class="text-muted-foreground"
         />
         <p class="text-sm text-muted-foreground">
           {{

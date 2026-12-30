@@ -153,7 +153,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/assets/:id',
     name: 'asset',
     component: () => import('@/modules/assets').then((m) => m.AssetPage),
-    meta: { title: 'assets.detailTitle' },
+    meta: { displayCurrency: true, title: 'assets.detailTitle' },
   },
   {
     path: '/assets/:id/edit',

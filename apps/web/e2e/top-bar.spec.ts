@@ -210,6 +210,7 @@ for (const locale of ['ru', 'en'])
         '/settings/rates',
         `/accounts/${account}`,
         `/goals/${goal}`,
+        `/assets/${asset}`,
         `/plan/income/${source}`,
       ];
       const trigger = page.getByRole('button', {

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
+import { amountsSwitch } from './fixtures/hidden-amounts.js';
+import { useDisplayCurrency } from '../src/modules/rates/application/use-display-currency';
 import ru from '../src/locales/ru.json';
 import AssetPage from '../src/modules/assets/ui/AssetPage.vue';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
@@ -48,6 +50,26 @@ const mountAsset = (refuse = false) => {
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flushPromises();
 };
+
+it('shows the latest value in display money without changing the valuation', async () => {
+  const hidden = amountsSwitch();
+  const { wrapper } = await mountAsset();
+  await settle();
+  const converted = () => wrapper.find('[data-testid="asset-equivalent"]');
+  const native = () => wrapper.get('[data-testid="asset-price"]').text().replace(/\s/g, '');
+  expect(native()).toContain('30000,00');
+  expect(converted().text().replace(/\s/g, '')).toMatch(/≈.*€.*25862,07.*17.*сент/);
+  hidden.value = true;
+  await settle();
+  expect(converted().exists()).toBe(false);
+  hidden.value = false;
+  useDisplayCurrency().set('USD');
+  await settle();
+  expect(converted().exists()).toBe(false);
+  expect(native()).toContain('30000,00');
+  useDisplayCurrency().set('EUR');
+  wrapper.unmount();
+});
 
 it('formats both the difference and original price in the purchase comparison', async () => {
   const { wrapper } = await mountAt(
