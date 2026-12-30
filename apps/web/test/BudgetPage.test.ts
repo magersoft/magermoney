@@ -2,7 +2,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import type { SpendDto } from '@magermoney/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils';
-import { QueryClient } from '@tanstack/vue-query';
+import { QueryClient, dehydrate, hydrate } from '@tanstack/vue-query';
 import { CREATE_SPEND_KEY } from '../src/modules/spends/offline';
 import { putSpend } from '../src/modules/spends/application/spend-lists';
 import { pendingId, rememberSentId } from '../src/shared/api/pending-ids';
@@ -321,6 +321,55 @@ describe('the tab and the page behind its row', () => {
     look();
     wrapper.unmount();
     return asked;
+  }
+
+  for (const tabFirst of [true, false]) {
+    it.each(PAGES)(
+      'prefers the new ' +
+        (tabFirst ? 'page' : 'tab') +
+        ' after a restart with the clock set back: $id',
+      async ({ id, row, was, is, first }) => {
+        const previous = appClient();
+        await visit(tabFirst ? 'tab' : id, '12:00:00', before, previous, () => {
+          if (tabFirst) expect(said(row)).toContain(was);
+          else expect(rows('spends-now')).toEqual([spendId(first)]);
+        });
+
+        // Simulate the other launch's clock without advancing this launch's sequence.
+        const stored = dehydrate(previous);
+        for (const { state } of stored.queries) {
+          const data = state.data;
+          if (
+            data &&
+            typeof data === 'object' &&
+            'startedAt' in data &&
+            typeof data.startedAt === 'number'
+          )
+            state.data = { ...data, startedAt: data.startedAt + 3_600_000 };
+        }
+        const client = appClient();
+        hydrate(client, JSON.parse(JSON.stringify(stored)));
+        const checkTab = () => expect(said(row)).toContain(is);
+        const checkPage = () =>
+          expect(rows('spends-now')).toEqual([spendId(first + 4), spendId(first)]);
+        const read = await visit(
+          tabFirst ? id : 'tab',
+          '11:00:00',
+          after,
+          client,
+          tabFirst ? checkPage : checkTab,
+        );
+        expect(read).toEqual([tabFirst ? id : 'period']);
+        const cached = await visit(
+          tabFirst ? 'tab' : id,
+          '11:00:05',
+          after,
+          client,
+          tabFirst ? checkTab : checkPage,
+        );
+        expect(cached).toEqual([]);
+      },
+    );
   }
 
   it.each(PAGES)('are the same where the tab has read later: $id', async (page) => {

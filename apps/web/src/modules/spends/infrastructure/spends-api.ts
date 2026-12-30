@@ -37,6 +37,11 @@ export interface SpendList {
 }
 let lastStart = 0;
 
+/** After a restart the device clock may be behind the lists restored from disk. */
+export function resumeSpendReads(latest: number) {
+  lastStart = Math.max(lastStart, latest);
+}
+
 /**
  * A refusal is about the Spend, changed elsewhere, or about its Account: the balance the
  * promise was worked out from is another one by now.

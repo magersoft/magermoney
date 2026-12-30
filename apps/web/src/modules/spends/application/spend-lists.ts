@@ -6,6 +6,7 @@ import { ACCOUNTS_KEY } from '@/modules/accounts';
 import { isReplayed } from '@/shared/api/replayed';
 import {
   NO_BUDGET,
+  resumeSpendReads,
   type SpendList,
   type SpendsSince,
   type SpendsUnder,
@@ -115,6 +116,7 @@ export function latestSpends(client: QueryClient, asked: SpendsSince | SpendsUnd
 
 /** Changes whenever one of the lists does: the cache itself is not reactive. */
 export function useListsVersion(client: QueryClient): Readonly<Ref<number>> {
+  resumeSpendReads(Math.max(0, ...lists(client).map(startedAt)));
   const version = shallowRef(0);
   onScopeDispose(
     client.getQueryCache().subscribe((event) => {
