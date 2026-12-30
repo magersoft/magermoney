@@ -22,6 +22,7 @@ import {
   type AmountLocale,
   Button,
   HeroAmount,
+  MarkDisc,
   RowGroup,
   SkeletonHead,
   SkeletonRows,
@@ -138,7 +139,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
         <SkeletonHead label :lines="1" class="pt-4 [--hero-size:3rem] lg:[--hero-size:3.5rem]" />
         <SkeletonRows :rows="2" />
       </div>
-      <SkeletonRows :rows="4" />
+      <SkeletonRows :rows="4" lead="disc" />
     </div>
 
     <template v-else>
@@ -329,9 +330,8 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
                 :show-code="b.monthlyLimit.currency.code !== current"
                 :data-testid="`budget-row-${b.id}`"
               >
-                <!-- Hidden at the slot, not inside it: the row lays out around what it is handed. -->
-                <template v-if="b.icon" #icon>
-                  {{ b.icon }}
+                <template #leading>
+                  <MarkDisc :emoji="b.icon" :name="b.name" class="size-[40px] text-sm" />
                 </template>
               </TransactionRow>
             </li>

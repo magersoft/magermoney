@@ -11,7 +11,7 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { ChevronRightIcon } from '@lucide/vue';
 import type { Budget, BudgetSpending } from '@magermoney/domain';
-import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
+import { AmountLockup, MarkDisc, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatOwnMoney } from '@/shared/money/format';
 import LimitBar from './LimitBar.vue';
 import { useSpendWords } from '@/shared/words/spend-words';
@@ -49,19 +49,20 @@ const said = computed(() => {
     :data-over="over || undefined"
     class="flex min-h-14 w-full items-center gap-x-[12px] rounded-lg px-[8px] py-2.5 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
   >
-    <span
-      v-if="budget.icon"
-      aria-hidden="true"
-      class="grid size-10 shrink-0 place-items-center rounded-full bg-surface-sunken"
+    <!-- Without an icon it is the first letter, as goals and assets have it: the names stay in one column.
+         In pixels: with twice the text it would take the room of the limit beside it. -->
+    <MarkDisc
+      :emoji="budget.icon"
+      :name="budget.name"
+      class="size-[40px] text-sm"
       data-testid="budget-icon"
-      >{{ budget.icon }}</span
-    >
+    />
     <span class="flex min-w-0 flex-1 flex-col gap-2">
       <!-- The name gives first; where both do not fit, the amount goes under it. -->
       <span class="flex flex-wrap items-start gap-x-[12px]">
         <span class="flex min-w-0 flex-[1_1_5rem] flex-col">
           <span class="text-sm font-medium wrap-anywhere hyphens-auto">{{ budget.name }}</span>
-          <span v-if="spending" class="text-xs text-muted-foreground">{{
+          <span v-if="spending" class="text-xs wrap-anywhere text-muted-foreground">{{
             t('spends.of', { limit: money(budget.monthlyLimit) })
           }}</span>
         </span>

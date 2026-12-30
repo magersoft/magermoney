@@ -92,13 +92,11 @@ describe('BudgetsSegment', () => {
     expect(rows[2]!.get(`${by('budget-bar')} > span`).attributes('style')).toBe(
       'transform: scaleX(0);',
     );
-    /* A Budget without an icon has no empty circle. */
-    expect(rows.map((r) => r.find(by('budget-icon')).exists())).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
+    /* One without an icon has its first letter there, so the names and the bars are one column. */
+    const discs = rows.map((r) => r.get(by('budget-icon')));
+    expect(discs.slice(1).map((d) => d.text())).toEqual(['Р', 'О', 'Т']);
+    expect(discs[0]!.text()).not.toBe('П');
+    expect(discs.every((d) => d.attributes('aria-hidden') === 'true')).toBe(true);
     expect([...wrapper.get('[data-slot="row-group-list"]').element.children].length).toBe(4);
   });
 
