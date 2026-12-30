@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
 import { BanknoteIcon, CalendarPlusIcon, ChevronRightIcon, PencilIcon } from '@lucide/vue';
-import { beforeMark, type Inflow, type IncomeSource } from '@magermoney/domain';
+import { beforeMark, perDay, type Inflow, type IncomeSource } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { PaydayActions, usePaydayMark } from '@/modules/income';
 import type { useSnapshots } from '@/modules/snapshots';
@@ -40,11 +40,12 @@ import { RecordedLine, useRecordedInPlace, useWriteHold, type Recorded } from '@
 import { usePressBegan } from '@/shared/layout/double-tap';
 import { sharedSymbols } from '@/shared/money/shared-symbols';
 import { wholeLockup } from '@/shared/money/whole';
-import type { CalendarDay, Payday } from '../application/build-dashboard';
+import type { CalendarDay, DashboardModel, Payday } from '../application/build-dashboard';
 import { chargeIcon } from './charge-icon';
 
 const {
   payday,
+  spending,
   inflows,
   missingInVessel,
   snapshots,
@@ -61,6 +62,7 @@ const {
   sources: IncomeSource[];
   sourceRows: IncomeSourceDto[];
   payday: Payday | null;
+  spending: DashboardModel['spending'];
   days: CalendarDay[];
   undated: number;
   hasOutgo: boolean;
@@ -71,6 +73,21 @@ const {
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
+// Use the very days in the dial. Even the absence of a balance is private.
+const figure = computed(() => {
+  const { total } = spending;
+  if (amountsHidden() || !payday?.days || !total) return null;
+  const debt = total.isNegative();
+  const value = debt ? total.round() : perDay(total, payday.days);
+  return { debt, amount: value.toString(), code: value.currency.code, scale: value.currency.scale };
+});
+const destination = computed(() => {
+  const { count, oldestId, stale, missingRate } = spending;
+  if (missingRate) return { name: 'rates' };
+  return oldestId && (count === 1 || stale)
+    ? { name: 'account', params: { id: oldestId } }
+    : { name: 'accounts' };
+});
 const TICKS = 16;
 const motion = usePreferredReducedMotion();
 
@@ -240,17 +257,34 @@ defineExpose({
               : t('dashboard.payday.days', { n: payday.days }, payday.days)
           }}
         </h2>
-        <HeroAmount
-          inline
-          variant="in"
-          class="[--hero-size:1.75rem]"
-          v-bind="wholeLockup(payday.amount)"
-          :locale="amountLocale"
-        />
+        <span
+          v-if="figure"
+          class="flex flex-wrap items-baseline gap-x-1.5"
+          :data-testid="figure.debt ? 'dash-debt' : 'dash-daily'"
+        >
+          <HeroAmount
+            inline
+            class="[--hero-size:1.75rem]"
+            :amount="figure.amount"
+            :code="figure.code"
+            :scale="figure.scale"
+            :locale="amountLocale"
+          />
+          <span class="text-sm">{{
+            figure.debt ? t('dashboard.payday.debt') : t('dashboard.payday.daily')
+          }}</span>
+        </span>
         <span class="text-sm text-muted-foreground">
           <time :datetime="payday.date">{{ formatNearDay(payday.date, dateLocale) }}</time
-          >,
-          <span class="break-words">{{ payday.name }}</span>
+          >, <span class="break-words">{{ payday.name }}</span
+          >{{ ' ' }}
+          <AmountLockup
+            variant="in"
+            wrap
+            data-testid="dash-payout"
+            v-bind="wholeLockup(payday.amount)"
+            :locale="amountLocale"
+          />
         </span>
       </span>
       <template v-else>
@@ -269,6 +303,37 @@ defineExpose({
         </span>
       </template>
     </component>
+    <RouterLink
+      v-if="payday?.days && !amountsHidden()"
+      :to="destination"
+      data-testid="dash-spending"
+      class="-my-2 flex min-h-11 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <span class="min-w-0 break-words">
+        <template v-if="!spending.count">{{ t('dashboard.payday.choose') }}</template>
+        <template v-else-if="spending.missingRate">{{ t('dashboard.payday.rate') }}</template>
+        <template v-else-if="!spending.total">{{ t('dashboard.payday.record') }}</template>
+        <template v-else>
+          <template v-if="!figure?.debt">
+            {{ t('dashboard.payday.from') }}
+            <AmountLockup
+              wrap
+              :amount="spending.total.round().toString()"
+              :code="spending.total.currency.code"
+              :scale="spending.total.currency.scale"
+              :locale="amountLocale"
+            />
+            ·
+          </template>
+          {{ t('dashboard.payday.accounts', { n: spending.count }, spending.count) }}
+          <template v-if="spending.asOf"> · {{ formatDay(spending.asOf, dateLocale) }}</template>
+          <span v-if="spending.stale" class="text-accent-foreground">
+            · {{ t('dashboard.payday.update') }}</span
+          >
+        </template>
+      </span>
+      <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
+    </RouterLink>
     <button
       type="button"
       class="absolute end-2 top-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"

@@ -55,7 +55,7 @@ describe('plural messages in the app', () => {
 });
 
 it('renders the separate zero messages for payday and balance freshness', () => {
-  expect(i18n.global.t('dashboard.payday.today', {}, { locale: 'ru' })).toBe('Сегодня зарплата');
+  expect(i18n.global.t('dashboard.payday.today', {}, { locale: 'ru' })).toBe('Зарплата сегодня');
   expect(i18n.global.t('dashboard.payday.today', {}, { locale: 'en' })).toBe('Payday today');
   expect(i18n.global.t('close.balances.today', {}, { locale: 'ru' })).toBe('Обновлён сегодня');
   expect(i18n.global.t('close.balances.today', {}, { locale: 'en' })).toBe('Updated today');

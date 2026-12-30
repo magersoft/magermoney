@@ -128,6 +128,14 @@ export interface DashboardModel {
   inflowSource: string | null;
   /** The day of the oldest balance among the accounts one spends from; null when one was never written. */
   asOf: IsoDate | null;
+  spending: {
+    count: number;
+    total: Money | null;
+    missingRate: boolean;
+    asOf: IsoDate | null;
+    stale: boolean;
+    oldestId: string | null;
+  };
   payday: Payday | null;
   calendar: CalendarDay[];
   /** Active expenses no day of the calendar can have: no billing day, or yearly without a month. */
@@ -277,6 +285,8 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
   const active = accounts.filter((a) => !a.archived);
   const spending = active.filter((a) => a.isSpending);
   const written = (spending.length ? spending : active).map((a) => a.updatedOn);
+  const asOf = written.includes(null) ? null : (written.sort()[0] ?? null);
+  const oldest = spending.find((a) => a.updatedOn === asOf);
   const now = months.at(-1);
   const activeExpenses = expenses.filter((e) => isActiveOn(e, today));
 
@@ -303,7 +313,15 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
       expenses.some(
         (e) => e.period === 'yearly' && occurrencesBetween(e, period.from, period.to).length > 0,
       ),
-    asOf: written.includes(null) ? null : (written.sort()[0] ?? null),
+    asOf,
+    spending: {
+      count: spending.length,
+      total: capital.availableUntilPayday,
+      missingRate: capital.unconvertible.some((a) => a.isSpending),
+      asOf: oldest ? asOf : null,
+      stale: asOf === null || daysBetween(asOf, today) >= input.oldAfter,
+      oldestId: oldest?.id ?? null,
+    },
     payday: paydayOf(sources, today),
     calendar: calendarOf(input),
     undatedExpenses: activeExpenses.filter(isUndated).length,
