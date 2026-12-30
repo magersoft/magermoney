@@ -15,7 +15,7 @@ import {
 } from './outflows-to-date.js';
 import { monthPlan, type PlanItemRef } from './plan-read-models.js';
 import type { IsoDate } from './rate.js';
-import { closableMonth, type Snapshot } from './snapshot.js';
+import { closableMonth, upcomingClose, type NextClose, type Snapshot } from './snapshot.js';
 
 /** The days one month's plan is for, both ends included. */
 export interface PlanPeriod {
@@ -55,6 +55,8 @@ export interface PlanWithoutFact {
   why: NoFactReason;
   /** The month that can be closed today; null when none can. */
   closable: YearMonth | null;
+  /** The month that will be, and from which day, while none can. */
+  upcoming: NextClose | null;
   /** Planned monthly outgo, as the Plan screen has it. */
   plan: Money;
   /** The Expenses of it, a yearly one by its twelfth. */
@@ -284,6 +286,7 @@ function withoutFact(input: PlanProgressInput, why: NoFactReason): PlanWithoutFa
     kind: 'plan',
     why,
     closable: closableMonth(snapshots, today),
+    upcoming: upcomingClose(snapshots, today),
     plan: whole.plannedOutgo,
     charges: charges.plannedOutgo,
     free: less(whole.plannedOutgo, charges.plannedOutgo),

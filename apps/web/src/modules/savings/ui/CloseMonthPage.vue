@@ -65,6 +65,7 @@ import {
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import {
+  upcomingWords,
   useClosableMonth,
   useCloseMonth,
   useClosePreview,
@@ -110,7 +111,7 @@ const retakeId = computed(() =>
 );
 
 const snapshots = useSnapshots();
-const { closable } = useClosableMonth(snapshots);
+const { closable, upcoming } = useClosableMonth(snapshots);
 const accounts = useAccounts();
 
 /** The Snapshot being retaken, while it still can be. */
@@ -165,6 +166,10 @@ const view = computed((): View => {
 
 const name = (m: YearMonth) => formatMonthName(firstDayOf(m), dateLocale.value);
 const nameStart = (m: YearMonth) => formatMonthNameStart(firstDayOf(m), dateLocale.value);
+/** Said to who has come by the address, or with a tab left open. */
+const opens = computed(() =>
+  upcoming.value ? t('close.opens', upcomingWords(upcoming.value, dateLocale.value)) : '',
+);
 
 /** "Then": the day the month before was closed, or for an older sheet row without one, its name. */
 const previous = computed(() => {
@@ -398,7 +403,7 @@ watch(step, async () => {
         {{ view === 'nothing' ? t('close.nothing.title') : t('close.notRetakeable.title') }}
       </p>
       <p class="max-w-xs text-sm text-balance text-muted-foreground">
-        {{ view === 'nothing' ? t('close.nothing.body') : t('close.notRetakeable.body') }}
+        {{ view === 'nothing' ? opens : t('close.notRetakeable.body') }}
       </p>
       <Button as-child variant="outline" class="mt-2 min-h-11 rounded-xl px-4">
         <RouterLink :to="RESULTS">

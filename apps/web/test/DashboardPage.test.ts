@@ -755,6 +755,49 @@ describe('DashboardPage', () => {
       expect(w.find('[data-testid="vessel-gone"]').exists()).toBe(false);
     });
 
+    const why = (w: ReturnType<typeof mountPage>) => norm(at(w, 'vessel-as-of'));
+    const sheet = [{ ...septemberLegacy, month: '2026-08', takenOn: null }];
+
+    it('after a history from the sheet says which month can be closed, and from which day', async () => {
+      const w = await open({ ...month, snapshots: sheet });
+      expect(reason(w)).toBe('no-close');
+      expect(why(w)).toBe(
+        'Сколько ушло, станет видно, когда закроете первый месяц. Сентябрь можно закрыть с 1 октября.',
+      );
+      expect(w.find('[data-testid="vessel-action"]').exists()).toBe(false);
+    });
+
+    it('says no such thing where there is a fact, or a month to close already', async () => {
+      for (const over of [{}, { snapshots: [] }]) {
+        const w = await open({ ...month, ...over });
+        expect(w.get('[data-testid="dash-vessel"]').text()).not.toContain('можно закрыть с');
+        w.unmount();
+      }
+    });
+
+    it('goes by the day where the person is: the last of the month in one place, the first in another', async () => {
+      const zone = process.env.TZ;
+      const at = new Date();
+      try {
+        for (const [tz, waits] of [
+          ['Pacific/Honolulu', true],
+          ['Asia/Tokyo', false],
+        ] as const) {
+          process.env.TZ = tz;
+          vi.setSystemTime(new Date('2026-09-30T20:00:00Z'));
+          const w = await open({ ...month, snapshots: sheet });
+          expect(reason(w)).toBe('no-close');
+          expect(why(w).includes('Сентябрь можно закрыть с 1 октября.')).toBe(waits);
+          expect(w.find('[data-testid="vessel-action"]').exists()).toBe(!waits);
+          w.unmount();
+        }
+      } finally {
+        vi.setSystemTime(at);
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    });
+
     it('asks for the balances when they are a month old, and not twice', async () => {
       const w = await open({
         ...month,

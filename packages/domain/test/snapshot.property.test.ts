@@ -10,6 +10,7 @@ import {
   compareMonths,
   firstDayOf,
   monthOf,
+  upcomingClose,
   type Snapshot,
   type YearMonth,
 } from '../src/index.js';
@@ -86,6 +87,8 @@ describe('snapshot properties', () => {
           // today sits around the latest Snapshot, so the month boundary comes up often
           const today = addDays(firstDayOf(addMonths(latest ?? START, monthsAfter)), dayOfMonth);
           const result = closableMonth(snapshots, today);
+          /* One of the two is always told, and never both. */
+          expect(upcomingClose(snapshots, today) === null).toBe(result !== null);
           const candidate = latest ? addMonths(latest, 1) : addMonths(monthOf(today), -1);
           if (result === null) {
             expect(compareMonths(candidate, monthOf(today))).toBeGreaterThanOrEqual(0);

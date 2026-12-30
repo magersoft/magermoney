@@ -8,7 +8,12 @@
  * (ADR 0012), and the composition root needs none of its keys.
  */
 export { toSnapshot } from './domain/mappers';
-export { SNAPSHOTS_KEY, useClosableMonth, useSnapshots } from './application/use-snapshots';
+export {
+  SNAPSHOTS_KEY,
+  upcomingWords,
+  useClosableMonth,
+  useSnapshots,
+} from './application/use-snapshots';
 export { useCloseMonth } from './application/use-close-month';
 export { useRetake } from './application/use-retake';
 export { useMonthResults } from './application/use-month-results';

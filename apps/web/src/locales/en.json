@@ -311,6 +311,7 @@
     }
   },
   "close": {
+    "opens": "You can close {month} from {date}.",
     "screenTitle": "Month close",
     "title": "Close {month}",
     "retakeTitle": "Retake {month}",
@@ -381,8 +382,7 @@
       "body": "It was probably closed on another device. The data is up to date now."
     },
     "nothing": {
-      "title": "Nothing to close",
-      "body": "The next month can be closed once it’s over."
+      "title": "Nothing to close"
     },
     "notRetakeable": {
       "title": "This month can’t be retaken",

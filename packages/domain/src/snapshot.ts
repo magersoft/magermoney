@@ -66,22 +66,48 @@ export interface CloseWindow {
 
 export const LEGACY_CURRENCIES = ['USD', 'EUR', 'RUB'] as const;
 
+/** The month whose turn it is to be closed, and the day from which it can be. */
+export interface NextClose {
+  month: YearMonth;
+  /** The first day after the month: until then it is still running. */
+  from: IsoDate;
+}
+
 /**
- * The month that can be closed now: the one after the latest Snapshot, or
- * last month when nothing has been closed yet. Null while that month is still
- * running, so it is never the current month, a future one, or one that
- * already has a Snapshot. Closing late leaves the earliest unclosed month
- * first in line: months are closed one at a time, in order.
+ * The next month in line: the one after the latest Snapshot, or last month
+ * when nothing has been closed yet. Closing late leaves the earliest unclosed
+ * month first: months are closed one at a time, in order.
+ */
+export function nextClose(
+  snapshots: readonly Pick<Snapshot, 'month'>[],
+  today: IsoDate,
+): NextClose {
+  let latest: YearMonth | null = null;
+  for (const s of snapshots) if (!latest || compareMonths(s.month, latest) > 0) latest = s.month;
+  const month = latest ? addMonths(latest, 1) : addMonths(monthOf(today), -1);
+  return { month, from: firstDayOf(addMonths(month, 1)) };
+}
+
+/**
+ * The month that can be closed now: the next in line, once it is over. Null
+ * while it is still running, so it is never the current month, a future one,
+ * or one that already has a Snapshot.
  */
 export function closableMonth(
   snapshots: readonly Pick<Snapshot, 'month'>[],
   today: IsoDate,
 ): YearMonth | null {
-  const current = monthOf(today);
-  let latest: YearMonth | null = null;
-  for (const s of snapshots) if (!latest || compareMonths(s.month, latest) > 0) latest = s.month;
-  const next = latest ? addMonths(latest, 1) : addMonths(current, -1);
-  return compareMonths(next, current) < 0 ? next : null;
+  const { month, from } = nextClose(snapshots, today);
+  return from <= today ? month : null;
+}
+
+/** What there is to say while nothing can be closed: which month will be, and from which day. Null once one can. */
+export function upcomingClose(
+  snapshots: readonly Pick<Snapshot, 'month'>[],
+  today: IsoDate,
+): NextClose | null {
+  const next = nextClose(snapshots, today);
+  return next.from > today ? next : null;
 }
 
 /**

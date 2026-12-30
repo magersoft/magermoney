@@ -671,6 +671,7 @@ describe('CloseMonthPage — nothing to close', () => {
     const { wrapper } = await open('/close', { snapshots: [octoberClosed, novemberClosed] });
     const notice = wrapper.get('[data-testid="close-nothing"]');
     expect(notice.text()).toContain('Закрывать нечего');
+    expect(notice.text().replace(/\s/g, ' ')).toContain('Декабрь можно закрыть с 1 января.');
     expect(notice.get('a').attributes('href')).toBe('/goals?tab=results');
     expect(wrapper.find('[data-testid="close-next"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="close-submit"]').exists()).toBe(false);

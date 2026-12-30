@@ -34,6 +34,7 @@ import { useIncomeSources, INCOME_SOURCES_KEY } from '@/modules/income';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import {
+  upcomingWords,
   useCapitalHistory,
   useClosableMonth,
   useSavingsHistory,
@@ -64,7 +65,7 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const snapshots = useSnapshots();
 const { months, isReady, savedAt, namesOf } = useSavingsHistory(snapshots);
-const { closable } = useClosableMonth(snapshots);
+const { closable, upcoming } = useClosableMonth(snapshots);
 const { history: capital } = useCapitalHistory(snapshots);
 const { dtos: incomeSources } = useIncomeSources();
 const sourceRead = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
@@ -144,6 +145,12 @@ const action = computed(() => {
     why: t('results.closeWhy', { month: formatMonthNameStart(day, dates) }),
   };
 });
+/** In the place of the button, for who looks for it before the month is over. */
+const opens = computed(() =>
+  accountsLoaded.value && !action.value && upcoming.value
+    ? t('close.opens', upcomingWords(upcoming.value, locale.value as DateLocale))
+    : '',
+);
 
 const at = computed(() => months.value.findIndex((m) => m.month === view.value?.month.month));
 function read(month: string) {
@@ -254,6 +261,14 @@ function openYear(year: number) {
             </RouterLink>
           </Button>
         </div>
+
+        <p
+          v-else-if="opens"
+          class="text-sm text-muted-foreground"
+          data-testid="results-close-opens"
+        >
+          {{ opens }}
+        </p>
 
         <section
           class="flex min-w-0 flex-col gap-1 lg:col-start-2 lg:row-span-4 lg:row-start-1"

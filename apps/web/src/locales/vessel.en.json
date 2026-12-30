@@ -44,7 +44,7 @@
       "yearly": "The plan is above usual: it includes yearly payments, {amount}",
       "why": {
         "noClose": "Close the month to see how much was spent",
-        "noCloseYet": "You’ll see how much was spent once the first month is closed",
+        "noCloseYet": "You’ll see how much was spent once the first month is closed. You can close {month} from {date}.",
         "lateClose": "Last month isn’t closed, so the amount spent is unknown",
         "oldBalances": "Amount spent is unknown: balances are {n} day old | Amount spent is unknown: balances are {n} days old",
         "neverWritten": "Amount spent is unknown: some balances aren’t recorded",

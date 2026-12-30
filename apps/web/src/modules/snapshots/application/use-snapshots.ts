@@ -1,11 +1,20 @@
 import { computed, type ComputedRef } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import type { SnapshotDto } from '@magermoney/contracts';
-import { closableMonth, compareMonths, type Snapshot, type YearMonth } from '@magermoney/domain';
+import {
+  closableMonth,
+  compareMonths,
+  firstDayOf,
+  upcomingClose,
+  type NextClose,
+  type Snapshot,
+  type YearMonth,
+} from '@magermoney/domain';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useApi } from '@/shared/api/use-api';
 import { toSnapshot } from '../domain/mappers';
 import { snapshotsApi } from '../infrastructure/snapshots-api';
+import { formatMonthNameStart, formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { useToday } from '@/shared/dates/today';
 
 export const SNAPSHOTS_KEY = ['snapshots'] as const;
@@ -44,6 +53,12 @@ export function useSnapshots(): SnapshotsQuery {
   };
 }
 
+/** «Декабрь» and «1 января», for the one phrase that says when a month can be closed. */
+export const upcomingWords = (next: NextClose, locale: DateLocale) => ({
+  month: formatMonthNameStart(firstDayOf(next.month), locale),
+  date: formatNearDay(next.from, locale),
+});
+
 /**
  * The month that can be closed today, by the rule the API applies. Null until
  * the list has arrived: with no months yet the rule offers last month, and
@@ -51,11 +66,16 @@ export function useSnapshots(): SnapshotsQuery {
  */
 export function useClosableMonth(source: SnapshotsQuery = useSnapshots()): {
   closable: ComputedRef<YearMonth | null>;
+  /** The month whose turn comes and the day it does, while nothing can be closed. */
+  upcoming: ComputedRef<NextClose | null>;
 } {
   const today = useToday();
   return {
     closable: computed(() =>
       source.isLoaded.value ? closableMonth(source.snapshots.value, today.value) : null,
+    ),
+    upcoming: computed(() =>
+      source.isLoaded.value ? upcomingClose(source.snapshots.value, today.value) : null,
     ),
   };
 }

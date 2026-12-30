@@ -44,6 +44,7 @@ const plan = (code: VesselPlan['why']['code'] = 'no-close', over: Partial<PlanWi
     kind: 'plan',
     why: { code, accounts: [], sources: [], assets: [], inflows: [], currencies: [] },
     closable: null,
+    upcoming: null,
     plan: m('1000'),
     charges: m('400'),
     free: m('600'),

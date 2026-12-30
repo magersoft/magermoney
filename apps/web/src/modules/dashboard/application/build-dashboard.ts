@@ -233,7 +233,9 @@ function progressOf(
   const { snapshots, transfers } = input;
   if (snapshots && transfers) return planProgress({ ...plan, snapshots, transfers });
   const alone = planProgress({ ...plan, snapshots: [], transfers: [] });
-  return alone.kind === 'plan' ? { ...alone, why: { code: 'not-loaded' }, closable: null } : alone;
+  return alone.kind === 'plan'
+    ? { ...alone, why: { code: 'not-loaded' }, closable: null, upcoming: null }
+    : alone;
 }
 
 const planInput = (input: DashboardInput, table: RateTable, display: Currency) => ({

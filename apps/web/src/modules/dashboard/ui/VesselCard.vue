@@ -28,6 +28,7 @@ import { AmountLockup, HeroAmount, amountsHidden, type AmountLocale } from '@mag
 import { daysBetween, firstDayOf, type CloseReminder, type IsoDate } from '@magermoney/domain';
 import { OldBalances } from '@/modules/accounts';
 import { InflowSheet, useUnsavedInflow } from '@/modules/income';
+import { upcomingWords } from '@/modules/snapshots';
 import {
   formatMonthName,
   formatNearDay,
@@ -100,7 +101,9 @@ const whyText = computed(() => {
       return n === null ? say('neverWritten') : t('dashboard.vessel.why.oldBalances', { n }, n);
     }
     case 'no-close':
-      return say(progress.closable ? 'noClose' : 'noCloseYet');
+      return progress.kind === 'plan' && progress.upcoming
+        ? say('noCloseYet', upcomingWords(progress.upcoming, dateLocale.value))
+        : say('noClose');
     case 'late-close':
       return say('lateClose');
     case 'mixed-days':

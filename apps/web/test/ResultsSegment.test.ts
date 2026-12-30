@@ -643,12 +643,21 @@ describe('ResultsSegment', () => {
     const closed = await open();
     expect(closed.wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
     expect(closed.wrapper.find('[data-testid="results-close-why"]').exists()).toBe(false);
+    /* Who looks for the button is told when it comes, in its place. */
+    const opens = closed.wrapper.get('main [data-testid="results-close-opens"]');
+    expect(opens.text().replace(/\s/g, ' ')).toBe('Декабрь можно закрыть с 1 января.');
+    expect(
+      opens.element.compareDocumentPosition(
+        closed.wrapper.get('[data-testid="results-reading"]').element,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     closed.wrapper.unmount();
 
     const { wrapper, router } = await open({
       ...year,
       snapshots: [decemberLegacy, septemberLegacy, octoberClosed],
     });
+    expect(wrapper.find('[data-testid="results-close-opens"]').exists()).toBe(false);
     const action = wrapper.get('main [data-testid="results-close"]');
     expect(action.text()).toBe('Закрыть ноябрь');
     expect(wrapper.get('[data-testid="results-close-why"]').text()).toBe(
@@ -670,6 +679,7 @@ describe('ResultsSegment', () => {
     async ({ snapshots }) => {
       const { wrapper } = await open({ snapshots, accounts: [] });
       expect(wrapper.find('[data-testid="results-close"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="results-close-opens"]').exists()).toBe(false);
       expect(wrapper.get('main a[href="/accounts/new"]').text()).toBe('Добавить первый счёт');
       wrapper.unmount();
     },

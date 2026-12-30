@@ -8,13 +8,16 @@ import {
   RateTable,
   closableMonth,
   closeWindow,
+  nextClose,
   monthPlannedOutgoUsd,
+  monthKey,
   parseMonthKey,
   previewSnapshot,
   retakeableSnapshot,
   sideOfClose,
   snapshotCapital,
   snapshotTable,
+  upcomingClose,
   type Account,
   type Budget,
   type ClosedSnapshot,
@@ -123,6 +126,58 @@ describe('closableMonth', () => {
       legacy({ month: ym('2026-09') }),
     ];
     expect(closableMonth(snapshots, '2026-12-07')).toEqual(ym('2026-11'));
+  });
+});
+
+describe('nextClose', () => {
+  const next = (snapshots: Parameters<typeof nextClose>[0], today: string) => {
+    const { month, from } = nextClose(snapshots, today);
+    return { month: monthKey(month), from };
+  };
+  const november = [closed({ month: ym('2026-11') })];
+
+  it('names the month that goes on and the first day after it, over the turn of a year', () => {
+    const december = { month: '2026-12', from: '2027-01-01' };
+    expect(next(november, '2026-12-11')).toEqual(december);
+    /* The last day of the month is still the month. */
+    expect(next(november, '2026-12-31')).toEqual(december);
+    expect(closableMonth(november, '2026-12-31')).toBeNull();
+  });
+  it('is the same month on the first day of the next one, and then it can be closed', () => {
+    expect(next(november, '2027-01-01')).toEqual({ month: '2026-12', from: '2027-01-01' });
+    expect(closableMonth(november, '2027-01-01')).toEqual(ym('2026-12'));
+  });
+  it('goes on from the last month of the sheet', () => {
+    const sheet = [legacy({ month: ym('2026-10') }), legacy({ month: ym('2026-11') })];
+    expect(next(sheet, '2026-12-30')).toEqual({ month: '2026-12', from: '2027-01-01' });
+  });
+  it('with two months unclosed names the earlier, and after its close the later', () => {
+    const october = closed({ month: ym('2026-10') });
+    expect(next([october], '2027-01-05')).toEqual({ month: '2026-11', from: '2026-12-01' });
+    expect(next([october, ...november], '2026-12-30')).toEqual({
+      month: '2026-12',
+      from: '2027-01-01',
+    });
+  });
+  it('with nothing closed is last month, which is over already', () => {
+    expect(next([], '2027-01-01')).toEqual({ month: '2026-12', from: '2027-01-01' });
+    expect(next([], '2026-02-28')).toEqual({ month: '2026-01', from: '2026-02-01' });
+  });
+});
+
+describe('upcomingClose', () => {
+  const november = [closed({ month: ym('2026-11') })];
+  it('is told up to the last day of the month and not on the first of the next', () => {
+    expect(upcomingClose(november, '2026-12-31')).toEqual({
+      month: ym('2026-12'),
+      from: '2027-01-01',
+    });
+    expect(upcomingClose(november, '2027-01-01')).toBeNull();
+  });
+  it('is not told while there is a month to close, and never with nothing closed', () => {
+    expect(upcomingClose([closed({ month: ym('2026-10') })], '2026-12-30')).toBeNull();
+    expect(upcomingClose([], '2026-12-31')).toBeNull();
+    expect(upcomingClose([], '2027-01-01')).toBeNull();
   });
 });
 

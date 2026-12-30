@@ -643,9 +643,11 @@ describe('planProgress without a fact', () => {
     const none = plain({ snapshots: [] });
     expect(none.why).toEqual({ code: 'no-close' });
     expect(none.closable).toEqual({ year: 2026, month: 11 });
+    expect(none.upcoming).toBeNull();
     const sheet = plain({ snapshots: [legacy()] });
     expect(sheet.why).toEqual({ code: 'no-close' });
     expect(sheet.closable).toBeNull();
+    expect(sheet.upcoming).toEqual({ month: { year: 2026, month: 12 }, from: '2027-01-01' });
   });
 
   it('a close that was missed: more than a month has gone against the plan of one', () => {
