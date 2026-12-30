@@ -1,10 +1,10 @@
 ---
 id: TASK-227
 title: Траты в день закрытия и повторная запись
-status: In Progress
+status: Done
 assignee: ['@codex']
 created_date: '2026-12-30T18:05:00Z'
-updated_date: '2026-12-30T18:29:23Z'
+updated_date: '2026-12-30T20:24:03Z'
 labels: [web, budgets]
 references: [docs/design/budget-spending.md, docs/adr/0040-spending-is-recorded-by-budget.md]
 dependencies: []
@@ -41,3 +41,16 @@ type: bug
 
 На Главной шкала плана начинается 2 января. Дата у «Ушло со счетов» показывает день последнего ввода остатка, даже если позже записана покупка. Обе даты относятся к другим показателям и остались прежними.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+
+Выпущено в `d5200f0ef81ffdc940c52b12f2017b78a97b7325`.
+
+1. В `BudgetsSegment.test.ts` дата проверена отдельно для покупок с бюджетом и без него по обе стороны закрытия.
+2. В `distribution.spec.ts` повторная отмена очищает отказ до ответа сервера.
+3. В `quick-spend.spec.ts` проверены задержка чтения и изменение счёта другим устройством. В `SpendSheet.test.ts` проверен предел 10 секунд только для того же счёта.
+4. На стенде в Chromium и WebKit перевели часы на 1 января. Декабрь закрылся одним запросом, покупки разделились по времени закрытия, начались новые лимиты. Дата выплаты 10 февраля сохранилась.
+
+<!-- SECTION:FINAL_SUMMARY:END -->

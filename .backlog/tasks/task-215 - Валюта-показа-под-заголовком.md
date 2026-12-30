@@ -1,9 +1,10 @@
 ---
 id: TASK-215
 title: Валюта показа под заголовком
-status: In Progress
+status: Done
 assignee: ['@codex']
 created_date: '2026-12-30T11:20:00Z'
+updated_date: '2026-12-30T20:24:03Z'
 labels: [web, design]
 references: [docs/design/direction.md]
 dependencies: []
@@ -47,3 +48,16 @@ type: feature
 После проверки добавлены сравнения `scrollY` при закрытии меню по Escape, нажатии рядом и трёх сменах валюты подряд. Без `preventScroll` сравнение после закрытия падает в обоих движках. В `results.spec.ts` проверены курсы дня закрытия и сохранённые итоги таблицы. В `income-history.spec.ts` проверен случай без таблицы. В `AssetPage.test.ts` и `currencies.spec.ts` проверены пересчёт последней оценки, исходная валюта журнала и скрытие второй суммы.
 
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+
+Выпущено в `82841d272b30c9dddfca912572526a6e2aafa30f`.
+
+1. В `currencies.spec.ts` проверены выбор, даты и случай одной валюты. В `results.spec.ts` и `income-history.spec.ts` проверены слова о курсах. Уточнение про поступления в отдельном месяце добавлено позже в `dd1567b2`.
+2. В `currency-routes.test.ts` и `currencies.spec.ts` проверен обход экранов и вкладок с общей валютой показа.
+3. При смене валюты показа сверены исходные суммы и пересчёт у актива, цели и перевода.
+4. В двух движках проверены клавиатура, темы, крупный текст, маска и сохранение выбора без сети. На Linux прошли 85 и 84 сценария, старт занял 394 326 Б.
+
+<!-- SECTION:FINAL_SUMMARY:END -->
