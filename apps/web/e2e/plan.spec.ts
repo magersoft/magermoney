@@ -795,3 +795,45 @@ test('a budget alone leaves expenses empty and keeps the combined plan visible',
   await page.getByRole('tab', { name: 'Бюджеты' }).click();
   await expect(page.locator('[data-testid^="budget-row-"]')).toContainText('Books');
 });
+
+for (const locale of ['ru', 'en'] as const) {
+  test(`an annual charge reads by the month and opens in full at 320px with large text (${locale})`, async ({
+    page,
+    person,
+  }) => {
+    const ru = locale === 'ru';
+    const monthly = ru ? /14,37.*в месяц/ : /14\.37.*per month/;
+    await person.api('PATCH', '/me', {
+      locale,
+      defaultCurrency: 'EUR',
+      reportingCurrencies: ['EUR'],
+    });
+    const { id } = await (
+      await person.api('POST', '/expenses', {
+        name: 'Domain',
+        categoryName: 'Internet',
+        amount: '172.43',
+        period: 'yearly',
+        currency: 'EUR',
+        activeFrom: '2025-01-01',
+        isEssential: false,
+      })
+    ).json();
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/plan?tab=expenses');
+    const row = page.getByTestId('expense-row-' + id);
+    await expect(row).toBeVisible();
+    await textWithReducedMotion(page, '200%');
+    await expect(row).toHaveAccessibleName(monthly);
+    await expect(row).not.toContainText(/172[,.]43/);
+    await row.click();
+    const field = page.getByTestId('expense-amount').locator('input');
+    await expect(field).toHaveValue(/172[,.]43/);
+    await expect(field).toHaveAccessibleDescription(monthly);
+    await field.fill('240');
+    await expect(field).toHaveAccessibleDescription(ru ? /20,00.*в месяц/ : /20\.00.*per month/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  });
+}

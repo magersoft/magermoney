@@ -1,3 +1,5 @@
+import { leaks } from '@magermoney/ui/test/leaks';
+import { amountsSwitch } from './fixtures/hidden-amounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -296,7 +298,9 @@ describe('ExpensesSegment', () => {
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
     expect(text(w, 'expenses-planned')).toContain('110');
     expect(w.text()).not.toContain('из них обязательные');
-    expect(text(w, `expense-row-${B}`)).toMatch(/Годовая.*120,00.*в год/);
+    expect(text(w, `expense-row-${B}`)).toMatch(/Годовая.*10,00.*в месяц/);
+    expect(text(w, `expense-row-${B}`)).not.toContain('120,00');
+    expect(text(w, `expense-row-${A}`)).not.toContain('в месяц');
     expect(w.text()).toContain('1/12');
     expect(text(w, `expense-row-${A}`)).not.toContain('обязательный');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
@@ -308,6 +312,48 @@ describe('ExpensesSegment', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false');
     await toggle.trigger('click');
     expect(w.find(`[data-testid="expense-row-${C}"]`).exists()).toBe(true);
+  });
+
+  it('shows the same rounded twelfths as the category, including when converted', async () => {
+    const annual = { period: 'yearly', currency: 'EUR', amount: '172.43' };
+    for (const [display, total] of [
+      ['EUR', '28,74'],
+      ['USD', '34,49'],
+    ] as const) {
+      const w = mountSegment([exp(A, annual), exp(B, annual)], 200, [], [], display);
+      await flushPromises();
+      for (const id of [A, B]) {
+        const row = w.get(`[data-testid="expense-row-${id}"]`);
+        expect(row.get('.sr-only').text()).toContain('14,37');
+        expect(row.text()).toContain('в месяц');
+        expect(row.get('[aria-hidden=true]').text().includes('EUR')).toBe(display === 'USD');
+      }
+      expect(text(w, 'expenses-share-' + CAT)).toContain(total);
+      expect(text(w, 'expenses-planned')).toContain(total);
+      w.unmount();
+    }
+  });
+
+  it('keeps the unit on future and ended rows and masks their amounts', async () => {
+    const hidden = amountsSwitch();
+    const annual = { period: 'yearly', amount: '9217.44' };
+    const w = mountSegment([
+      exp(A, { ...annual, activeFrom: '2099-01-01' }),
+      exp(B, { ...annual, activeTo: '2021-01-01' }),
+    ]);
+    try {
+      await flushPromises();
+      await w.get('[data-testid=expenses-ended-toggle]').trigger('click');
+      for (const id of [A, B]) expect(text(w, 'expense-row-' + id)).toMatch(/768,12.*в месяц/);
+      expect(leaks(w.element, ['76812'])).not.toEqual([]);
+      hidden.value = true;
+      await flushPromises();
+      expect(leaks(w.element, ['76812', '921744'])).toEqual([]);
+      expect(text(w, 'expense-row-' + A)).toMatch(/Сумма скрыта.*в месяц/);
+    } finally {
+      hidden.value = false;
+      w.unmount();
+    }
   });
 
   it('links the ring and collapsible blocks without filtering other categories', async () => {
@@ -352,13 +398,17 @@ describe('ExpensesSegment', () => {
   it('says there is no rate for a category instead of a zero', async () => {
     width(1440);
     const w = mountSegment(
-      [exp(A, { name: 'Rent' }), exp(B, { name: 'Coin', categoryId: FOOD, currency: 'BTC' })],
+      [
+        exp(A, { name: 'Rent' }),
+        exp(B, { name: 'Coin', categoryId: FOOD, currency: 'BTC', period: 'yearly', amount: '24' }),
+      ],
       200,
       [FOOD],
     );
     await flushPromises();
     expect(text(w, `expenses-share-${FOOD}`)).toMatch(/Food.*нет курса/);
     expect(w.text()).toContain('Нет курса для: Coin');
+    expect(text(w, `expense-row-${B}`)).toMatch(/Годовая.*2[,.]00.*в месяц/);
     expect(w.find('[data-testid="expenses-share-' + FOOD + '"] [data-amount]').exists()).toBe(
       false,
     );

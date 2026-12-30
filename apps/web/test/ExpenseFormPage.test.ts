@@ -1,3 +1,5 @@
+import { leaks } from '@magermoney/ui/test/leaks';
+import { amountsSwitch } from './fixtures/hidden-amounts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -100,6 +102,44 @@ const base = (path: string) => {
 describe('ExpenseFormPage', () => {
   // The display currency is one instance for the whole app; each mount gets its own.
   beforeEach(() => resetDisplayCurrency());
+
+  it('edits the full charge with a live monthly description, never an old or hidden value', async () => {
+    const hidden = amountsSwitch();
+    const writes: unknown[] = [];
+    const annual = { ...dto, period: 'yearly', amount: '9217.44' };
+    const { w } = await mountForm('/plan/expenses/' + ID + '/edit', async (path, init) => {
+      if (init?.method === 'PATCH') {
+        writes.push(JSON.parse(String(init.body)));
+        return json({ ...annual, amount: '172.43' });
+      }
+      return base(path) ?? json([annual]);
+    });
+    try {
+      const row = () => w.get('[data-testid=expense-amount]');
+      expect(row().text()).toContain('Сумма за год');
+      expect(row().text()).toMatch(/768,12.*в месяц/);
+      expect(leaks(w.element, ['76812'])).not.toEqual([]);
+      hidden.value = true;
+      await flushPromises();
+      expect(leaks(w.element, ['76812', '921744'])).toEqual([]);
+      hidden.value = false;
+      await flushPromises();
+      await amount().setValue('12,345');
+      expect(row().text()).not.toContain('в месяц');
+      await amount().setValue('172,43');
+      const period = sheet().get('[data-testid=expense-period] select');
+      await period.setValue('monthly');
+      expect(row().text()).not.toMatch(/за год|в месяц/);
+      await period.setValue('yearly');
+      expect(row().text()).toMatch(/14,37.*в месяц/);
+      await save();
+      await flushPromises();
+      expect(writes).toMatchObject([{ amount: '172.43', period: 'yearly' }]);
+    } finally {
+      hidden.value = false;
+      w.unmount();
+    }
+  });
 
   it.each(['America/Los_Angeles', 'Asia/Tokyo'])(
     'names and saves the selected billing month in %s',
