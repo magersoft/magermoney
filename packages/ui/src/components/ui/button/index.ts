@@ -15,6 +15,8 @@ export { default as Button } from './Button.vue';
  * `data-pending` is the press that is being answered: the surface of a finger still on
  * it, from the same moment. Once the words of the wait are drawn over the label, the
  * label is not: its letters are painted with nothing, and keep their room and colour.
+ * On a ghost button that surface is new under the label, and a blue word on it read
+ * 4.1:1, so the words of the wait take a quarter of ink.
  */
 export const buttonVariants = cva(
   'focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/30 aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*=size-])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 data-pending:cursor-progress data-[pending-look=words]:[-webkit-text-fill-color:transparent] data-[pending-look=words]:[&>*:not([data-slot=button-pending])]:invisible [&_[data-slot=button-pending]]:[-webkit-text-fill-color:currentcolor] [&_svg]:pointer-events-none [&_svg]:shrink-0',
@@ -28,7 +30,7 @@ export const buttonVariants = cva(
         secondary:
           'bg-secondary text-secondary-foreground data-pending:bg-secondary/80 hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
-          'data-pending:bg-muted dark:data-pending:bg-muted/50 hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+          '[&_[data-slot=button-pending]]:text-[color-mix(in_oklab,currentcolor_75%,var(--foreground))] data-pending:bg-muted dark:data-pending:bg-muted/50 hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         /*
          * One tint in both themes, thin enough for the label to clear AA on it
          * at rest and under the pointer, on every surface a button stands on.

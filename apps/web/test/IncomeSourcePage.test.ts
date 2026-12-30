@@ -14,6 +14,43 @@ vi.mock('@magermoney/ui', async (importOriginal) => {
 });
 
 describe('IncomeSourcePage', () => {
+  it('shows the wait at the press: in the list or on the button', async () => {
+    const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
+    const held: (() => void)[] = [];
+    const answer = async () => (await vi.waitUntil(() => held.shift()))();
+    const { wrapper } = await mountAt(
+      IncomeSourcePage,
+      '/plan/income/' + s.id,
+      apiOf((path, init) => {
+        if (path.startsWith('/inflows'))
+          return json([{ ...inflowDto, receivedOn: todayIso(), amount: '2000' }]);
+        if (path === '/income-sources') return json([s]);
+        if (init?.method === 'PATCH')
+          return new Promise((resolve) => held.push(() => resolve(json({ ...s }))));
+      }),
+    );
+    try {
+      await flushPromises();
+      const list = () => wrapper.get('[data-testid="next-payday"]');
+      const press = () => wrapper.get('[data-testid="payday-mark"]');
+      const look = () => ({
+        list: list().text().includes('Отмечаем…'),
+        press: press().attributes('aria-busy') === 'true',
+        off: press().attributes('disabled') !== undefined,
+      });
+      await list().get('select').setValue(list().findAll('option')[2]!.attributes('value'));
+      await vi.waitFor(() => expect(look()).toEqual({ list: true, press: false, off: true }));
+      await answer();
+      await vi.waitFor(() => expect(look()).toEqual({ list: false, press: false, off: false }));
+      await press().trigger('click');
+      await vi.waitFor(() => expect(look()).toEqual({ list: false, press: true, off: false }));
+      await answer();
+      await vi.waitFor(() => expect(look()).toEqual({ list: false, press: false, off: false }));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('sets the next pay date and can later undo it on the source', async () => {
     const s = { ...sourceDto, version: 'v1', paidThrough: null as string | null };
     const patches: unknown[] = [];

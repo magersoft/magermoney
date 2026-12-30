@@ -89,6 +89,69 @@ describe('the ghost button painted red', () => {
 });
 
 /*
+ * A press that is being answered keeps the surface of a finger on it, and the words of
+ * the wait stand on that surface for as long as it takes: it is read, not passed over.
+ */
+describe('a button that waits for its answer', () => {
+  /* The labels the app gives a ghost button: its own, the accent of a bar and the red of a deletion. */
+  const labels = {
+    outline: ['foreground'],
+    secondary: ['secondary-foreground'],
+    destructive: ['destructive'],
+    ghost: ['foreground', 'accent-foreground', 'destructive'],
+  } as const;
+  const inkOf = (theme: Theme, name: string) => {
+    const layer = tint(theme, name);
+    if (!layer) throw new Error(`${name} is not a colour`);
+    return eightBit(srgb(layer[0]));
+  };
+  /** The words of the wait: the label's colour, with the ink the variant mixes into it. */
+  const waitingInk = (theme: Theme, name: string, classes: readonly string[]) => {
+    const share = classes
+      .join(' ')
+      .match(/button-pending\]\]:text-\[color-mix\(in_oklab,currentcolor_(\d+)%/)?.[1];
+    if (!share) return inkOf(theme, name);
+    const lab = (token: string) => {
+      const [l, c, h] = tint(theme, token)![0];
+      const turn = (h * Math.PI) / 180;
+      return [l, c * Math.cos(turn), c * Math.sin(turn)] as const;
+    };
+    const [from, to] = [lab(name), lab('foreground')];
+    const [l, a, b] = from.map((v, i) => v + (to[i]! - v) * (1 - Number(share) / 100)) as [
+      number,
+      number,
+      number,
+    ];
+    return eightBit(srgb([l, Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI]));
+  };
+  const cases = (Object.keys(labels) as (keyof typeof labels)[]).flatMap((variant) =>
+    labels[variant].flatMap((label) =>
+      formPlacements.map(([theme, surface]) => [variant, label, theme, surface] as const),
+    ),
+  );
+
+  it.each(cases)('%s keeps %s at AA, in %s, on the %s', (variant, label, theme, surface) => {
+    const fill = colourOf(classesOf(variant), theme, 'data-pending:', 'bg');
+    if (!fill) throw new Error('the press leaves no surface');
+    const words = waitingInk(theme, label, classesOf(variant));
+    const under = paint([...surfaces(theme)[surface], fill]);
+    expect(contrast(words, under)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(themes)('the primary one darkens under its label, in %s', (theme) => {
+    const share = classesOf('default')
+      .join(' ')
+      .match(/data-pending:shadow-\[inset_0_0_0_999px_rgb\(0_0_0\/([\d.]+)\)\]/)?.[1];
+    const black = [0, 0, 0] as const;
+    const fill = paint([
+      [colour(theme, 'primary'), 1],
+      [black, required(share === undefined ? undefined : Number(share), 'shade')],
+    ]);
+    expect(contrast(inkOf(theme, 'primary-foreground'), fill)).toBeGreaterThanOrEqual(4.6);
+  });
+});
+
+/*
  * The same red is the colour of an error message under a field, on whichever
  * surface the form is laid out.
  */

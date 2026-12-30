@@ -37,6 +37,8 @@ const datesToChoose = computed(() => {
   return dates;
 });
 const pickerVersion = ref(0);
+/** The date was picked in the list, so that is where its wait is shown. */
+const picked = ref(false);
 const ready = computed(
   () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
 );
@@ -107,6 +109,7 @@ function request(through: string | undefined, absent: string[] = []) {
     void mark(props.row, through);
   }
 }
+const waits = computed(() => marking.value && (props.chooseNext || picked.value));
 function answer() {
   const step = pending.value;
   if (!step || !revealFirst()) return;
@@ -190,11 +193,14 @@ defineExpose({ asking: computed(() => !!pending.value) });
         :options="datesToChoose"
         :label="t(chooseNext ? 'dashboard.payday.next' : 'income.when')"
         :disabled="!ready"
-        :pending="marking"
+        :pending="waits"
         :pending-label="t('pending.marking')"
         data-testid="next-payday"
         @update:model-value="
-          (date) => request(datesToChoose.find((o) => o.value === date)?.through)
+          (date) => {
+            picked = true;
+            request(datesToChoose.find((o) => o.value === date)?.through);
+          }
         "
       />
       <Button
@@ -202,10 +208,14 @@ defineExpose({ asking: computed(() => !!pending.value) });
         variant="ghost"
         class="h-auto min-h-11 max-w-full whitespace-normal text-accent-foreground"
         :disabled="!ready"
-        :pending="marking && datesToChoose.length < 2"
+        :pending="marking && !waits"
         :pending-label="t('pending.marking')"
+        reserve
         data-testid="payday-mark"
-        @click="request(options[0]!.value)"
+        @click="
+          picked = false;
+          request(options[0]!.value);
+        "
       >
         {{ t('income.receivedOn', { date: short(options[0]!.value) }) }}
       </Button>
