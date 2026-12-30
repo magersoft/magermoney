@@ -127,15 +127,16 @@ test('a double tap is one step, and one on the button that saves opens nothing a
     return gap;
   };
   let gap = await twice();
-  /* Taps further apart are two steps, and rightly: back to where they began. */
-  for (let more = 0; more < 19 && gap >= DOUBLE_TAP_MS && at('goal').test(page.url()); more++) {
-    await page.goBack();
-    await expect(page).toHaveURL(at('income'));
-    await page.goBack();
-    await expect(page).toHaveURL(at('accounts'));
+  /* Taps further apart may be two steps, and rightly: back to where they began. */
+  for (let more = 0; more < 19 && gap >= DOUBLE_TAP_MS; more++) {
+    for (const step of at('goal').test(page.url()) ? ['income', 'accounts'] : ['accounts']) {
+      await page.goBack();
+      await expect(page).toHaveURL(at(step));
+    }
     await page.waitForTimeout(400);
     gap = await twice();
   }
+  expect(gap).toBeLessThan(DOUBLE_TAP_MS);
   await expect(page).toHaveURL(at('income'));
   await page.goBack();
 
@@ -167,6 +168,27 @@ test('a double tap is one step, and one on the button that saves opens nothing a
     /--mm-card-hue:\s*242/,
   );
   expect((await accountsOf(person)).map((a) => a.name)).toEqual(['Карта']);
+});
+
+test('taps slower than a double one are each a step, though the finger is down for long', async ({
+  page,
+  person,
+}) => {
+  await open(page, person);
+  await press(page, 'step-next');
+  await expect(page).toHaveURL(at('accounts'));
+  await page.waitForTimeout(400);
+  const box = (await page.getByTestId('step-without').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const apart = await tapsApart(page);
+  for (const step of ['income', 'goal']) {
+    await page.waitForTimeout(210);
+    await page.mouse.down();
+    await page.waitForTimeout(185);
+    await page.mouse.up();
+    await expect(page).toHaveURL(at(step), { timeout: 1000 });
+  }
+  expect(await apart()).toBeGreaterThanOrEqual(DOUBLE_TAP_MS);
 });
 
 test('Back from Home leads to where the person came from', async ({ page, person }) => {

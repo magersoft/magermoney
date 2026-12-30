@@ -39,22 +39,42 @@ export function doubleTapGuard(
   const forget = () => (last.at = last.heard = Number.NEGATIVE_INFINITY);
   const isSoon = (event: MouseEvent) =>
     Math.min(event.timeStamp - last.at, performance.now() - last.heard) < DOUBLE_TAP_MS;
-  /**
+  /*
    * A button that goes away under the finger gives no click, and the gesture goes on through
-   * it: its release stands for the click.
+   * that tap: its release stands for the click. Whether there was none is known by the next
+   * press, and only then does it count. A touch that became a scroll is no tap at all.
    */
-  const touched = (event: PointerEvent) => {
-    if (!isNear(event, last) || !isSoon(event)) forget();
-    else Object.assign(last, { at: event.timeStamp, heard: performance.now() });
+  let held = false;
+  let released: { at: number; heard: number } | undefined;
+  const pressed = (event: PointerEvent) => {
+    if (released) Object.assign(last, released);
+    released = undefined;
+    held = isNear(event, last) && isSoon(event);
+    if (!isNear(event, last)) forget();
+  };
+  const lifted = (event: PointerEvent) => {
+    if (held && isNear(event, last)) released = { at: event.timeStamp, heard: performance.now() };
+    held = false;
+  };
+  const scrolled = () => void (held = false);
+  const clicked = () => void (released = undefined);
+  const typed = () => {
+    released = undefined;
+    forget();
+  };
+  const listeners = {
+    pointerdown: pressed,
+    pointerup: lifted,
+    pointercancel: scrolled,
+    click: clicked,
+    keydown: typed,
   };
   if (getCurrentScope()) {
-    window.addEventListener('pointerdown', touched, true);
-    window.addEventListener('pointerup', touched, true);
-    window.addEventListener('keydown', forget, true);
+    for (const [name, on] of Object.entries(listeners))
+      window.addEventListener(name, on as EventListener, true);
     onScopeDispose(() => {
-      window.removeEventListener('pointerdown', touched, true);
-      window.removeEventListener('pointerup', touched, true);
-      window.removeEventListener('keydown', forget, true);
+      for (const [name, on] of Object.entries(listeners))
+        window.removeEventListener(name, on as EventListener, true);
     });
   }
   return (event) => {

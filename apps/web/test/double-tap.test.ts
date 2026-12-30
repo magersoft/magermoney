@@ -107,11 +107,49 @@ describe('what is not one gesture', () => {
     expect(second(guard, 310)).toBe(false);
   });
 
+  const here = { clientX: 300, clientY: 20 };
+  const point = (kind: string, after: number) => {
+    now += after;
+    window.dispatchEvent(new PointerEvent(kind, here));
+  };
+  /** A whole tap as the browser tells of it, `held` ms long. Whether it got through. */
+  const tap = (guard: (event: MouseEvent) => void, after: number, held: number, on = 'b') => {
+    aim = on;
+    point('pointerdown', after);
+    point('pointerup', held);
+    const event = new MouseEvent('click', { cancelable: true, detail: 1, ...here });
+    window.dispatchEvent(event);
+    guard(event);
+    return !event.defaultPrevented;
+  };
+
+  it('is not one with the click of a slow tap, however soon the finger was down', () => {
+    const guard = guarding();
+    first(guard);
+    expect(tap(guard, 230, 180)).toBe(true);
+  });
+
+  it('does not grow with taps that each come later than a double one', () => {
+    const guard = guarding();
+    first(guard);
+    /* Each one is on a new screen again. */
+    const taps = [...'bcdefg'].map((on) => tap(guard, 210, 185, on));
+    expect(taps).toEqual([true, true, true, true, true, true]);
+  });
+
+  it('does not go on through a touch that has become a scroll', () => {
+    const guard = guarding();
+    first(guard);
+    point('pointerdown', 250);
+    point('pointercancel', 30);
+    expect(tap(guard, 180, 40)).toBe(true);
+  });
+
   it('goes on through a tap whose button went away under it, which has no click', () => {
     const guard = guarding();
     first(guard);
-    now += 300;
-    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 20 }));
+    point('pointerdown', 280);
+    point('pointerup', 20);
     now += 200;
     expect(second(guard)).toBe(false);
     // Pressed on purpose it answers.
@@ -122,20 +160,22 @@ describe('what is not one gesture', () => {
   it('is counted from the release of such a tap, as from a click', () => {
     const guard = guarding();
     first(guard);
-    const at = { clientX: 300, clientY: 20 };
-    now += 100;
-    window.dispatchEvent(new PointerEvent('pointerdown', at));
-    now += 300;
-    window.dispatchEvent(new PointerEvent('pointerup', at));
+    point('pointerdown', 100);
+    point('pointerup', 300);
     now += 200;
     expect(second(guard)).toBe(false);
+    /* And no further than from there. */
+    first(guard);
+    point('pointerdown', 100);
+    point('pointerup', 100);
+    expect(tap(guard, 300, 60)).toBe(true);
   });
 
   it('is not one with a tap that came later and had no click either', () => {
     const guard = guarding();
     first(guard);
-    now += 400;
-    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 20 }));
+    point('pointerdown', 400);
+    point('pointerup', 20);
     expect(second(guard)).toBe(true);
   });
 
@@ -156,6 +196,13 @@ describe('what is not one gesture', () => {
   it('is not one with a key in between', () => {
     const guard = guarding();
     first(guard);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '7' }));
+    expect(second(guard)).toBe(true);
+    /* Nor with one that came after a tap without a click. */
+    now += DOUBLE_TAP_MS;
+    first(guard);
+    point('pointerdown', 50);
+    point('pointerup', 50);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '7' }));
     expect(second(guard)).toBe(true);
   });
