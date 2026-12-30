@@ -23,7 +23,7 @@
  * so the two can never describe one month differently.
  */
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useHistoryWords } from './history-words';
 import { daysBetween, type Money, type MonthResult } from '@magermoney/domain';
 import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatDayAndMonth, type DateLocale } from '@/shared/dates/format';
@@ -67,7 +67,7 @@ const props = withDefaults(
   },
 );
 
-const { t, locale } = useI18n();
+const { t, locale } = useHistoryWords();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 
@@ -196,21 +196,21 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
             class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
             :data-testid="id('no-revaluation')"
           >
-            {{ t('close.result.noRevaluation') }}
+            {{ t('breakdown.noRevaluation') }}
           </p>
           <p
             v-else-if="result.kind === 'legacy' && result.capital === null"
             class="px-2 pt-2 pb-1 text-sm text-ink"
             :data-testid="id('legacy-not-convertible')"
           >
-            {{ t('close.result.legacyNotConvertible', { code: displayCode }) }}
+            {{ t('breakdown.legacyNotConvertible', { code: displayCode }) }}
           </p>
           <p
             v-else-if="result.notConvertible"
             class="px-2 pt-1 pb-1 text-xs text-muted-foreground"
             :data-testid="id('not-convertible')"
           >
-            {{ t('close.result.notConvertible') }}
+            {{ t('breakdown.notConvertible') }}
           </p>
           <p
             v-else-if="before === null"
@@ -224,7 +224,7 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
             class="px-2 pt-1 pb-1 text-xs text-warning"
             :data-testid="id('unpriced-accounts')"
           >
-            {{ t('close.result.unpricedAccounts', { names: unpricedAccounts.join(', ') }) }}
+            {{ t('breakdown.unpricedAccounts', { names: unpricedAccounts.join(', ') }) }}
           </p>
         </div>
       </section>
@@ -290,7 +290,7 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
                 class="pt-0.5 text-xs text-muted-foreground"
                 :data-testid="id('outflows-how')"
               >
-                {{ t('close.result.outflowsHow') }}
+                {{ t('breakdown.outflowsHow') }}
               </p>
             </div>
           </dl>
@@ -299,7 +299,7 @@ const id = (name: string) => `${props.testPrefix}-${name}`;
             class="px-2 pt-1 pb-1 text-xs text-warning"
             :data-testid="id('unpriced-inflows')"
           >
-            {{ t('close.result.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
+            {{ t('breakdown.unpricedInflows', { names: unpricedInflows.join(', ') }) }}
           </p>
           <!-- Only an account that had money left on it is named, so the line is an amount too. -->
           <p

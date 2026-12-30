@@ -87,6 +87,9 @@ test('a month just closed is there though the page went before it was kept', asy
   await expect(page.getByTestId('month-saved')).toBeVisible();
   await page.getByTestId('display-currency').filter({ visible: true }).click();
   await expect(page.getByRole('menu')).toContainText('на день закрытия');
+  await expect(page.getByRole('menu')).toContainText(
+    'Для поступлений берём курс на день получения.',
+  );
   await expect(page.getByRole('menu')).not.toContainText(/По курсу на|нет курса/i);
   await page.goto('/goals?tab=results');
   await expect(page.getByTestId('results-month-name').first()).toHaveText(capital(last.name));

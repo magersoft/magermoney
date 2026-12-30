@@ -32,5 +32,13 @@
     "unavailable": "No total in {code}",
     "incomplete": "Stripes mark a partial year",
     "noPrice": "A dash means no total in {code}"
+  },
+  "breakdown": {
+    "noRevaluation": "The spreadsheet only has last month’s total. We can’t separate savings from rate changes, so Spent also includes rate changes.",
+    "notConvertible": "Last month can’t be converted to this currency, so there is nothing to compare with.",
+    "unpricedAccounts": "No rate, so left out of the sum: {names}",
+    "unpricedInflows": "No rate, so left out of Received: {names}",
+    "legacyNotConvertible": "A month from the spreadsheet keeps its total only in USD, EUR and RUB, so it can’t be shown in {code}.",
+    "outflowsHow": "Includes things you bought, at the rates of the days money came in. Home counts without them, so the two may differ."
   }
 }

@@ -21,7 +21,7 @@
  * retaken (`retakeableSnapshot`, the API's own rule), and nothing otherwise.
  */
 import { computed, onMounted, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useHistoryWords } from './history-words';
 import { useRoute, useRouter } from 'vue-router';
 import {
   compareMonths,
@@ -67,7 +67,7 @@ import { useToday } from '@/shared/dates/today';
 
 const route = useRoute();
 const router = useRouter();
-const { t, locale } = useI18n();
+const { t, locale } = useHistoryWords();
 const dateLocale = computed(() => locale.value as DateLocale);
 const amountLocale = computed(() => locale.value as AmountLocale);
 const today = useToday();
@@ -105,7 +105,9 @@ const snapshot = computed(() => {
     : null;
 });
 usePageCurrencyNote(() =>
-  t(snapshot.value?.kind === 'legacy' ? 'money.savedDisplay' : 'money.closedDisplay'),
+  snapshot.value?.kind === 'legacy'
+    ? t('money.savedDisplay')
+    : t('money.closedDisplay') + ' ' + t('annual.receiptRates'),
 );
 const previous = computed(() => {
   const m = month.value;

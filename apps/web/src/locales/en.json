@@ -362,8 +362,6 @@
       "saved": "Saved",
       "savedWithRates": "Change, rates included",
       "revaluation": "Rate changes",
-      "noRevaluation": "The spreadsheet only has last month’s total. We can’t separate savings from rate changes, so Spent also includes rate changes.",
-      "notConvertible": "Last month can’t be converted to this currency, so there is nothing to compare with.",
       "first": "This is the first month, so there is nothing to compare with yet.",
       "now": "Now",
       "flows": "Money this month",
@@ -374,8 +372,6 @@
       "noPlan": "no plan",
       "planUnknown": "unavailable",
       "planUnpriced": "No rate for {code} today. To calculate the plan and close the month, set the rate manually in Rates.",
-      "unpricedAccounts": "No rate, so left out of the sum: {names}",
-      "unpricedInflows": "No rate, so left out of Received: {names}",
       "comment": "Comment",
       "optional": "optional",
       "retakeComment": "Why are you retaking it?",
@@ -385,11 +381,9 @@
       "offlineRetake": "Retaking a month needs the internet: the server records the amounts and rates.",
       "waiting": "We’ll calculate the result when you’re back online.",
       "left": "Balances on these archived accounts count as spent: {names}",
-      "legacyNotConvertible": "A month from the spreadsheet keeps its total only in USD, EUR and RUB, so it can’t be shown in {code}.",
       "days": "{n} day | {n} days",
       "planOther": "The plan covers one month. This period covers {days}.",
-      "outflowsBeyond": "grew by {amount} more than was recorded",
-      "outflowsHow": "Includes things you bought, at the rates of the days money came in. Home counts without them, so the two may differ."
+      "outflowsBeyond": "grew by {amount} more than was recorded"
     },
     "taken": {
       "title": "{month} is already closed",
