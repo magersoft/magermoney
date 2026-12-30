@@ -2,6 +2,10 @@
 
 Status: accepted · 2026-12-05 · TASK-030
 
+Amended by ADR 0040 (2026-12-30): «No Spend» and the unconditional deletion of a
+Budget no longer hold. The close by hand, one figure of Outflows for a month, the
+comment and the retake stay.
+
 ## Context
 
 The September interview planned the month close as two pieces. A Vercel
