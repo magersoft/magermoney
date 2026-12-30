@@ -39,6 +39,8 @@ const props = defineProps<{
   when: () => boolean;
   /** Whether what is written here has been sent and may be saved. */
   sending?: () => boolean;
+  /** A lost answer may never arrive. Say where to check instead of promising a notification. */
+  sendingBody?: string | undefined;
 }>();
 const emit = defineEmits<{
   /** The person is on the way to another screen; `false` if they did not get there. */
@@ -53,7 +55,7 @@ const { remember, goBack } = useAskedFrom();
 const asking = ref(false);
 const words = computed(() =>
   props.sending?.()
-    ? { title: t('form.leaveSendingTitle'), body: t('form.leaveSendingBody') }
+    ? { title: t('form.leaveSendingTitle'), body: props.sendingBody ?? t('form.leaveSendingBody') }
     : { title: t('form.leaveTitle'), body: t('form.leaveBody') },
 );
 /* A new dialog each time stands over whatever has been opened since the form was. */

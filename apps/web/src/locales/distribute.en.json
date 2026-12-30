@@ -18,6 +18,7 @@
     "savedHidden": "Recorded under budgets",
     "offline": "Connection needed",
     "readOnly": "Recording spending is temporarily disabled. Try again later.",
+    "uncertain": "These purchases may have been saved. Check the list of purchases.",
     "lost": "No response yet. Retry with the same amounts.",
     "error": "Couldn’t record these spends. Try again.",
     "changed": "Balance corrected. Now {amount} has gone.",

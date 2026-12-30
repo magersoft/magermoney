@@ -144,6 +144,7 @@ const announcement = computed(() => {
   });
 });
 function toggle(id: string) {
+  if (early()) return;
   if (!revealFirst() || frozen.value || anyInvalid.value) return;
   values.value[id] = toggleAmount(entry.value.fell, values.value, id);
   picked.value = id;
@@ -212,6 +213,7 @@ async function refresh() {
 }
 
 async function save() {
+  if (early()) return;
   if (!revealFirst() || busy.value || disabled.value || blocked.value || !split.value) return;
   const release = hold.take();
   if (!release) return;
@@ -275,6 +277,7 @@ async function save() {
   }
 }
 async function undo() {
+  if (early()) return;
   if (!revealFirst() || frozen.value || !online.value) return;
   const stop = hold.wait();
   undoing.value = true;
@@ -294,6 +297,7 @@ async function undo() {
   }
 }
 async function correct() {
+  if (early()) return;
   if (!revealFirst() || busy.value || !online.value) return;
   if (failure.value === 'moved') return emit('correct', { accountId: account.id });
   correcting.value = true;
@@ -386,7 +390,7 @@ async function correct() {
                 split &&
                 (values[row.id] || (!split.over && split.left !== '0'))
               "
-              class="text-accent-foreground bg-accent shrink-0 rounded-md px-2 py-1 text-sm font-medium"
+              class="text-ink bg-accent shrink-0 rounded-md px-2 py-1 text-sm font-medium"
             >
               {{
                 t(
@@ -469,7 +473,12 @@ async function correct() {
       </Button>
     </template>
   </QuickActionSheet>
-  <LeaveGuard ref="guard" :when="dirty" :sending="() => saving || !!retry" />
+  <LeaveGuard
+    ref="guard"
+    :when="dirty"
+    :sending="() => saving || !!retry"
+    :sending-body="retry ? t('distribute.uncertain') : undefined"
+  />
 </template>
 <style scoped>
 .split-list {

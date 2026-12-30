@@ -115,6 +115,7 @@ async function open(page: Page, person: Person) {
   await amount(page).fill('1292,90');
   await save(page).click();
   await expect(sheet(page)).toBeVisible();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
 }
 const left = (rows: SpendDto[]) =>
   rows.reduce((n, r) => n.minus(r.budgetAmount!), new Decimal(500)).toFixed(2);
@@ -196,7 +197,7 @@ test('two taps allocate everything and a lost answer reuses the whole intent', a
   await expect(problem(page)).toContainText('Ответа нет');
   await expect(field(page)).toBeDisabled();
   await skip(page).press('Enter');
-  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toContainText('Траты могли сохраниться');
   await page.keyboard.press('Escape');
   await save(page).tap();
   await expect(sheet(page)).toBeHidden();
@@ -467,10 +468,15 @@ test('the first amount leaves the title and the undo button in view on a small p
 });
 
 // Hold the second touch past the guard interval. It is the press, not the release, that counts.
-for (const circle of [false, true])
+for (const target of ['skip', 'close', 'undo'] as const)
   test(
-    'a second press cannot skip a new question, round ' + circle,
+    'a second press cannot activate the next action: ' + target,
     async ({ page, person, environment }) => {
+      const circle = target === 'close';
+      if (target === 'undo') {
+        await page.setViewportSize({ width: 375, height: 667 });
+        await withKeyboard(page, 240);
+      }
       if (circle) await round(page, person, environment.api);
       else {
         await setup(person, environment.api);
@@ -480,7 +486,9 @@ for (const circle of [false, true])
       }
       const selector = circle
         ? '[data-slot="quick-action-close"]'
-        : '[data-testid="distribution-skip"]';
+        : target === 'undo'
+          ? '[data-testid="recorded-undo"]'
+          : '[data-testid="distribution-skip"]';
       await page.evaluate(
         ({ selector, circle, ms }) => {
           const observer = new MutationObserver(() => {
@@ -506,6 +514,11 @@ for (const circle of [false, true])
       await expect(page.locator('html')).toHaveAttribute('data-pressed', 'yes');
       await expect(sheet(page)).toBeVisible();
       await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+      if (target === 'undo') {
+        await expect(sheet(page)).toBeVisible();
+        const [account] = await (await person.api('GET', '/accounts')).json();
+        expect(new Decimal(account.balance).toFixed(2)).toBe('1292.90');
+      }
       await page.locator(selector).tap();
       await expect(sheet(page)).toHaveCount(0);
     },
@@ -527,8 +540,8 @@ test('the previous day is the day of all purchases in its split', async ({
     .locator('input')
     .fill(yesterday + 'T12:00');
   await save(page).click();
-  await choose(page).click();
-  await save(page).click();
+  await choose(page).press('Enter');
+  await save(page).press('Enter');
   await expect(sheet(page)).toHaveCount(0);
   expect((await model.list()).map((s) => s.spentOn)).toEqual([yesterday]);
 });
@@ -634,6 +647,40 @@ test('the remainder fits beside the budget name over a 320px phone keyboard', as
   const give = page.getByText('Остальное', { exact: true });
   await expect(give).toBeInViewport({ ratio: 1 });
   expect(await give.evaluate((el) => el.clientWidth >= el.scrollWidth - 1)).toBe(true);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await page.evaluate(() => document.fonts.ready);
+    await expect
+      .poll(() =>
+        give.evaluate((el) => {
+          // Composite the real translucent chip over the sheet in sRGB.
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          const ink = (color: string) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+          };
+          const layers: string[] = [];
+          for (let n: Element | null = el; n; n = n.parentElement)
+            layers.unshift(getComputedStyle(n).backgroundColor);
+          layers.forEach(ink);
+          function light() {
+            const parts = ctx!.getImageData(0, 0, 1, 1).data.slice(0, 3);
+            const [r, g, b] = Array.from(parts, (n) => {
+              const c = n / 255;
+              return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            });
+            return r! * 0.2126 + g! * 0.7152 + b! * 0.0722 + 0.05;
+          }
+          const bg = light();
+          ink(getComputedStyle(el).color);
+          const fg = light();
+          return Math.max(bg / fg, fg / bg);
+        }),
+      )
+      .toBeGreaterThanOrEqual(4.5);
+  }
   await give.tap();
   await save(page).tap();
   await expect(sheet(page)).toHaveCount(0);
