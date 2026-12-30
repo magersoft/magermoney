@@ -833,7 +833,7 @@
     },
     "empty": {
       "title": "No expenses yet",
-      "body": "Rent, phone, subscriptions — anything that recurs."
+      "body": "Add rent, a phone bill or a subscription. Set spending limits in the Budgets tab."
     },
     "error": {
       "title": "Couldn’t load expenses",
@@ -879,8 +879,7 @@
     "inMonth": "Expenses for {month}",
     "monthNote": "Everything active for at least a day of this month",
     "noRate": "no rate",
-    "whole": "Monthly total",
-    "limits": "Budget limits",
+    "whole": "Total expenses",
     "perYear": "per year",
     "annual": "Annual",
     "twelfth": "Monthly totals include 1/12 of each annual expense.",

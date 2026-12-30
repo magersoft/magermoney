@@ -3,7 +3,6 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from '@lucide/vue';
-import { useBudgets, BUDGETS_KEY } from '@/modules/budgets';
 import { sharesOf } from './shares';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
@@ -19,7 +18,6 @@ import {
   RowGroup,
   SkeletonLine,
   SkeletonRows,
-  TransactionRow,
   amountsHidden,
 } from '@magermoney/ui';
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
@@ -53,7 +51,6 @@ defineSlots<{ remainder?: (props: { ledgerRates: RateGroup[] }) => unknown }>();
 const { t, locale } = useI18n();
 const { dtos, isLoaded } = useExpenses();
 const { categories, loaded } = useExpenseCategories();
-const budgets = useBudgets();
 const rates = useRates();
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
@@ -89,16 +86,13 @@ const model = computed(() =>
     current.value,
     today.value,
     month.value,
-    { budgets: budgets.budgets.value, hidden: amountsHidden() },
+    { hidden: amountsHidden() },
   ),
 );
 const ledgerRates = computed(() =>
   rateNotes(
     rates.rows.value,
-    model.value?.groups.flatMap((g) => [
-      ...g.rows.map((r) => r.monthly.currency.code),
-      ...g.limits.map((b) => b.monthlyLimit.currency.code),
-    ]) ?? [],
+    model.value?.groups.flatMap((g) => g.rows.map((r) => r.monthly.currency.code)) ?? [],
     current.value,
     isNow.value ? planRates : undefined,
   ),
@@ -106,28 +100,16 @@ const ledgerRates = computed(() =>
 
 /* A failed list also answers with no rows, and "no expenses yet" would be a lie
  * about the plan rather than about the request. */
-const isEmpty = computed(
-  () =>
-    isLoaded.value &&
-    budgets.isLoaded.value &&
-    dtos.value.length === 0 &&
-    budgets.budgets.value.length === 0,
-);
+const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
 watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
 const { state, retry, retrying, refreshFailed } = useReadRegion({
-  keys: () => [EXPENSES_KEY, EXPENSE_CATEGORIES_KEY, BUDGETS_KEY, ratesKey(), CURRENCIES_KEY],
-  ready: () =>
-    isLoaded.value &&
-    loaded.value &&
-    budgets.isLoaded.value &&
-    (isEmpty.value || model.value !== undefined),
+  keys: () => [EXPENSES_KEY, EXPENSE_CATEGORIES_KEY, ratesKey(), CURRENCIES_KEY],
+  ready: () => isLoaded.value && loaded.value && (isEmpty.value || model.value !== undefined),
 });
 const unconvertibleNames = computed(() => model.value?.unconvertible.map((e) => e.name).join(', '));
 
 const groups = computed(() =>
-  model.value
-    ? sharesOf(model.value.groups, model.value.planned, amountsHidden(), t('expenses.limits'))
-    : [],
+  model.value ? sharesOf(model.value.groups, model.value.planned, amountsHidden()) : [],
 );
 const categoryId = ref<string | null>(null);
 const folded = ref(new Set<string>());
@@ -252,24 +234,26 @@ const STEP =
       <SkeletonRows :rows="4" />
     </div>
 
-    <div
-      v-else-if="isEmpty"
-      class="bg-surface shadow-card mt-4 flex flex-col items-start gap-2 rounded-xl p-5"
-      data-testid="expenses-empty"
-    >
-      <p class="text-base font-semibold">
-        {{ t('expenses.empty.title') }}
-      </p>
-      <p class="text-muted-foreground max-w-prose text-sm">
-        {{ t('expenses.empty.body') }}
-      </p>
-      <Button as-child class="mt-2 h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal">
-        <RouterLink :to="{ name: 'expense-new' }" data-testid="expenses-add">
-          {{ t('expenses.add') }}
-        </RouterLink>
-      </Button>
-      <ExpenseTools :categories="categories" :expenses="dtos" :order="[]" :collapsed="false" />
-    </div>
+    <template v-else-if="isEmpty">
+      <slot name="remainder" :ledger-rates="[]" />
+      <div
+        class="bg-surface shadow-card mt-4 flex flex-col items-start gap-2 rounded-xl p-5"
+        data-testid="expenses-empty"
+      >
+        <p class="text-base font-semibold">
+          {{ t('expenses.empty.title') }}
+        </p>
+        <p class="text-muted-foreground max-w-prose text-sm">
+          {{ t('expenses.empty.body') }}
+        </p>
+        <Button as-child class="mt-2 h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal">
+          <RouterLink :to="{ name: 'expense-new' }" data-testid="expenses-add">
+            {{ t('expenses.add') }}
+          </RouterLink>
+        </Button>
+        <ExpenseTools :categories="categories" :expenses="dtos" :order="[]" :collapsed="false" />
+      </div>
+    </template>
 
     <div
       v-else-if="model"
@@ -426,7 +410,7 @@ const STEP =
                     v-if="g.priced"
                     class="ms-auto"
                     wrap
-                    :variant="g.limits.length ? 'balance' : 'out'"
+                    variant="out"
                     :amount="g.shown.toString()"
                     :code="current"
                     :scale="g.shown.currency.scale"
@@ -455,20 +439,6 @@ const STEP =
                   :display="current"
                   :about="[caption(expense)]"
                   @toggle="tools?.toggle(expense.id)"
-                />
-              </li>
-              <li v-for="b in g.limits" :key="b.id">
-                <TransactionRow
-                  :as="RouterLink"
-                  :href="`/plan/budgets/${b.id}/edit`"
-                  :title="b.name"
-                  wrap-title
-                  :amount="b.monthlyLimit.toString()"
-                  :code="b.monthlyLimit.currency.code"
-                  :scale="b.monthlyLimit.currency.scale"
-                  :locale="amountLocale"
-                  :show-code="b.monthlyLimit.currency.code !== current"
-                  :data-testid="`budget-row-${b.id}`"
                 />
               </li>
             </ul>

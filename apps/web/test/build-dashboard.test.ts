@@ -147,6 +147,12 @@ describe('buildDashboard', () => {
     expect(progress.plan.round().toString()).toBe('21.2');
   });
 
+  it('still counts the budget in the home plan without any expenses', () => {
+    const { progress } = buildDashboard(input({ expenses: [], snapshots: null }))!;
+    if (progress.kind !== 'plan') throw new Error('expected the plan alone');
+    expect(progress.plan.toString()).toBe('310');
+  });
+
   it('sets the plan against what has gone since the close', () => {
     const d = buildDashboard(input())!;
     if (d.progress.kind !== 'fact') throw new Error(`no fact: ${JSON.stringify(d.progress)}`);

@@ -29,7 +29,7 @@ function displayedTotals(groups: ExpenseGroup[], whole: Money) {
 
 // Alternate blue and violet. Count only drawn arcs when closing the seam.
 const hues = [262, 214, 305, 233, 284, 210];
-export function sharesOf(groups: ExpenseGroup[], whole: Money, hidden: boolean, limits: string) {
+export function sharesOf(groups: ExpenseGroup[], whole: Money, hidden: boolean) {
   const totals = hidden ? undefined : displayedTotals(groups, whole);
   const count = hidden ? 0 : groups.filter((g) => !g.total.isZero()).length;
   let index = 0;
@@ -44,7 +44,7 @@ export function sharesOf(groups: ExpenseGroup[], whole: Money, hidden: boolean, 
       ...group,
       shown: totals?.get(group) ?? group.total,
       id: group.category.id,
-      name: group.limits.length ? limits : group.category.name,
+      name: group.category.name,
       share,
       percent: share > 0 && share < 0.005 ? '<1%' : Math.round(share * 100) + '%',
       tint: { '--mm-segment-hue': String(hue) },

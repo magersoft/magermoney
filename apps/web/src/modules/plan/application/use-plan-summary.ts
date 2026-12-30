@@ -11,6 +11,7 @@ import { useToday } from '@/shared/dates/today';
 
 export interface PlanSummary {
   plan: MonthPlan;
+  hasBudgets: boolean;
   notes: RateGroup[];
 }
 
@@ -38,6 +39,7 @@ export function usePlanSummary() {
       budgets: budgets.budgets.value,
     };
     return {
+      hasBudgets: items.budgets.length > 0,
       plan: monthPlan({ ...items, table, display: display.value, today: today.value }),
       notes: rateNotes(
         rates.rows.value,

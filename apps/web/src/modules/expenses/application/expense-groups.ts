@@ -6,7 +6,6 @@ import {
   isActiveWithin,
   lastOfMonth,
   monthlyAmount,
-  type Budget,
   type CurrencyRegistry,
   type Expense,
   type IsoDate,
@@ -22,7 +21,6 @@ export interface ExpenseRowModel {
 export interface ExpenseGroup {
   category: ExpenseCategoryDto;
   rows: ExpenseRowModel[];
-  limits: Budget[];
   /** Monthly total of the group in the display currency. */
   total: Money;
   /** At least one of its expenses has a rate. Without any the total is a zero nobody counted. */
@@ -35,7 +33,7 @@ export interface ExpenseGroups {
   ended: Expense[];
   /** Not started by then, the nearest first. In no total. */
   upcoming: ExpenseRowModel[];
-  unconvertible: (Expense | Budget)[];
+  unconvertible: Expense[];
 }
 
 export const fixedRank = (category: ExpenseCategoryDto) =>
@@ -53,8 +51,8 @@ const UNKNOWN: ExpenseCategoryDto = {
  * for one month. Undefined while an input is missing.
  *
  * The current month is the plan as it is today, by the one rule of every plan
- * figure (CONTEXT.md, Active period): it stands beside what is left and has to
- * add up to it. Any other month shows the obligations that were live in it, on
+ * figure (CONTEXT.md, Active period): the remainder also includes budgets,
+ * which have their own ledger. Any other month shows the obligations that were live in it, on
  * a day at least. What falls outside is not dropped — an expense that is over
  * and one that has not started are two different lists the screen can offer, so
  * paging never hides something the plan still holds.
@@ -67,7 +65,7 @@ export function groupExpenses(
   display: string,
   today: IsoDate,
   month: IsoDate = today,
-  { budgets = [], hidden = false }: { budgets?: readonly Budget[]; hidden?: boolean } = {},
+  { hidden = false }: { hidden?: boolean } = {},
 ): ExpenseGroups | undefined {
   const currency = registry.get(display);
   if (!table || currency.isErr()) return undefined;
@@ -79,10 +77,10 @@ export function groupExpenses(
   const current = all.filter((e) => isActiveWithin(e, from, to));
   const byCategory = new Map<string, ExpenseGroup>();
   let planned = zero;
-  const unconvertible: (Expense | Budget)[] = [];
+  const unconvertible: Expense[] = [];
 
-  const costs = new Map<Expense | Budget, Money>();
-  function count(group: ExpenseGroup, item: Expense | Budget, amount: Money) {
+  const costs = new Map<Expense, Money>();
+  function count(group: ExpenseGroup, item: Expense, amount: Money) {
     const converted = table!.convert(amount, display);
     if (converted.isErr()) {
       unconvertible.push(item);
@@ -97,7 +95,7 @@ export function groupExpenses(
   function groupOf(category: ExpenseCategoryDto): ExpenseGroup {
     const existing = byCategory.get(category.id);
     if (existing) return existing;
-    const group = { category, rows: [], limits: [], total: zero, priced: false };
+    const group = { category, rows: [], total: zero, priced: false };
     byCategory.set(category.id, group);
     return group;
   }
@@ -107,13 +105,7 @@ export function groupExpenses(
     group.rows.push({ expense, monthly });
     count(group, expense, monthly);
   }
-  for (const budget of budgets) {
-    if (!isActiveWithin(budget, from, to)) continue;
-    const group = groupOf({ ...UNKNOWN, id: 'limits' });
-    group.limits.push(budget);
-    count(group, budget, budget.monthlyLimit);
-  }
-  const byCost = (a: Expense | Budget, b: Expense | Budget) => {
+  const byCost = (a: Expense, b: Expense) => {
     const left = costs.get(a),
       right = costs.get(b);
     return (
@@ -127,7 +119,6 @@ export function groupExpenses(
   const groups = [...byCategory.values()];
   for (const group of groups) {
     group.rows.sort((a, b) => byCost(a.expense, b.expense));
-    group.limits.sort(byCost);
   }
   groups.sort(
     (a, b) =>

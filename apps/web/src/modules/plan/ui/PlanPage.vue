@@ -128,7 +128,12 @@ usePageAction(() =>
         @empty="empty = $event"
       >
         <template #remainder="{ ledgerRates }">
-          <PlanRemainder :summary="summary" :ledger-rates="ledgerRates" of="expense" />
+          <PlanRemainder
+            v-if="!empty || summary?.hasBudgets !== false"
+            :summary="summary"
+            :ledger-rates="ledgerRates"
+            of="expense"
+          />
         </template>
       </ExpensesSegment>
       <BudgetsSegment v-else :plan-rates="summary?.notes ?? []" @empty="empty = $event">

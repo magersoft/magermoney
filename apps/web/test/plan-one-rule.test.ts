@@ -82,31 +82,25 @@ it('the expenses and the budgets come to what stands under the remainder, the in
       display,
       today,
     });
-    const spent = groupExpenses(expenses, [], table, reg, 'EUR', today)!;
-    const combined = groupExpenses(
+    const spent = groupExpenses(
       expenses,
       expenses.map(({ categoryId: id }) => ({ id, name: id, icon: null, sortOrder: 0 })),
       table,
       reg,
       'EUR',
       today,
-      today,
-      {
-        budgets: budgets.map((b) => toBudget(b, reg)),
-      },
     )!;
-    expect(combined.planned.round().toString()).toBe(plan.plannedOutgo.round().toString());
-    const visible = sharesOf(combined.groups, combined.planned, false, 'Limits');
+    const visible = sharesOf(spent.groups, spent.planned, false);
     expect(
       visible
         .reduce((sum, g) => sum.plus(g.shown.amount), new Decimal(0))
-        .eq(plan.plannedOutgo.round().amount),
+        .eq(spent.planned.round().amount),
     ).toBe(true);
     for (const g of visible)
       expect(g.share).toBe(
-        combined.planned.isZero() ? 0 : g.total.amount.div(combined.planned.amount).toNumber(),
+        spent.planned.isZero() ? 0 : g.total.amount.div(spent.planned.amount).toNumber(),
       );
-    const hidden = sharesOf(combined.groups, combined.planned, true, 'Limits');
+    const hidden = sharesOf(spent.groups, spent.planned, true);
     for (const g of hidden) {
       expect(g.shown).toBe(g.total);
       expect(g.share).toBe(0);

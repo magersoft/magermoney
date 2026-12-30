@@ -113,7 +113,6 @@ describe('one way to add on the open screen', () => {
   it.each(TABS)('%s: empty, it is in the middle', async (_, screen, at, list) => {
     await open(screen, at, {
       ...FILLED,
-      ...(list === '/expenses' ? { '/budgets': [] } : {}),
       [list]: [],
     });
     expect(bar()).toEqual([]);
@@ -141,11 +140,17 @@ describe('one way to add on the open screen', () => {
     expect(bar()).toEqual([]);
   });
 
-  it('keeps the bar’s when limits alone make up the outgo', async () => {
+  it('shows how to add the first expense and where to find existing budgets', async () => {
     await open(PlanPage, '/plan?tab=expenses', { ...FILLED, '/expenses': [] });
-    expect([bar().length, inside().length]).toEqual([1, 0]);
-    expect(norm('expenses-blocks')).toContain('Food');
-    expect(norm('expenses-empty-month')).toBeUndefined();
+    expect([bar().length, inside().length]).toEqual([0, 1]);
+    expect(norm('expenses-empty')).toContain('«Бюджеты»');
+    expect(norm('expenses-blocks')).toBeUndefined();
+    expect(norm('expenses-planned')).toBeUndefined();
+    expect(norm('plan-remainder-caption')).toContain('Расходы и бюджеты');
+    expect(norm('plan-remainder-rule')!.replace(/\s/g, '')).toContain('2300,00');
+    document.querySelector<HTMLElement>('[data-value="budgets"]')!.click();
+    await flushPromises();
+    expect(norm('budget-row-' + uuid(3))).toContain('Food');
   });
 
   it('keeps the bar’s when everything there has ended', async () => {
@@ -248,6 +253,13 @@ describe('what the plan leaves', () => {
     for (const at of ['/plan', '/plan?tab=expenses', '/plan?tab=budgets']) {
       await open(PlanPage, at, FILLED);
       said.push(norm('plan-remainder-rule'));
+      const caption = w!.get('[data-testid=plan-remainder-caption]');
+      expect(caption.classes()).not.toContain('sr-only');
+      expect(caption.text().replace(/\s/g, '')).toMatch(/Расходыибюджеты.*1350,00.*2700,00/);
+      if (at.endsWith('expenses')) {
+        expect(norm('expenses-planned')).toContain('950,00');
+        expect(norm('expenses-blocks')).not.toContain('Food');
+      }
       w!.unmount();
       document.body.innerHTML = '';
     }
@@ -307,7 +319,7 @@ describe('what the plan leaves', () => {
         said[tab]!.includes(`Coin ${at}`),
       );
     expect(named('income')).toEqual(['/expenses', '/budgets']);
-    expect(named('expenses')).toEqual(['/income-sources']);
+    expect(named('expenses')).toEqual(['/income-sources', '/budgets']);
     expect(named('budgets')).toEqual(['/income-sources', '/expenses']);
   });
 

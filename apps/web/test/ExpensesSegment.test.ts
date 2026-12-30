@@ -328,25 +328,25 @@ describe('ExpensesSegment', () => {
       ],
     );
     await flushPromises();
-    expect(text(w, 'expenses-planned')).toContain('500');
-    expect(text(w, 'expenses-share-' + FOOD)).toContain('60%');
+    expect(text(w, 'expenses-planned')).toContain('400');
+    expect(text(w, 'expenses-centre')).toContain('Всего расходов');
+    expect(w.findAll('[data-segment-id]')).toHaveLength(2);
+    expect(w.text()).not.toContain('Bus');
+    expect(text(w, 'expenses-share-' + FOOD)).toContain('75%');
     const arc = w.get('[data-segment-id="' + FOOD + '"]');
     await arc.trigger('click');
     await flushPromises();
     expect(text(w, 'expenses-centre')).toContain('300');
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(2);
-    expect(w.get('[data-testid="budget-row-' + C + '"]').attributes('href')).toBe(
-      '/plan/budgets/' + C + '/edit',
-    );
     await w.get('[data-testid="expenses-fold-' + FOOD + '"]').trigger('click');
     expect(w.findAll('[data-testid^="expense-row-"]')).toHaveLength(1);
     await w.get('[data-testid="expenses-share-' + CAT + '"]').trigger('click');
     expect(w.get('[data-segment-id="' + CAT + '"]').attributes('data-active')).toBe('true');
-    await w.get('[data-testid="expenses-share-limits"]').trigger('click');
-    const centre = w.get('[data-testid="expenses-centre"]');
-    expect(centre.text()).toContain('Лимиты бюджетов');
-    expect(centre.get('[data-amount]').classes()).not.toContain('text-outflow');
-    expect(centre.text()).not.toContain('−');
+    expect(w.find('[data-testid="expenses-share-limits"]').exists()).toBe(false);
+    await w.get('[data-testid="expenses-month-next"]').trigger('click');
+    await flushPromises();
+    expect(text(w, 'expenses-planned')).toContain('400');
+    expect(w.findAll('[data-segment-id]')).toHaveLength(2);
   });
 
   it('says there is no rate for a category instead of a zero', async () => {
