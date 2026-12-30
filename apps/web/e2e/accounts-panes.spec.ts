@@ -669,7 +669,7 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
   person,
 }) => {
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
-  for (const [i, bank] of ['Bybit', 'Cash', 'Chase', 'Wise', 'Citi'].entries()) {
+  for (const [i, bank] of ['Bybit', 'Cash', 'Chase', 'Raiffeisen', 'Citi'].entries()) {
     await person.api('POST', '/accounts', {
       name: 'Pocket ' + i,
       bank,
@@ -724,10 +724,21 @@ test('a narrow black share stays distinct from cash and the rest in both themes'
   }
 
   await marks.first().click();
-  await expect(page.locator('[data-slot=relief-stage] g[fill]').first()).toHaveAttribute(
-    'fill',
-    'oklch(0 0 0)',
-  );
+  const fronts = page.locator('[data-slot=relief-stage] g[fill]').first();
+  // Black on a black side leaves no seam. Keep the header black in either theme.
+  await expect(card(page)).toHaveCSS('background-color', 'oklch(0 0 0)');
+  await expect(fronts).toHaveAttribute('fill', 'oklch(0.7 0 0)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(fronts).toHaveAttribute('fill', 'oklch(0.45 0 0)');
+  await expect(card(page)).toHaveCSS('background-color', 'oklch(0 0 0)');
+
+  // A pale bank keeps its hue but the light page needs a darker face.
+  await page.goto('/accounts');
+  await page.getByText('Pocket 3', { exact: true }).click();
+  await expect(card(page)).toHaveCSS('background-color', /oklch\(0.9414 /);
+  await expect(fronts).toHaveAttribute('fill', /oklch\(0.6 [^ ]+ 105.6\)/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(fronts).toHaveAttribute('fill', 'oklch(0.9414 0.1978 105.6)');
   await page.goto('/start');
   await page.getByTestId('step-next').click();
   const accounts = page.getByTestId('first-run-accounts-list');

@@ -30,6 +30,7 @@ import {
   type AmountLocale,
 } from '@magermoney/ui';
 import { formatMonth, formatMonthShort, type DateLocale } from '@/shared/dates/format';
+import { useDark } from '@/shared/theme';
 import { fitsBar } from '@/shared/layout/page-bar';
 import { MonthSteps, ReliefStage, reliefScale, scaleEnd, type ReliefBody } from '@/shared/relief';
 import type { AccountMonth } from '../application/account-year';
@@ -67,8 +68,16 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
 
 const paint = computed(() => cardFillStyle(fill));
-/* The months are the card's own colour, the one its owner painted it. */
-const tint = () => fill;
+const dark = useDark();
+/** A black face and its shadow are identical. Give the side room to darken.
+ * On a light page, dim very pale fills along their original hue. Only the
+ * relief needs this, in both the flat drawing and the lit scene. */
+function tint() {
+  const { l, c, h } = fill;
+  if (l < 0.3) return { l: dark.value ? 0.7 : 0.45, c, h };
+  if (!dark.value && l > 0.8) return { l: 0.6, c: (c * 0.6) / l, h };
+  return fill;
+}
 
 const body = computed<ReliefBody>(() => {
   const drawn = months.map((m, i) => ({
