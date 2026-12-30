@@ -1,10 +1,11 @@
+import { Addend } from '../../../shared/addend.js';
 import { err, ok, type Result } from 'neverthrow';
 import {
   BALANCE_MOVED,
   type BalanceEntryDto,
   type RecordBalanceInput,
 } from '@magermoney/contracts';
-import { Decimal, Money, type UnknownCurrencyError } from '@magermoney/domain';
+import { Money, type UnknownCurrencyError } from '@magermoney/domain';
 import type { Repos } from '../../../app.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/http.js';
 import { latestOf, writtenAt, type WrittenAt } from '../../../shared/written-at.js';
@@ -115,7 +116,7 @@ export const recordBalance =
         account.balance !== null &&
         (input.recordedAt === undefined ||
           (await repos.balances.latest(userId, accountId))?.id === row.id)
-          ? new Decimal(account.balance).minus(row.amount)
+          ? new Addend(account.balance).minus(row.amount)
           : null;
       return ok({ ...toBalanceDto(row), fell: fell?.gt(0) ? fell.toFixed() : null });
     });

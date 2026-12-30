@@ -1,3 +1,4 @@
+import { Addend } from '../../../shared/addend.js';
 import { randomUUID } from 'node:crypto';
 import { Decimal, Money, RateTable, type CurrencyLookup } from '@magermoney/domain';
 import type {
@@ -217,8 +218,8 @@ export function distribute(
           current: { ...toAccountDto(account) },
         }),
       );
-    const total = input.rows.reduce((sum, r) => sum.plus(r.amount), new Decimal(0));
-    if (total.gt(new Decimal(prior.amount).minus(entry.amount)))
+    const total = input.rows.reduce((sum, r) => sum.plus(r.amount), new Addend(0));
+    if (total.gt(new Addend(prior.amount).minus(entry.amount)))
       return err(
         new ValidationError('The distribution exceeds the fall', 'distribution_too_large'),
       );

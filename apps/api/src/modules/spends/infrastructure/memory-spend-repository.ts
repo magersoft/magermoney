@@ -1,5 +1,6 @@
+import { Addend } from '../../../shared/addend.js';
 import type { SpendDto, SpendsQuery } from '@magermoney/contracts';
-import { Decimal } from '@magermoney/domain';
+import { type Decimal } from '@magermoney/domain';
 import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
 import type { MemoryBalanceRepository } from '../../accounts/infrastructure/memory-balance-repository.js';
@@ -33,11 +34,11 @@ export class MemorySpendRepository implements SpendRepository {
   async find(user: string, id: string) {
     return this.mine(user).find((s) => s.id === id) ?? null;
   }
-  budgetTotal(id: string) {
-    const rows = [...this.rows.values()].flat().filter((s) => s.budgetId === id);
+  budgetTotal(user: string, id: string) {
+    const rows = this.mine(user).filter((s) => s.budgetId === id);
     return {
       count: rows.length,
-      total: rows.reduce((sum, s) => sum.plus(s.budgetAmount!), new Decimal(0)).toFixed(),
+      total: rows.reduce((sum, s) => sum.plus(s.budgetAmount!), new Addend(0)).toFixed(),
     };
   }
   async has(user: string, account: string) {
@@ -90,7 +91,7 @@ export class MemorySpendRepository implements SpendRepository {
     for (const e of entries) {
       if (e.id === from?.id) break;
       if (e.spent)
-        sums.set(e.spendId ?? null, (sums.get(e.spendId ?? null) ?? new Decimal(0)).plus(e.spent));
+        sums.set(e.spendId ?? null, (sums.get(e.spendId ?? null) ?? new Addend(0)).plus(e.spent));
     }
     const charges: Charge[] = this.mine(user)
       .filter(
@@ -113,7 +114,7 @@ export class MemorySpendRepository implements SpendRepository {
       return true;
     const below = rows.filter((e) => e !== target);
     const stop = this.balances.stated(below);
-    let sum = new Decimal(0);
+    let sum = new Addend(0);
     for (const e of below) {
       if (e.id === stop?.id) break;
       if (!e.spendId && e.spent) sum = sum.plus(e.spent);

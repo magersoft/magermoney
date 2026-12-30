@@ -59,7 +59,7 @@ export function memoryRepos(
   };
   const spends = new MemorySpendRepository(balances);
   const budgets = new MemoryBudgetRepository();
-  budgets.totals = (id) => spends.budgetTotal(id);
+  budgets.totals = (user, id) => spends.budgetTotal(user, id);
   const expenses = new MemoryExpenseRepository();
   const expenseCategories = new MemoryExpenseCategoryRepository(expenses);
   const valuations = new MemoryValuationRepository();

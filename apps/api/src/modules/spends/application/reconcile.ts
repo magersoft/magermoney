@@ -1,4 +1,5 @@
-import { Decimal, InsufficientFundsError, mayGoNegative } from '@magermoney/domain';
+import { Addend } from '../../../shared/addend.js';
+import { type Decimal, InsufficientFundsError, mayGoNegative } from '@magermoney/domain';
 import { ok, err } from 'neverthrow';
 import type { Repos } from '../../../app.js';
 import type { AccountRow } from '../../accounts/application/account-repository.js';
@@ -28,7 +29,7 @@ export async function reconcile(
     }
   }
   const changes = corrections(charges);
-  let balance = new Decimal(account.balance ?? '0');
+  let balance = new Addend(account.balance ?? '0');
   const moves: { spendId: string | null; amount: string; spent: string }[] = [];
   for (const { id, spent } of changes) {
     balance = balance.minus(spent);
@@ -53,7 +54,7 @@ export async function reconcile(
 function corrections(charges: Charge[]) {
   const differences = new Map<string | null, Decimal>();
   for (const { id, due, taken } of charges) {
-    const diff = new Decimal(due).minus(taken);
+    const diff = new Addend(due).minus(taken);
     differences.set(id, diff.plus(differences.get(id) ?? '0'));
   }
   return Array.from(differences, ([id, spent]) => ({ id, spent }))

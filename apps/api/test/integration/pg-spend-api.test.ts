@@ -593,3 +593,16 @@ it('pages only the owner’s spends, and requires their latest version to edit o
   }
   expect(await get('')).toEqual([latest, free, changed]);
 });
+
+it('retains the smallest unit when debiting or distributing over twenty significant digits', async () => {
+  const p = await fixture('2000.000000000000000001');
+  const b = await budget(p);
+  await p.create({ amount: '1' });
+  expect((await p.account()).balance).toBe('1999.000000000000000001');
+  const entry = await p.balance('999');
+  expect(entry.fell).toBe('1000.000000000000000001');
+  const rows = ['1000', '0.000000000000000002'].map((amount) => ({ amount, budgetId: b.id }));
+  expect(
+    (await p.api('POST', '/spends/from-balance', { entry, spentOn: day, rows }, key())).status,
+  ).toBe(400);
+});

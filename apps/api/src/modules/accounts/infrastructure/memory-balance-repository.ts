@@ -1,4 +1,4 @@
-import { Decimal } from '@magermoney/domain';
+import { Addend } from '../../../shared/addend.js';
 import { randomUUID } from 'node:crypto';
 import { nextInstant, nextVersion } from '../../../shared/edits/memory-version.js';
 import {
@@ -31,7 +31,7 @@ export class MemoryBalanceRepository implements BalanceRepository {
   }
   movement: (row: BalanceEntryRow) => string = () => '0';
   stated(rows: BalanceEntryRow[]) {
-    let expected = new Decimal(rows[0]?.amount ?? '0');
+    let expected = new Addend(rows[0]?.amount ?? '0');
     let oldest: string | undefined;
     for (const row of rows) {
       if (row.origin === 'manual') {
