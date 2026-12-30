@@ -85,6 +85,7 @@ const config = defineConfig({
               '**/repeated-writes.spec.ts',
               '**/long-writes.spec.ts',
               '**/waiting.spec.ts',
+              '**/one-write.spec.ts',
               '**/late-edits.spec.ts',
               '**/late-balances.spec.ts',
               '**/deletions.spec.ts',
