@@ -462,8 +462,14 @@ test('with an API that has no versions a deletion goes out as it used to', async
     if (request.method() !== 'GET') return route.fallback();
     const response = await route.fetch();
     if (!/json/.test(response.headers()['content-type'] ?? '')) return route.fulfill({ response });
-    const body = (await response.text()).replaceAll(/,?"version(WithAmount)?":"[^"]*"/g, '');
-    await route.fulfill({ response, body: body.replaceAll('{,', '{') });
+    const accounts = new URL(request.url()).pathname === '/accounts';
+    const body = JSON.stringify(await response.json(), (key, value: unknown) => {
+      if (key === 'version' || key === 'versionWithAmount') return undefined;
+      // The old API had no Spends. Their balance references cannot exist without a version.
+      if (accounts && ['hasSpends', 'current', 'stated'].includes(key)) return undefined;
+      return value;
+    });
+    await route.fulfill({ response, body });
   });
   await page.goto(made.at);
   await ask(page, balance, made);
