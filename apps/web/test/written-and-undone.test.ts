@@ -402,6 +402,22 @@ describe.each(journal)('$kind', (k) => {
   }, 15_000);
 });
 
+it('a balance its Spends go by is not undone: the words say why, and the button leads to its amount', async () => {
+  await open(RecordBalanceSheet, { accountId: USD });
+  await amount().setValue('250');
+  await save();
+  server.refuse = () => json({ code: 'balance_has_spends', message: '' }, 409);
+  await undo();
+  const last = said().at(-1)!;
+  expect(last.title).toBe(ru.errors.balanceHasSpends);
+  expect(last.action?.label).toBe('Исправить сумму');
+  last.action!.onClick({});
+  await settle();
+  const { path, query } = wrapper.vm.$router.currentRoute.value;
+  const [made] = server.rows(`/accounts/${USD}/balances`);
+  expect([path, query]).toEqual([`/accounts/${USD}`, { correct: made!.id }]);
+});
+
 it('a balance undone leaves the account with what it held before', async () => {
   await open(RecordBalanceSheet, { accountId: USD });
   const held = () =>

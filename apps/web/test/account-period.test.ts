@@ -65,6 +65,40 @@ describe('accountPeriod', () => {
     expect(p.outgoing).toBe('30');
   });
 
+  it('tells the entry a Spend began with from the ones that corrected it, and a deleted Spend from both', () => {
+    const spent = (id: string | null) => ({ bySpend: true as const, spendId: id });
+    const p = accountPeriod(
+      [
+        entry('940', at(2026, 9, 24), spent(null)),
+        entry('950', at(2026, 9, 23), spent('s1')),
+        entry('940', at(2026, 9, 22), spent('s1')),
+        entry('970', at(2026, 9, 21), spent('s2')),
+        entry('1000', at(2026, 9, 5)),
+        entry('900', at(2026, 8, 28)),
+      ],
+      '2026-09-11',
+    );
+    expect(p.days.flatMap((d) => d.movements).map((m) => [m.origin, m.delta, m.spend])).toEqual([
+      ['spend', '-10', { id: null, is: 'deleted' }],
+      ['spend', '10', { id: 's1', is: 'changed' }],
+      ['spend', '-30', { id: 's1', is: 'spend' }],
+      ['spend', '-30', { id: 's2', is: 'spend' }],
+      ['manual', '100', undefined],
+    ]);
+    expect(p.byOrigin.map((s) => s.origin)).toEqual(['manual', 'spend']);
+  });
+
+  it('never takes an entry of a Spend for a person who looked and found the same', () => {
+    const p = accountPeriod(
+      [
+        entry('1000', at(2026, 9, 6), { bySpend: true, spendId: 's1' }),
+        entry('1000', at(2026, 9, 5)),
+      ],
+      '2026-09-11',
+    );
+    expect(p.days.map((d) => d.movements[0]?.confirms)).toEqual([false, false]);
+  });
+
   it('counts what came in and what went out apart, and the turnover as their sum', () => {
     const p = accountPeriod(journal, '2026-09-11');
     expect(p.incoming).toBe('800');

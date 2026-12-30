@@ -51,7 +51,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { onlineManager } from '@tanstack/vue-query';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
@@ -92,6 +92,7 @@ import {
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { DOUBLE_TAP_MS, usePressBegan } from '@/shared/layout/double-tap';
 import { useReadRegion } from '@/shared/query/screen-state';
+import { useSpendWords } from '@/shared/words/spend-words';
 import { balanceChange, sameBalance } from '../application/balance-change';
 import { useAccountMoney } from '../application/use-account-money';
 import { ACCOUNTS_KEY, useAccounts, useLastSeenAccount } from '../application/use-accounts';
@@ -134,8 +135,12 @@ const emit = defineEmits<{
   undone: [accountId: string];
 }>();
 
-const { t, locale } = useI18n();
+const { t, locale } = useSpendWords();
 const { toast } = useToast();
+const router = useRouter();
+/** The entry was not the newest one any more, and the person goes on with a new balance. */
+const anew = ref(false);
+const entry = computed(() => (anew.value ? undefined : props.entry));
 const { accounts } = useAccounts();
 const active = computed(() => accounts.value.filter((a) => a.archivedAt === null));
 const choosing = computed(() => props.accountId === undefined);
@@ -237,8 +242,15 @@ const note = ref('');
 const dateTouched = ref(false);
 /** The draft's own instant, which the minute-precision field cannot hold. */
 const draftAt = ref<string>();
+const HAS_SPENDS = 'balance_has_spends';
 /** Why the server refused the date, until it is changed. */
 const dateRefusal = shallowRef<ApiError>();
+/**
+ * Why the entry is not deleted, or not corrected, and what the person does instead:
+ * its Spends go by it, so only its amount changes; or something newer stands on the
+ * account, so what is there now is written down as a new balance.
+ */
+const refusal = ref<typeof HAS_SPENDS | 'entry_not_latest'>();
 const dateUnfinished = ref(false);
 const amountInvalid = ref(false);
 /** Nothing is marked before the press, and the press marks everything that is wrong (Q-6). */
@@ -306,23 +318,30 @@ function start() {
   fresh(props.refused?.key);
   saved.value = undefined;
   changed.value = undefined;
-  asSeen.value = props.entry;
+  asSeen.value = entry.value;
   hold.opened();
-  const draft = props.entry ? undefined : props.draft;
-  amount.value = props.entry?.amount ?? draft?.amount ?? '';
+  const draft = entry.value ? undefined : props.draft;
+  amount.value = entry.value?.amount ?? draft?.amount ?? '';
   recordedAt.value = toLocalInput(
-    props.entry?.recordedAt ?? draft?.recordedAt ?? new Date().toISOString(),
+    entry.value?.recordedAt ?? draft?.recordedAt ?? new Date().toISOString(),
   );
-  note.value = props.entry?.note ?? draft?.note ?? '';
+  note.value = entry.value?.note ?? draft?.note ?? '';
   dateTouched.value = draft?.recordedAt !== undefined;
   draftAt.value = draft?.recordedAt;
   dateRefusal.value = undefined;
+  refusal.value = undefined;
   refusedArchived.value = false;
   picked.value = '';
   listOpen.value = true;
   forget();
 }
-useSheetStart(() => props.open, start);
+useSheetStart(
+  () => props.open,
+  () => {
+    anew.value = false;
+    start();
+  },
+);
 watch(
   () => props.open,
   (now) => !now && giveUpCheck(),
@@ -350,6 +369,7 @@ function setDate(value: string) {
 }
 
 const dateError = computed(() => {
+  if (dateRefusal.value?.code === HAS_SPENDS) return t('spends.balance.dateFixed');
   if (dateRefusal.value) return t(errorKeyFor(dateRefusal.value, 'accounts.balance.failed'));
   if (!dateTouched.value || recordedAt.value === '') return undefined;
   const at = new Date(recordedAt.value).getTime();
@@ -357,7 +377,7 @@ const dateError = computed(() => {
   if (at > Date.now()) return t('errors.recordedInFuture');
   // A new entry goes after the newest one; an edited entry's neighbour is the server's to check.
   const latest = account.value?.balanceRecordedAt;
-  if (!props.entry && latest && at < new Date(latest).getTime())
+  if (!entry.value && latest && at < new Date(latest).getTime())
     return t('errors.recordedBeforePrevious');
   return undefined;
 });
@@ -385,7 +405,40 @@ const writing = computed(() => hold.held.value || recording.value || editing.val
 const busy = computed(() => writing.value || last.undoing.value);
 const question = useDeleteQuestion<BalanceEntryDto>();
 
-const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous']);
+const instead = useTemplateRef<{ $el: HTMLElement }>('instead');
+function saysInstead(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return false;
+  if (e.code !== HAS_SPENDS && e.code !== 'entry_not_latest') return false;
+  refusal.value = e.code;
+  void nextTick(() => instead.value?.$el.focus());
+  return true;
+}
+/** What was typed over the entry is meant for the balance, whichever entry holds it. */
+async function goInstead() {
+  if (refusal.value === 'entry_not_latest') {
+    const typed = amount.value === asSeen.value?.amount ? '' : amount.value;
+    const said = note.value === (asSeen.value?.note ?? '') ? '' : note.value;
+    anew.value = true;
+    start();
+    amount.value = typed;
+    note.value = said;
+  }
+  refusal.value = undefined;
+  await nextTick();
+  sheet.value?.startOver();
+}
+/** The same after «Undo», once the sheet is gone: the account opens with the correction. */
+const correctInstead = (made: BalanceEntryDto) => (e: unknown) =>
+  e instanceof ApiError && e.code === HAS_SPENDS
+    ? {
+        label: t('spends.balance.correct'),
+        onClick: () =>
+          void router.push({ path: `/accounts/${made.accountId}`, query: { correct: made.id } }),
+      }
+    : undefined;
+
+/* A correction is refused for the Spends only over its date: they go by it. */
+const DATE_CODES = new Set(['recorded_in_future', 'recorded_before_previous', HAS_SPENDS]);
 const ARCHIVED = 'account_archived_meanwhile';
 
 /** What a new balance is told by once it is written; the sheet may be open for another one by then. */
@@ -406,7 +459,7 @@ async function submit() {
   const letGo = hold.take();
   if (!letGo) return;
   const here = hold.here();
-  const refused = props.refused?.id;
+  const sentFor = props.refused?.id;
   saved.value = undefined;
   changed.value = undefined;
   const noteValue = note.value.trim() || null;
@@ -428,8 +481,8 @@ async function submit() {
     const what = wordsFor(input.amount);
     const id = accountId.value;
     let tell: () => void;
-    if (props.entry) {
-      const seen = asSeen.value ?? props.entry;
+    if (entry.value) {
+      const seen = asSeen.value ?? entry.value;
       const patch = {
         ...details,
         ...(noteValue === seen.note ? {} : { note: noteValue }),
@@ -444,7 +497,9 @@ async function submit() {
     } else {
       const made = await record(id, activeAt ? { ...input, activeAt } : input);
       const recorded: Recorded =
-        made === 'parked' ? { parked: true, what } : { parked: false, what, undo: undoOf(made) };
+        made === 'parked'
+          ? { parked: true, what }
+          : { parked: false, what, undo: undoOf(made), instead: correctInstead(made) };
       /* Told in the sheet for as long as it is open, and in a toast once the round is over. */
       tell = () =>
         props.round && props.open
@@ -454,7 +509,7 @@ async function submit() {
     hold.done();
     /* The sheet is not on its way out: the next account needs the button. */
     if (props.round) letGo();
-    emit('saved', refused);
+    emit('saved', sentFor);
     if (props.round) {
       tell();
       if (here()) emit('next');
@@ -466,13 +521,14 @@ async function submit() {
     letGo();
     if (hold.leftWith(e)) return;
     if (e instanceof SavedBeforeError) {
-      askedOf = refused;
+      askedOf = sentFor;
       saved.value = e;
       return;
     }
     if (e instanceof RecordChangedError) changed.value = e;
     else if (e instanceof ApiError && DATE_CODES.has(e.code)) dateRefusal.value = e;
     else if (e instanceof ApiError && e.code === ARCHIVED) refusedArchived.value = true;
+    else if (entry.value && here() && saysInstead(e)) return;
     else hold.told(toast(() => t(errorKeyFor(e, 'accounts.balance.failed'))));
   }
 }
@@ -560,7 +616,8 @@ async function del(entry: BalanceEntryDto) {
         dateTouched.value || amount.value !== seen?.amount || note.value !== (seen.note ?? '');
       /* Under the question is the entry as it is now, unless the person has begun to correct it. */
       if (!typed && question.about.value) fill(question.about.value, {});
-    } else toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
+    } else if (!here() || !saysInstead(e))
+      toast(() => t(queuedDeleteErrorKeyFor(e)), staysFor(queuedDeleteErrorKeyFor(e)));
   } finally {
     deleting.value = false;
     answered();
@@ -576,7 +633,7 @@ function openSaved() {
   <QuickActionSheet
     ref="sheet"
     :open="props.open"
-    :title="props.entry ? t('accounts.balance.editTitle') : t('accounts.balance.title')"
+    :title="entry ? t('accounts.balance.editTitle') : t('accounts.balance.title')"
     :description="description"
     :types="props.types"
     :type="props.type"
@@ -595,7 +652,7 @@ function openSaved() {
     :confirm-label="t('accounts.balance.save')"
     :close-label="t('accounts.balance.close')"
     :busy="writing"
-    :busy-label="t(props.entry ? 'pending.saving' : 'pending.recording')"
+    :busy-label="t(entry ? 'pending.saving' : 'pending.recording')"
     :waits="last.undoing.value || deleting || (choosing && accountsState === 'loading')"
     :held-by="heldBy"
     :enter-saves="props.round"
@@ -768,8 +825,25 @@ function openSaved() {
       </Button>
     </template>
 
-    <div v-if="props.entry" class="border-border/60 grid gap-2 border-t pt-3">
+    <div v-if="entry" class="border-border/60 grid gap-2 border-t pt-3">
+      <template v-if="refusal">
+        <p role="alert" class="text-ink text-sm" data-testid="balance-refused">
+          {{ t(refusal === HAS_SPENDS ? 'errors.balanceHasSpends' : 'errors.entryNotLatest') }}
+        </p>
+        <Button
+          ref="instead"
+          type="button"
+          variant="outline"
+          class="h-auto min-h-11 whitespace-normal"
+          :disabled="busy"
+          data-testid="balance-instead"
+          @click="goInstead"
+        >
+          {{ t(refusal === HAS_SPENDS ? 'spends.balance.correct' : 'spends.balance.anew') }}
+        </Button>
+      </template>
       <Button
+        v-else
         type="button"
         variant="ghost"
         class="text-destructive min-h-11"
@@ -777,7 +851,7 @@ function openSaved() {
         :pending="deleting"
         :pending-label="t('pending.deleting')"
         data-testid="balance-delete"
-        @click="question.ask(asSeen ?? props.entry)"
+        @click="question.ask(asSeen ?? entry)"
       >
         {{ t('accounts.balance.delete') }}
       </Button>
@@ -798,7 +872,7 @@ function openSaved() {
   </QuickActionSheet>
 
   <DeleteQuestion
-    v-if="props.entry"
+    v-if="entry"
     :question="question"
     :title="t('accounts.balance.deleteTitle')"
     :body="t('accounts.balance.deleteBody')"

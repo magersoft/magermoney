@@ -75,6 +75,18 @@
       "deleteBodyHidden": "It has {n} spend. The spend stays, without a budget. Accounts won’t change. | It has {n} spends. They stay, without a budget. Accounts won’t change.",
       "changed": "The spends in it have changed.",
       "currencyLocked": "This budget already has spends. Add a new one for another currency."
-    }
+    },
+    "entry": {
+      "spend": "Spend",
+      "changed": "Spend corrected",
+      "deleted": "Deleted spend",
+      "all": "Spends"
+    },
+    "balance": {
+      "correct": "Correct amount",
+      "anew": "Record a new balance",
+      "dateFixed": "Spends have changed since this balance, so its date can’t change."
+    },
+    "closedAgain": "Spends recorded so far will go to the closed month. The limits will start over."
   }
 }

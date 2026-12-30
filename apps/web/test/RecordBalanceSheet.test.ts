@@ -352,14 +352,97 @@ describe('RecordBalanceSheet', () => {
     w.unmount();
   }, 15_000);
 
-  it('reports a conflict when deleting a non-latest entry', async () => {
+  it('offers a new balance when the entry is no longer the newest one, and keeps what was typed', async () => {
+    toast.mockClear();
+    const posted: unknown[] = [];
+    const w = mountSheet(
+      api((init) => {
+        if (init.method === 'DELETE') return errorJson('entry_not_latest', 'Not latest', 409);
+        posted.push(typedBody(init.body));
+        return created('12');
+      }),
+    );
+    await flushPromises();
+    await amountInput().setValue('12');
+    await deleteConfirmed();
+
+    expect(body().get('[data-testid="balance-refused"]').text()).toBe(ru.errors.entryNotLatest);
+    expect(body().find('[data-testid="balance-delete"]').exists()).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+    expect(w.emitted('update:open')).toBeFalsy();
+
+    const instead = body().get('[data-testid="balance-instead"]');
+    expect(instead.text()).toBe('Записать новый остаток');
+    expect(document.activeElement).toBe(instead.element);
+    await instead.trigger('click');
+    await flushPromises();
+    expect(body().get('[data-slot="quick-action-title"]').text()).toBe(ru.accounts.balance.title);
+    expect((amountInput().element as HTMLInputElement).value).toBe('12');
+    expect(body().find('[data-testid="balance-refused"]').exists()).toBe(false);
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(posted).toEqual([{ amount: '12', note: null }]);
+    w.unmount();
+  });
+
+  it('offers a new balance when a correction came too late', async () => {
     toast.mockClear();
     const w = mountSheet(api(() => errorJson('entry_not_latest', 'Not latest', 409)));
     await flushPromises();
+    await amountInput().setValue('12');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(body().get('[data-testid="balance-instead"]').text()).toBe('Записать новый остаток');
+    expect(toast).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('is the correction again when it is opened for another entry', async () => {
+    const w = mountSheet(api(() => errorJson('entry_not_latest', 'Not latest', 409)));
+    await flushPromises();
+    await deleteConfirmed();
+    await body().get('[data-testid="balance-instead"]').trigger('click');
+    await w.setProps({ open: false });
+    await w.setProps({ open: true });
+    await flushPromises();
+    expect(body().get('[data-slot="quick-action-title"]').text()).toBe(
+      ru.accounts.balance.editTitle,
+    );
+    w.unmount();
+  });
+
+  it('does not delete a balance Spends go by: says why and leads to its amount', async () => {
+    toast.mockClear();
+    const w = mountSheet(api(() => errorJson('balance_has_spends', 'Spends changed', 409)));
+    await flushPromises();
     await deleteConfirmed();
 
-    expect(said(toast)).toContain(ru.errors.entryNotLatest);
-    expect(w.emitted('update:open')).toBeFalsy();
+    expect(body().get('[data-testid="balance-refused"]').text()).toBe(ru.errors.balanceHasSpends);
+    expect(toast).not.toHaveBeenCalled();
+    const instead = body().get('[data-testid="balance-instead"]');
+    expect(instead.text()).toBe('Исправить сумму');
+    await instead.trigger('click');
+    await flushPromises();
+    /* Still the same entry, with the cursor in its amount. */
+    expect(body().get('[data-slot="quick-action-title"]').text()).toBe(
+      ru.accounts.balance.editTitle,
+    );
+    expect(document.activeElement).toBe(amountInput().element);
+    expect((amountInput().element as HTMLInputElement).value).toBe('10');
+    w.unmount();
+  });
+
+  it('says at the date that Spends go by it', async () => {
+    toast.mockClear();
+    const w = mountSheet(api(() => errorJson('balance_has_spends', 'Spends changed', 409)));
+    await flushPromises();
+    await dateInput().setValue('2026-09-12T10:00');
+    await confirm().trigger('click');
+    await flushPromises();
+    expect(
+      body().get('[data-testid="balance-recorded-at"] [data-slot="field-row-error"]').text(),
+    ).toBe('После этого остатка меняли траты, поэтому его дату не изменить.');
+    expect(toast).not.toHaveBeenCalled();
     w.unmount();
   });
 

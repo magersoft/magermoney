@@ -71,17 +71,21 @@ export interface Recorded {
   what: () => string;
   /** Takes the record back the way its own «Delete» does. Left out where it cannot be. */
   undo?: (() => Promise<unknown>) | undefined;
+  /** What the person can do instead, where taking it back was refused for this. */
+  instead?: ((failure: unknown) => { label: string; onClick: () => void } | undefined) | undefined;
   /** What stays after the record is taken back, if anything does. */
   left?: (() => string) | undefined;
 }
 
 /** Takes the record back and says what came of it. */
-async function undoOnce(undo: Recorded['undo']): Promise<{ key: string; done: boolean }> {
+async function undoOnce(
+  undo: Recorded['undo'],
+): Promise<{ key: string; done: boolean; failure?: unknown }> {
   try {
     const outcome = (await undo?.()) as WriteOutcome | undefined;
     return { key: outcome === 'parked' ? 'offline.deleted' : 'written.undone', done: true };
   } catch (e) {
-    return { key: undoErrorKey(e), done: false };
+    return { key: undoErrorKey(e), done: false, failure: e };
   }
 }
 
@@ -119,7 +123,7 @@ export function useRecorded(told: (id: string | number) => void) {
   const say = useSay(told);
   const from = account;
 
-  async function takeBack({ undo, left }: Recorded): Promise<void> {
+  async function takeBack({ undo, left, instead }: Recorded): Promise<void> {
     /* Another person may be here by the time the answer is. */
     let gone = false;
     const stop = onAccountChange(() => void (gone = true));
@@ -127,11 +131,14 @@ export function useRecorded(told: (id: string | number) => void) {
     const slow = setTimeout(() => {
       if (!gone) waiting = say(true, () => t('written.undoing'), { duration: Infinity });
     }, SLOW);
-    const { key, done } = await undoOnce(undo);
+    const { key, done, failure } = await undoOnce(undo);
+    const action = done ? undefined : instead?.(failure);
     clearTimeout(slow);
     stop();
     if (waiting !== undefined) toast.dismiss(waiting);
-    if (!gone) say(done, () => t(key), done && left ? { description: left } : staysFor(key));
+    if (gone) return;
+    if (action) say(done, () => t(key), { duration: TO_READ, action });
+    else say(done, () => t(key), done && left ? { description: left } : staysFor(key));
   }
 
   return function written(record: Recorded): void {

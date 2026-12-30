@@ -115,6 +115,59 @@ it('keeps all wallet digits on the account screen', async () => {
   wrapper.unmount();
 });
 
+describe('the entries of a Spend', () => {
+  const SPEND = '77777777-7777-4777-8777-777777777777';
+  const by = (spendId: string | null) => ({ bySpend: true, spendId });
+  const row = (n: number) => `66666666-6666-4666-8666-66666666666${n}`;
+  const world = [
+    entry(row(4), '940', day(20), by(null)),
+    entry(row(3), '950', day(19), by(SPEND)),
+    entry(row(2), '940', day(18), by(SPEND)),
+    entry(row(1), '1000', day(5)),
+  ];
+
+  it('are named as a Spend, its correction and a deleted one', async () => {
+    const { wrapper } = await mountWith(world);
+    await flushPromises();
+    const title = (n: number) =>
+      wrapper
+        .get(`[data-testid="balance-entry-${row(n)}"] [data-slot="transaction-row-title"]`)
+        .text();
+    expect([2, 3, 4].map(title)).toEqual(['Трата', 'Поправка траты', 'Удалённая трата']);
+    wrapper.unmount();
+  });
+
+  it('lead to the form of the Spend, and none is corrected as a balance, the newest one either', async () => {
+    const { wrapper } = await mountWith(world);
+    await flushPromises();
+    const at = (n: number) => wrapper.get(`[data-testid="balance-entry-${row(n)}"]`);
+    for (const n of [2, 3]) expect(at(n).attributes('href')).toBe(`/plan/spends/${SPEND}/edit`);
+    /* A deleted Spend has no form, and the balance under them all is not the newest entry. */
+    for (const n of [1, 4]) expect(at(n).element.tagName).toBe('DIV');
+    await at(4).trigger('click');
+    expect(document.querySelector('[data-testid="balance-delete"]')).toBeNull();
+    wrapper.unmount();
+  });
+});
+
+it('opens with the correction of the balance that could not be undone', async () => {
+  const newest = entry(OLDER, '1000', day(5));
+  const { wrapper, router } = await mountAt(
+    AccountDetailPage,
+    `/accounts/${ACCOUNT_ID}?correct=${OLDER}`,
+    apiOf((path) => {
+      if (path === '/accounts') return json([acc(ACCOUNT_ID, 'USD')]);
+      return path.startsWith(`/accounts/${ACCOUNT_ID}/balances`) ? json([newest]) : undefined;
+    }),
+    { props: { accountId: ACCOUNT_ID } } as never,
+  );
+  await flushPromises();
+  expect(document.querySelector('[data-testid="balance-delete"]')).not.toBeNull();
+  /* Once: a reload or a Back does not open it again. */
+  expect(router.currentRoute.value.query).toEqual({});
+  wrapper.unmount();
+});
+
 describe('AccountDetailPage', () => {
   it('reads the month as movements grouped by the day they fell on', async () => {
     const { wrapper } = await mountWith(journal);

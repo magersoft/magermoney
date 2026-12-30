@@ -18,8 +18,10 @@ import type { BalanceEntryDto } from '@magermoney/contracts';
 import { Decimal, firstOfMonth, lastOfMonth, type IsoDate } from '@magermoney/domain';
 import { localDay } from '@/shared/dates/today';
 import { newestFirst } from './journal-order';
+import { isStated } from './optimistic-balances';
 
-export type MovementOrigin = BalanceEntryDto['origin'];
+/** An entry of a Spend is `manual` for clients that know of none, and has a mark (ADR 0040). */
+export type MovementOrigin = BalanceEntryDto['origin'] | 'spend';
 
 /** One entry, read as the operation it performed. */
 export interface AccountMovement {
@@ -36,6 +38,8 @@ export interface AccountMovement {
   note: string | null;
   /** The owner looked, and it was the same: nothing moved, so this is no operation. */
   confirms: boolean;
+  /** The Spend that moved it: with its first entry, or with a later one, which corrects it. */
+  spend?: { id: string | null; is: 'spend' | 'changed' | 'deleted' };
   /** On the line that `foldConfirmations` left for several: how many, and the day of the first. */
   confirmed?: { times: number; first: IsoDate };
 }
@@ -92,6 +96,8 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
   /* Sorted here rather than trusted: the order decides what every delta means. */
   const sorted = newestFirst(entries);
 
+  /* The oldest comes last, and stays. */
+  const firstOf = new Map(sorted.map((e) => [e.spendId, e.id]));
   const movements: AccountMovement[] = [];
   for (const [i, e] of sorted.entries()) {
     const day = localDay(e.recordedAt);
@@ -102,11 +108,17 @@ export function accountPeriod(entries: readonly BalanceEntryDto[], anchor: IsoDa
       id: e.id,
       day,
       recordedAt: e.recordedAt,
-      origin: e.origin,
+      origin: e.bySpend ? 'spend' : e.origin,
       delta: delta.toString(),
       balance: e.amount,
       note: e.note,
-      confirms: e.origin === 'manual' && before !== undefined && delta.isZero(),
+      confirms: isStated(e) && before !== undefined && delta.isZero(),
+      ...(e.bySpend && {
+        spend: {
+          id: e.spendId ?? null,
+          is: !e.spendId ? 'deleted' : firstOf.get(e.spendId) === e.id ? 'spend' : 'changed',
+        },
+      }),
     });
   }
 

@@ -1,6 +1,10 @@
 import type { AccountDto, BalanceEntryDto, UpdateBalanceInput } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 
+/** Whether a person wrote this balance down themselves. */
+export const isStated = ({ origin, bySpend }: BalanceEntryDto): boolean =>
+  origin === 'manual' && !bySpend;
+
 /** One Account's balance moving by an amount — positive, or negative for money leaving it. */
 export interface BalanceShift {
   accountId: string;
@@ -55,5 +59,5 @@ export const standingOf = (
   ...account,
   balance: journal[0]?.amount ?? null,
   balanceRecordedAt: journal[0]?.recordedAt ?? null,
-  balanceDeclaredAt: journal.find((e) => e.origin === 'manual' && !e.bySpend)?.recordedAt ?? null,
+  balanceDeclaredAt: journal.find(isStated)?.recordedAt ?? null,
 });

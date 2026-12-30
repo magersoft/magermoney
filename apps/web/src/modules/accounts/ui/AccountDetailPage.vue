@@ -32,10 +32,9 @@ import { bankColours } from '../domain/bank-colours';
  */
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue';
 import { PencilIcon, StarIcon } from '@lucide/vue';
-import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import type { AccountDto, BalanceEntryDto } from '@magermoney/contracts';
 import { addDays, firstOfMonth } from '@magermoney/domain';
 import {
@@ -88,6 +87,7 @@ import {
   type MovementOrigin,
 } from '../application/account-period';
 import { accountYear } from '../application/account-year';
+import { isStated } from '../application/optimistic-balances';
 import {
   ACCOUNTS_KEY,
   balancesKey,
@@ -107,12 +107,14 @@ import AccountHero from './AccountHero.vue';
 import PeriodSheet from './PeriodSheet.vue';
 import RecordBalanceSheet from './RecordBalanceSheet.vue';
 import { todayIso } from '@/shared/dates/today';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 /** What each slice of the ring, and each row under it, is called. */
 const ORIGIN_KEYS: Record<MovementOrigin, string> = {
   manual: 'accounts.origin.manual',
   transfer: 'accounts.origin.transfer',
   inflow: 'accounts.origin.inflow',
+  spend: 'spends.entry.all',
 };
 
 const { accountId, leads = true } = defineProps<{
@@ -124,7 +126,8 @@ const { accountId, leads = true } = defineProps<{
 const busy = defineModel<boolean>('busy', { default: false });
 
 const router = useRouter();
-const { t, locale } = useI18n();
+const route = useRoute();
+const { t, locale } = useSpendWords();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();
@@ -336,6 +339,7 @@ function naming(m: AccountMovement): { title: string; category?: string } {
       ? { title, category: confirmedLine(m.confirmed, m.day) }
       : { title };
   }
+  if (m.spend) return { title: t(`spends.entry.${m.spend.is}`) };
   const from = t(ORIGIN_KEYS[m.origin]);
   const transferId = entryOf(m.id)?.transferId;
   const other = transferId ? otherSide.value.get(transferId) : undefined;
@@ -353,9 +357,17 @@ const totalOf = (movements: AccountMovement[]): AmountVariant =>
   movements.every((m) => m.confirmed || m.origin === 'transfer') ? 'transfer' : 'change';
 
 /** Newest first, so the head of the journal is the entry that may still be edited. */
-const latestManualId = computed(() =>
-  entries.value[0]?.origin === 'manual' ? entries.value[0].id : null,
-);
+const latestManualId = computed(() => {
+  const [newest] = entries.value;
+  return newest && isStated(newest) ? newest.id : null;
+});
+/** What a row leads to: the newest balance to its sheet, a Spend to its form, where it is corrected. */
+function leading(m: AccountMovement) {
+  if (m.spend?.id) return { as: RouterLink, href: `/plan/spends/${m.spend.id}/edit` };
+  return m.id === latestManualId.value
+    ? { as: 'button', type: 'button', onClick: () => openRecord(entryOf(m.id)) }
+    : {};
+}
 const entryOf = (entryId: string) => entries.value.find((e) => e.id === entryId);
 
 function dropChip(chipId: string) {
@@ -384,6 +396,16 @@ function openRecord(entry?: BalanceEntryDto) {
   if (!entry) toRecordButton();
   balanceOpen.value = true;
 }
+/* «Undo» of a balance was refused for its Spends: the button there leads to the correction (`correct`). */
+watch(
+  [() => route?.query.correct, latestManualId],
+  ([asked, latest]) => {
+    if (!asked || asked !== latest) return;
+    void router.replace({ query: {} });
+    openRecord(entryOf(asked));
+  },
+  { immediate: true },
+);
 watch(balanceOpen, async (open) => {
   if (open) return;
   await nextTick();
@@ -676,14 +698,12 @@ async function del(record: AccountDto) {
                 <li v-for="m in day.movements" :key="m.id">
                   <!--
                   The entry behind a movement can be edited only while it is the
-                  newest and a person wrote it; every other row is a record, and a
-                  record that looked tappable would be a promise the screen cannot
-                  keep.
+                  newest and a person wrote it, and a Spend in its own form;
+                  every other row is a record, and a record that looked tappable
+                  would be a promise the screen cannot keep.
                 -->
                   <TransactionRow
-                    :as="m.id === latestManualId ? 'button' : 'div'"
-                    :type="m.id === latestManualId ? 'button' : undefined"
-                    v-bind="naming(m)"
+                    v-bind="{ ...leading(m), ...naming(m) }"
                     :amount="m.confirmed ? undefined : m.delta"
                     :code="account.currency"
                     :scale="scale"
@@ -691,7 +711,6 @@ async function del(record: AccountDto) {
                     :variant="variantOf(m)"
                     :time="formatTime(m.recordedAt, uiLocale)"
                     :data-testid="`balance-entry-${m.id}`"
-                    @click="m.id === latestManualId && openRecord(entryOf(m.id))"
                   />
                 </li>
               </DayRail>
