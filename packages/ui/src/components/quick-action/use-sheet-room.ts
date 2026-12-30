@@ -51,6 +51,7 @@ function toastEdge(): number {
 export function useSheetRoom(
   open: () => boolean,
   panel: () => HTMLElement | null,
+  rowAmounts = false,
 ): {
   under: Ref<number>;
   room: Ref<number | undefined>;
@@ -113,7 +114,9 @@ export function useSheetRoom(
     keyboard.value = covered > 0;
     tight.value = covered > 0 && most < TIGHT * rem;
     const footer = panel()?.querySelector<HTMLElement>('[data-slot="quick-action-footer"]');
-    whole.value = (footer?.offsetHeight ?? 0) > limit * BUTTON_SHARE;
+    // A row needs only its input to fit above the total and the actions.
+    const bottom = footer?.offsetHeight ?? 0;
+    whole.value = rowAmounts ? limit - bottom < 4 * rem : bottom > limit * BUTTON_SHARE;
     if (!moved) return;
     toShow = true;
     /* Two frames: the first is the motion's, the second has the layout it left. */

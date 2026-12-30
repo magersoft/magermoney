@@ -230,7 +230,11 @@ function resumeAmount() {
   if (mayPutCursor()) focusAmount();
 }
 
-const { under, room, whole, keyboard, tight } = useSheetRoom(() => props.open, panel);
+const { under, room, whole, keyboard, tight } = useSheetRoom(
+  () => props.open,
+  panel,
+  props.rowAmounts,
+);
 
 /*
  * Changing the kind of operation puts another sheet in this one's place. What
@@ -622,7 +626,12 @@ defineExpose({ resumeAmount, startOver, showAccount });
           <div
             ref="footer"
             data-slot="quick-action-footer"
-            class="bg-surface-raised shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
+            class="bg-surface-raised shrink-0"
+            :class="
+              props.rowAmounts
+                ? 'px-[16px] pb-[max(12px,env(safe-area-inset-bottom))]'
+                : 'px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]'
+            "
           >
             <p :id="heldId" role="status" class="text-ink text-sm" :class="props.heldBy && 'pb-2'">
               {{ props.heldBy }}
@@ -643,7 +652,8 @@ defineExpose({ resumeAmount, startOver, showAccount });
                 v-if="props.confirmLabel"
                 data-slot="quick-action-confirm"
                 size="lg"
-                class="h-auto min-h-12 min-w-0 grow max-w-full basis-40 py-2 whitespace-normal"
+                class="h-auto min-w-0 grow max-w-full whitespace-normal"
+                :class="props.rowAmounts ? 'min-h-[48px] px-3 py-1' : 'min-h-12 basis-40 py-2'"
                 :disabled="props.waits || Boolean(props.heldBy)"
                 :pending="props.busy"
                 :pending-label="props.busyLabel"

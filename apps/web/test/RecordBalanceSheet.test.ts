@@ -673,7 +673,30 @@ describe('asking what a balance paid for', () => {
     expect(w.emitted('update:open')).toBeUndefined();
     expect(body().text()).toContain('Продукты');
     expect(body().get('[data-testid="recorded-line"]').text()).toMatch(/1\s292,90/);
-    w.unmount();
+  });
+  it('removes the difference, excess, field and announcement when amounts are hidden', async () => {
+    await write(replies([b], '1234567'));
+    const field = () => body().get('[data-testid="distribution-rows"] input');
+    const toggle = body().get('[data-testid="allocate-' + b.id + '"]');
+    await toggle.trigger('click');
+    await flushPromises();
+    expect(body().get('[data-testid="distribution-said"]').text()).toMatch(
+      /Продукты.*1.234.567.*Не из бюджетов/,
+    );
+    await field().setValue('7654321');
+    expect(body().text()).toContain('больше, чем ушло');
+    const unbind = bindAmountPrivacy({
+      hidden: () => true,
+      label: () => 'Сумма скрыта',
+      reveal: () => 'Показать суммы',
+      ask: vi.fn(),
+    });
+    onTestFinished(unbind);
+    await flushPromises();
+    expect(leaks(document, ['1234567', '7654321', '6419754'])).toEqual([]);
+    expect(body().text()).not.toMatch(/больше, чем ушло|Не из бюджетов|Осталось|Сверх бюджета/);
+    expect(body().find('[data-slot="quick-action-confirm"]').exists()).toBe(false);
+    expect(toggle.attributes('aria-pressed')).toBe('false');
   });
   it.each([
     ['no budget', [], '120', false, false],
@@ -685,6 +708,5 @@ describe('asking what a balance paid for', () => {
     const w = await write(replies([...budgets], fall, replay), closing);
     expect(w.emitted('update:open')).toEqual([[false]]);
     expect(body().find('[data-testid="distribution"]').exists()).toBe(false);
-    w.unmount();
   });
 });

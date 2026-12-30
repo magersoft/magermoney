@@ -9,7 +9,6 @@ import {
   amountsHidden,
   revealFirst,
   useToast,
-  announce,
   Skeleton,
 } from '@magermoney/ui';
 import { useCurrencies } from '@/modules/currencies';
@@ -87,7 +86,7 @@ const recorded = () =>
     ? t('distribute.recordedHidden')
     : t('distribute.recorded', { amount: show(entry.value.amount) });
 line.tell({ parked: false, what: recorded, undo: () => remove(entry.value) });
-const selected = computed(() => !!split.value?.rows.length || anyInvalid.value);
+const selected = computed(() => !!split.value && (split.value.rows.length > 0 || anyInvalid.value));
 const confirm = computed(() =>
   !selected.value || blocked.value ? '' : t(retry.value ? 'distribute.retry' : 'distribute.save'),
 );
@@ -107,31 +106,39 @@ const message = computed(() => {
     return amountsHidden() ? '' : t('distribute.changed', { amount: show(entry.value.fell) });
   return t('distribute.' + failure.value);
 });
-function toggle(id: string, name: string) {
-  if (frozen.value || !revealFirst() || anyInvalid.value) return;
-  const value = toggleAmount(entry.value.fell, values.value, id);
+// Keep the announcement inside this sheet so masking or dismissal also removes the amounts.
+const picked = ref<string>();
+const announcement = computed(() => {
+  const id = picked.value;
+  if (!id || !split.value || anyInvalid.value || split.value.over) return '';
+  return t('distribute.checked', {
+    budget: question.budgets.find((b) => b.id === id)?.name,
+    amount: spoken(values.value[id] || '0'),
+    rest: spoken(split.value.left),
+  });
+});
+function toggle(id: string) {
+  if (!revealFirst() || frozen.value || anyInvalid.value) return;
+  values.value[id] = toggleAmount(entry.value.fell, values.value, id);
+  picked.value = id;
+}
+function typeAmount(id: string, value: string) {
+  picked.value = undefined;
   values.value[id] = value;
-  if (split.value)
-    announce(
-      t('distribute.checked', {
-        budget: name,
-        amount: spoken(value || '0'),
-        rest: spoken(split.value.left),
-      }),
-    );
 }
 function close() {
   guard.value?.ask(() => emit('close'));
 }
 
 async function refresh() {
-  const [now, prior] = await api.balances(account.id);
+  const journal = await api.balances(account.id);
+  const [now, prior] = journal;
   if (!now) {
     failure.value = 'removed';
     return;
   }
   if (now.id !== entry.value.id) {
-    failure.value = now.recordedAt < entry.value.recordedAt ? 'removed' : 'moved';
+    failure.value = journal.some((item) => item.id === entry.value.id) ? 'moved' : 'removed';
     return;
   }
   if (!now.version || !prior) {
@@ -184,7 +191,11 @@ async function save() {
       failure.value = 'lost';
     } else {
       retry.value = undefined;
-      if (error.code === 'spend_balance_changed' || error.status === 404) {
+      if (
+        error.code === 'spend_balance_changed' ||
+        error.code === 'distribution_too_large' ||
+        error.status === 404
+      ) {
         try {
           await refresh();
           if (error.status === 404 && failure.value === 'changed') failure.value = 'gone';
@@ -259,12 +270,15 @@ async function correct() {
     @confirm="save"
   >
     <template #fields>
-      <RecordedLine :line="shownLine" :disabled="frozen || !online" @undo="undo">
+      <RecordedLine :line="shownLine" :disabled="(frozen && !undoing) || !online" @undo="undo">
         <template #record>
           {{ recorded() }}
         </template>
       </RecordedLine>
-      <ul class="divide-border/60 divide-y" data-testid="distribution-rows">
+      <span class="sr-only" aria-live="polite" data-testid="distribution-said">{{
+        announcement
+      }}</span>
+      <ul class="divide-border/60 divide-y split-list" data-testid="distribution-rows">
         <li
           v-for="row in rows"
           :key="row.id"
@@ -276,7 +290,7 @@ async function correct() {
             :disabled="frozen || !!row.missing || anyInvalid"
             :aria-pressed="!amountsHidden() && !!values[row.id]"
             :data-testid="'allocate-' + row.id"
-            @click="toggle(row.id, row.name)"
+            @click="toggle(row.id)"
           >
             <span class="max-w-full break-words font-medium">{{ row.name }}</span>
             <span
@@ -306,7 +320,7 @@ async function correct() {
               :aria-label="t('distribute.field', { budget: row.name, code })"
               class="h-11 min-w-0 border-0 bg-transparent p-0 text-right text-base focus-visible:ring-0"
               placeholder="0"
-              @update:model-value="values[row.id] = $event"
+              @update:model-value="typeAmount(row.id, $event)"
               @invalid-change="invalid[row.id] = $event"
             />
             <span class="text-muted-foreground text-xs">{{ code }}</span>
@@ -316,24 +330,34 @@ async function correct() {
           </p>
         </li>
       </ul>
+    </template>
+    <template #above>
       <div
         v-if="split && !anyInvalid && !blocked"
         data-testid="distribution-rest"
-        class="border-border border-t pt-3 break-words"
+        class="border-border border-t py-2 break-words group-data-keyboard/sheet:text-sm"
         :class="split.over && 'text-destructive'"
         :role="split.over ? 'alert' : undefined"
       >
         {{ t(split.over ? 'distribute.excess' : 'distribute.rest', { amount: show(split.left) }) }}
-        <p v-if="!split.over && split.left !== '0'" class="text-muted-foreground mt-1 text-sm">
+        <p
+          v-if="!message && !split.over && split.left !== '0'"
+          class="text-muted-foreground mt-1 text-sm group-data-keyboard/sheet:hidden"
+        >
           {{ t('distribute.hint') }}
         </p>
       </div>
-      <div v-if="message" role="alert" class="text-sm break-words" data-testid="distribution-error">
+      <div
+        v-if="message"
+        role="alert"
+        class="pb-2 text-sm break-words"
+        data-testid="distribution-error"
+      >
         {{ message }}
         <Button
           v-if="online && (failure === 'protected' || failure === 'moved')"
           variant="outline"
-          class="mt-2 min-h-11 h-auto whitespace-normal"
+          class="mt-2 min-h-11 h-auto max-w-full whitespace-normal"
           @click="correct"
         >
           {{ t(failure === 'protected' ? 'distribute.fix' : 'distribute.again') }}
@@ -344,7 +368,7 @@ async function correct() {
       <Button
         type="button"
         variant="outline"
-        class="min-h-12 h-auto max-w-full grow whitespace-normal"
+        class="h-auto min-h-[48px] max-w-full grow whitespace-normal px-3 py-1"
         :disabled="busy"
         data-testid="distribution-skip"
         @click="emit('next')"
@@ -356,10 +380,13 @@ async function correct() {
   <LeaveGuard ref="guard" :when="dirty" :sending="() => saving || !!retry" />
 </template>
 <style scoped>
+.split-list {
+  container-type: inline-size;
+}
 .split-field {
   width: min(47%, 11rem);
 }
-@media (max-width: 21rem) {
+@container (max-width: 19rem) {
   .split-row > button,
   .split-field {
     flex-basis: 100%;
