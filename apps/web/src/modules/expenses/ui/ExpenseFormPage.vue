@@ -25,6 +25,7 @@ import {
   useDeleteQuestion,
   useDeletionEnd,
   useEdited,
+  useOneWrite,
 } from '@/shared/forms';
 import { useDeleteExpense, useUpdateExpense } from '../application/use-expense-mutations';
 import { EXPENSES_KEY, useExpenses } from '../application/use-expenses';
@@ -43,10 +44,12 @@ const {
 } = useEdited(EXPENSES_KEY, (id) => dtos.value.find((e) => e.id === id));
 const expense = useExpenseForm({ id: editingId, record: existing });
 const { form, invalid, errors, scale, amountLocale, busy: saving } = expense;
-const { update, isPending: ending } = useUpdateExpense();
-const { remove, isPending: removing } = useDeleteExpense();
-/* Only a save turns the button; anything under way holds them all. */
-const busy = computed(() => saving.value || ending.value || removing.value);
+const { update } = useUpdateExpense();
+const { remove } = useDeleteExpense();
+/** What is done to the expense past the form's own save. */
+const writes = useOneWrite<'end' | 'delete'>();
+/* Only the pressed one waits; anything under way holds them all. */
+const busy = computed(() => saving.value || expense.draft.held.value || writes.busy.value);
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
@@ -62,50 +65,63 @@ const screen = useTemplateRef('screen');
 const EXPENSES = { name: 'plan', query: { tab: 'expenses' } };
 /** The failure of a save, and not of ending it: only that is asked about in the form. */
 const ofSave = shallowRef<unknown>();
-async function run(action: () => Promise<unknown>, save = false) {
+const back = () => expense.draft.leave(EXPENSES);
+function begin() {
   failure.value = ofSave.value = undefined;
   failedToDelete.value = false;
-  try {
-    await action();
-    await expense.draft.leave(EXPENSES);
-  } catch (e) {
-    if (await periodRefused(e, expense.draft, expense.check)) void screen.value?.toInvalid();
-    else {
-      failure.value = e;
-      if (save) ofSave.value = e;
-    }
+}
+/** Why it was refused: at the field when it is about the dates, else in words. */
+async function refused(e: unknown, save = false) {
+  if (await periodRefused(e, expense.draft, expense.check)) void screen.value?.toInvalid();
+  else {
+    failure.value = e;
+    if (save) ofSave.value = e;
   }
 }
-function submit() {
-  if (!busy.value && expense.check()) void run(expense.save, true);
+async function submit() {
+  if (busy.value || !expense.check()) return;
+  begin();
+  try {
+    await expense.save();
+    await back();
+  } catch (e) {
+    await refused(e, true);
+  }
 }
 /** What has not started has no day of its own to end on: it is moved or deleted. */
 const canEnd = computed(
   () => !!existing.value && !existing.value.activeTo && existing.value.activeFrom <= todayIso(),
 );
 function endToday() {
-  if (!revealFirst()) return;
   const seen = existing.value;
-  if (seen) void run(() => update(seen.id, { activeTo: todayIso() }, seen));
+  if (busy.value || !seen || !revealFirst()) return;
+  begin();
+  void writes.run('end', () => update(seen.id, { activeTo: todayIso() }, seen), {
+    kind: 'expense',
+    done: back,
+    failed: refused,
+  });
 }
 const question = useDeleteQuestion<ExpenseDto>();
 /** Deleted from here: the screen is on its way out and does not say «not found» first. */
 const deleted = ref(false);
-const deletion = useDeletionEnd('expense', () => expense.draft.leave(EXPENSES));
+const deletion = useDeletionEnd('expense', back);
 function del(record: ExpenseDto) {
   failure.value = undefined;
   deleted.value = true;
-  void deletion(() => remove(record), {
-    failed(e) {
-      deleted.value = false;
-      if (question.askAgain(e)) return () => {};
-      failedToDelete.value = true;
-      failure.value = e;
-      return () => {
-        if (failure.value === e) failure.value = undefined;
-      };
-    },
-  });
+  void writes.run('delete', () =>
+    deletion(() => remove(record), {
+      failed(e) {
+        deleted.value = false;
+        if (question.askAgain(e)) return () => {};
+        failedToDelete.value = true;
+        failure.value = e;
+        return () => {
+          if (failure.value === e) failure.value = undefined;
+        };
+      },
+    }),
+  );
 }
 </script>
 
@@ -117,6 +133,7 @@ function del(record: ExpenseDto) {
     :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="expense.draft"
     :busy="saving"
+    :other="writes.busy.value"
     :error="problem"
     :failure="ofSave"
     :says="expense.says"
@@ -181,7 +198,7 @@ function del(record: ExpenseDto) {
         variant="outline"
         class="min-h-11 w-full"
         :disabled="busy"
-        :pending="ending"
+        :pending="writes.is('end')"
         :pending-label="t('pending.ending')"
         data-testid="expense-end"
         @click="endToday"
@@ -193,7 +210,7 @@ function del(record: ExpenseDto) {
         variant="ghost"
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
-        :pending="removing"
+        :pending="writes.is('delete')"
         :pending-label="t('pending.deleting')"
         data-testid="expense-delete"
         @click="question.ask(existing)"

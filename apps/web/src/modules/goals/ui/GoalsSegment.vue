@@ -14,7 +14,7 @@
  * all the ones that are reached: nothing is left to do about those. That they
  * are is told by amounts, so while they are hidden the dates alone decide.
  */
-import { computed, watch, nextTick, ref, useTemplateRef } from 'vue';
+import { computed, watch, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
@@ -30,6 +30,7 @@ import { progressOf } from '../application/use-goal-progress';
 import { GOALS_KEY, useGoals } from '../application/use-goals';
 import { useUpdateGoal } from '../application/use-goal-mutations';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useOneWrite } from '@/shared/forms';
 import GoalSkeleton from './GoalSkeleton.vue';
 import GoalCard from './GoalCard.vue';
 
@@ -38,23 +39,22 @@ const emit = defineEmits<{ empty: [empty: boolean] }>();
 
 const { t } = useI18n();
 const { goals, dtos } = useGoals();
-const { update, isPending } = useUpdateGoal();
+const { update } = useUpdateGoal();
+/* A place in the list is counted from the others, so they change one at a time. */
+const writes = useOneWrite();
 const { toast } = useToast();
 const priority = computed(() => dtos.value.filter((g) => !g.archivedAt).sort(goalPriority));
 const list = useTemplateRef('list');
-/** The goal that was asked to be first. */
-const moving = ref<string>();
 async function promote(id: string) {
   const row = priority.value.find((g) => g.id === id);
-  if (!row || !revealFirst() || isPending.value) return;
-  moving.value = id;
-  try {
-    await update(id, { sortOrder: priority.value[0]!.sortOrder - 1 }, row);
-    await nextTick();
-    list.value?.querySelector<HTMLElement>('li')?.focus();
-  } catch (e) {
-    toast.error(() => t(errorKeyFor(e, 'goals.form.saveFailed')));
-  }
+  if (!row || writes.busy.value || !revealFirst()) return;
+  await writes.run(id, () => update(id, { sortOrder: priority.value[0]!.sortOrder - 1 }, row), {
+    done: async () => {
+      await nextTick();
+      list.value?.querySelector<HTMLElement>('li')?.focus();
+    },
+    failed: (e) => toast.error(() => t(errorKeyFor(e, 'goals.form.saveFailed'))),
+  });
 }
 const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
 const accounts = useAccounts();
@@ -172,8 +172,8 @@ const linkedOf = (goalId: string) =>
               v-if="i"
               variant="ghost"
               class="min-h-11"
-              :disabled="isPending"
-              :pending="isPending && moving === g.id"
+              :disabled="writes.busy.value"
+              :pending="writes.is(g.id)"
               :pending-label="t('pending.moving')"
               reserve
               :aria-label="t('goals.firstNamed', { name: g.name })"

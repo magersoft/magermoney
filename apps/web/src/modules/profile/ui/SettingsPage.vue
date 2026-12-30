@@ -39,6 +39,7 @@ import { useAmountsSwitch } from '@/shared/privacy/use-amounts-switch';
 import { useLockStatus } from '@/shared/privacy/use-lock-status';
 import { THEMES, useTheme, type Theme } from '@/shared/theme';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import { LOCALES, type Locale } from '../domain/profile';
 import { useProfile } from '../application/use-profile';
 import { useSignOut } from '../application/use-sign-out';
@@ -51,6 +52,7 @@ const router = useRouter();
 const session = useSession();
 const { theme, set: setTheme } = useTheme();
 const { profile, update } = useProfile();
+const wait = useWriteWait();
 /* The switch is the device's setting. This tab may show amounts for a while, and the line under it says so. */
 const { hidden: amountsHidden, saved: hideSaved, tabOnly, hide: hideAmounts } = useAmountsSwitch();
 const { status: lockStatus } = useLockStatus(usePrivacy());
@@ -116,7 +118,7 @@ async function save(input: Parameters<typeof update>[0]): Promise<void> {
   saving.value = true;
   try {
     // Kept on the device until there is a connection: the screen shows it already.
-    if ((await update(input)) === 'parked')
+    if ((await update(input).finally(wait.begin())) === 'parked')
       untilNextSheet(toast(() => t('offline.saved'), { id: PARKED_TOAST }));
   } catch (e) {
     toast.error(() => t(errorKeyFor(e, 'settings.saveFailed')));

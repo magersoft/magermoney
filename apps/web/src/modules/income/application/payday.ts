@@ -1,4 +1,3 @@
-import { ref } from 'vue';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { addDays, payoutsBetween, type IncomeSource } from '@magermoney/domain';
@@ -8,6 +7,7 @@ import { useApi, useOwnerId } from '@/shared/api/use-api';
 import { editOver } from '@/shared/api/edits';
 import { answeredOrParked } from '@/shared/api/offline-write';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useOneWrite, type OneWrite } from '@/shared/forms';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { PAYDAY_KEY, registerIncomeMutations, type PaydayVars } from './mutation-defaults';
 
@@ -25,18 +25,22 @@ export function paydayOptions(source: IncomeSource | undefined, on: string, loca
   }));
 }
 
-export function usePaydayMark() {
+/** `writes`: the turn of the screen it is on, where the source has more to be done to it (`useOneWrite`). */
+export function usePaydayMark(writes: OneWrite = useOneWrite()) {
   const { t } = useI18n();
   const { toast } = useToast();
   const ownerId = useOwnerId();
   registerIncomeMutations(useQueryClient(), useApi(), ownerId);
   const write = useMutation<IncomeSourceDto, Error, PaydayVars>({ mutationKey: PAYDAY_KEY });
-  const marking = ref(false);
-  async function mark(source: IncomeSourceDto, paidThrough: string | null | undefined) {
-    if (marking.value || paidThrough === undefined || !revealFirst()) return;
-    marking.value = true;
+  /** `as` is what is pressed, by the name the screen asks `writes.is` for. */
+  async function mark(
+    source: IncomeSourceDto,
+    paidThrough: string | null | undefined,
+    as = 'mark:' + source.id,
+  ) {
+    if (writes.busy.value || paidThrough === undefined || !revealFirst()) return;
     const input = { paidThrough };
-    try {
+    const send = async () => {
       const result = await answeredOrParked(
         write.mutateAsync({
           ownerId: ownerId(),
@@ -47,11 +51,10 @@ export function usePaydayMark() {
         write,
       );
       if (result === 'parked') toast(t('offline.saved'));
-    } catch (e) {
-      toast(() => t(errorKeyFor(e, 'income.source.failed')));
-    } finally {
-      marking.value = false;
-    }
+    };
+    await writes.run(as, send, {
+      failed: (e) => toast(() => t(errorKeyFor(e, 'income.source.failed'))),
+    });
   }
-  return { mark, marking };
+  return { mark, writes };
 }

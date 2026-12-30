@@ -32,7 +32,7 @@ import {
 import { ACCOUNTS_KEY, useAccounts, useUpdateAccount } from '@/modules/accounts';
 import { RecordChangedError } from '@/shared/api/edits';
 import { deleteErrorKeyFor, errorKeyFor, staysFor } from '@/shared/api/error-messages';
-import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, useOneWrite } from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useArchiveGoal } from '../application/use-goal-mutations';
 import { links } from '../application/funding';
@@ -94,7 +94,8 @@ watch(
   { immediate: true, flush: 'sync' },
 );
 const { update } = useUpdateAccount();
-const { archive, isPending: deleting } = useArchiveGoal();
+const { archive } = useArchiveGoal();
+const writes = useOneWrite();
 
 const linked = computed(() => accounts.accounts.value.filter((a) => links(a).includes(id.value)));
 const picking = ref(false);
@@ -110,25 +111,27 @@ usePageAction(() => ({
   icon: PencilIcon,
   ariaLabel: t('goals.editNamed', { name: goal.value?.name ?? '' }),
   onSelect: () => void router.push({ name: 'goal-edit', params: { id: id.value } }),
-  disabled: !goal.value,
+  disabled: !goal.value || writes.busy.value,
   testid: 'goal-edit',
 }));
 
 async function release(accountId: string) {
   const account = linked.value.find((a) => a.id === accountId);
-  if (!account || !revealFirst()) return;
-  try {
+  if (writes.busy.value || !account || !revealFirst()) return;
+  const send = async () => {
     const outcome = await update(accountId, linkChange(account, id.value), account);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
-  } catch (e) {
-    toast.error(() =>
-      t(
-        e instanceof ApiError && e.code === 'unsupported_goal_links'
-          ? 'goals.oldLink'
-          : errorKeyFor(e, 'goals.releaseFailed'),
+  };
+  await writes.run('release', send, {
+    failed: (e) =>
+      toast.error(() =>
+        t(
+          e instanceof ApiError && e.code === 'unsupported_goal_links'
+            ? 'goals.oldLink'
+            : errorKeyFor(e, 'goals.releaseFailed'),
+        ),
       ),
-    );
-  }
+  });
 }
 
 /**
@@ -148,9 +151,9 @@ const deletion = useDeletionEnd('goal', () => router.replace({ name: 'savings' }
 async function deleteGoal(record: GoalDto) {
   const named = linked.value.map((a) => a.id);
   const known = accounts.isLoaded.value;
-  await deletion(() => archive(record, named), {
+  const ended = {
     done: () => toast.success(t('goals.deleted')),
-    failed(e) {
+    failed(e: unknown) {
       const kept = e instanceof RecordChangedError && e.fields.length === 0;
       /* An account it has by now, and the list has not come with it: the same words would be wrong again. */
       const unseen = kept && linked.value.every((a) => named.includes(a.id));
@@ -166,7 +169,8 @@ async function deleteGoal(record: GoalDto) {
       const said = toast.error(() => t(key()), staysFor(key()));
       return () => toast.dismiss(said);
     },
-  });
+  };
+  await writes.run('delete', () => deletion(() => archive(record, named), ended));
 }
 </script>
 
@@ -288,6 +292,7 @@ async function deleteGoal(record: GoalDto) {
                 variant="ghost"
                 size="sm"
                 class="-me-2 ms-auto min-h-11 px-2"
+                :disabled="writes.busy.value"
                 :data-testid="`goal-release-${a.id}`"
                 :aria-label="t('goals.releaseNamed', { name: a.name })"
                 @click="release(a.id)"
@@ -302,6 +307,7 @@ async function deleteGoal(record: GoalDto) {
           <Button
             variant="outline"
             class="min-h-11 rounded-xl px-4"
+            :disabled="writes.busy.value"
             data-testid="goal-link-open"
             @click="picking = true"
           >
@@ -314,7 +320,8 @@ async function deleteGoal(record: GoalDto) {
         <Button
           variant="destructive"
           class="min-h-11 rounded-xl px-4"
-          :pending="deleting"
+          :disabled="writes.busy.value"
+          :pending="writes.is('delete')"
           :pending-label="t('pending.deleting')"
           data-testid="goal-delete"
           @click="question.ask(dto)"
@@ -331,7 +338,7 @@ async function deleteGoal(record: GoalDto) {
         :cancel="t('goals.cancel')"
         :names="dto?.targetRule ? ['targetDate'] : ['targetAmount', 'targetDate']"
         destructive
-        :busy="deleting"
+        :busy="writes.is('delete')"
         testid="goal-delete"
         @confirm="deleteGoal"
       />

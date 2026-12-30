@@ -7,7 +7,7 @@ import type { RateDto } from '@magermoney/contracts';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { formatDay } from '@/shared/dates/format';
-import { DeleteQuestion, useDeleteQuestion } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useOneWrite } from '@/shared/forms';
 import {
   Badge,
   Button,
@@ -124,18 +124,14 @@ function edit(code?: string) {
 }
 /** Asked about only when the rate was changed elsewhere since: it is one number, typed again in a moment. */
 const question = useDeleteQuestion<RateDto>();
-/** The currency whose own rate is on its way out. */
-const going = ref<string>();
+const writes = useOneWrite();
 async function removeManual(quote: RateDto | undefined) {
   if (quote?.source !== 'manual' || !revealFirst()) return;
-  going.value = quote.base;
-  try {
-    await remove(quote);
-  } catch (e) {
-    if (!question.askAgain(e)) toast(() => t(errorKeyFor(e, 'rates.failed')));
-  } finally {
-    going.value = undefined;
-  }
+  await writes.run(quote.base, () => remove(quote), {
+    failed(e) {
+      if (!question.askAgain(e)) toast(() => t(errorKeyFor(e, 'rates.failed')));
+    },
+  });
 }
 </script>
 
@@ -230,8 +226,8 @@ async function removeManual(quote: RateDto | undefined) {
             variant="ghost"
             size="icon-xs"
             class="h-auto min-h-9 min-w-9 pointer-coarse:min-h-11"
-            :disabled="going !== undefined"
-            :pending="going === r.code"
+            :disabled="writes.busy.value"
+            :pending="writes.is(r.code)"
             :pending-label="t('pending.deleting')"
             :aria-label="t('rates.remove')"
             :data-testid="`rate-remove-${r.code}`"

@@ -32,6 +32,7 @@ import {
 import { PROFILE_KEY, useProfile } from '@/modules/profile';
 import { ApiError } from '@/shared/api/client';
 import { errorKeyFor } from '@/shared/api/error-messages';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import {
   addToSwitch,
   makeMain,
@@ -53,6 +54,7 @@ const { toast } = useToast();
 
 const { currencies: connected } = useCurrencyList();
 const { connect, disconnect, isPending } = useConnectedCurrencies();
+const wait = useWriteWait();
 const { profile, update, refresh } = useProfile();
 
 /*
@@ -97,7 +99,7 @@ async function onPick(code: string | string[]) {
   pending.value = '';
   if (typeof code !== 'string' || !code) return;
   try {
-    await connect(code);
+    await connect(code).finally(wait.begin());
   } catch (e) {
     toast(() => t(errorKeyFor(e, 'currencies.addFailed')));
   }
@@ -157,6 +159,7 @@ async function remove(code: string) {
   const neighbour = order[at + 1] ?? order[at - 1];
   const main = switchList.value.defaultCurrency;
   removing.value = true;
+  const answered = wait.begin();
   going.value = code;
   try {
     /* An order on its way may still name this currency: it goes first. */
@@ -172,6 +175,7 @@ async function remove(code: string) {
     };
     return;
   } finally {
+    answered();
     leaving = undefined;
     removing.value = false;
     going.value = undefined;
@@ -202,7 +206,7 @@ async function applySwitch(
   const next = change(switchList.value);
   if (!next) return false;
   held.value = keep;
-  const sending = update(next);
+  const sending = update(next).finally(wait.begin());
   saving.add(sending);
   try {
     // Kept on the device until there is a connection: the list shows it already.

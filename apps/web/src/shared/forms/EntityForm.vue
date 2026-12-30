@@ -79,6 +79,8 @@ const props = withDefaults(
     keptOffline?: boolean;
     /** A save is in flight: the button waits. */
     busy?: boolean;
+    /** Something else is being done to the record (`useOneWrite`): the button is off, and not at work. */
+    other?: boolean;
     /**
      * Why the save failed, in the person's language; empty while nothing has.
      * The words change when amounts are hidden: keep the failure, not its words.
@@ -107,6 +109,7 @@ const props = withDefaults(
     sendsHidden: true,
     keptOffline: false,
     busy: false,
+    other: false,
     error: undefined,
     failure: undefined,
     savedAt: undefined,
@@ -144,7 +147,7 @@ const orphaned = computed(
 const shown = computed(() => (orphaned.value ? 'ready' : props.state));
 const held = computed(() => orphaned.value || (!online.value && !props.keptOffline));
 /** From the press until the form is gone, not only until the answer. */
-const writing = computed(() => props.busy || props.draft?.held.value === true);
+const writing = computed(() => !props.other && (props.busy || props.draft?.held.value === true));
 const formId = useId();
 const heldId = useId();
 const errorId = useId();
@@ -163,7 +166,7 @@ usePageAction(() =>
         label: props.submitLabel.split(' ')[0]!,
         ariaLabel: props.submitLabel,
         form: formId,
-        disabled: held.value || shown.value === 'loading',
+        disabled: held.value || props.other || shown.value === 'loading',
         pending: writing.value,
         pendingLabel: props.pendingLabel,
         describedBy: held.value ? (reason.value ? heldId : errorId) : undefined,
@@ -245,7 +248,7 @@ function somethingToLose(): boolean {
 }
 
 async function press() {
-  if (writing.value || held.value || (props.sendsHidden && !revealFirst())) return;
+  if (writing.value || props.other || held.value || (props.sendsHidden && !revealFirst())) return;
   askUnfinished(form.value);
   emit('submit');
   /* The screen has marked what is wrong by now, if anything is. */

@@ -26,7 +26,13 @@ import {
 } from '@magermoney/ui';
 import { deleteErrorKeyFor, staysFor } from '@/shared/api/error-messages';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, type Say } from '@/shared/forms';
+import {
+  DeleteQuestion,
+  useDeleteQuestion,
+  useDeletionEnd,
+  useOneWrite,
+  type Say,
+} from '@/shared/forms';
 import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar';
 import { useCurrencies } from '@/modules/currencies';
 import { valuationsKey, ASSETS_KEY, useAssets } from '../application/use-assets';
@@ -63,8 +69,10 @@ const {
   retry: journalRetry,
   retrying: journalRetrying,
 } = useReadRegion({ keys: () => [valuationsKey(id.value)] });
-const { remove, isPending: droppingNow } = useDeleteValuation(id.value);
-const { archive, isPending: deleting } = useArchiveAsset();
+const { remove } = useDeleteValuation(id.value);
+const { archive } = useArchiveAsset();
+const writes = useOneWrite();
+const EDIT = '-ms-3 h-auto min-h-11 max-w-full self-start whitespace-normal';
 
 const valuing = ref(false);
 const question = useDeleteQuestion<AssetDto>();
@@ -79,7 +87,7 @@ usePageAction(() => ({
   icon: PlusIcon,
   ariaLabel: t('assets.revalueNamed', { name: asset.value?.name ?? '' }),
   onSelect: () => (valuing.value = true),
-  disabled: !asset.value,
+  disabled: !asset.value || writes.busy.value,
   testid: 'asset-revalue',
 }));
 
@@ -108,15 +116,17 @@ const deletion = useDeletionEnd('asset', () =>
   router.replace({ name: 'savings', query: { tab: 'assets' } }),
 );
 async function deleteAsset(record: AssetDto) {
-  await deletion(() => archive(record), {
-    done: () => toast.success(t('assets.deleted')),
-    failed(e) {
-      if (question.askAgain(e)) return () => {};
-      const key = () => deleteErrorKeyFor(e, 'assets.deleteFailed');
-      const said = toast.error(() => t(key()), staysFor(key()));
-      return () => toast.dismiss(said);
-    },
-  });
+  await writes.run('delete', () =>
+    deletion(() => archive(record), {
+      done: () => toast.success(t('assets.deleted')),
+      failed(e) {
+        if (question.askAgain(e)) return () => {};
+        const key = () => deleteErrorKeyFor(e, 'assets.deleteFailed');
+        const said = toast.error(() => t(key()), staysFor(key()));
+        return () => toast.dismiss(said);
+      },
+    }),
+  );
 }
 
 const dropping = useDeleteQuestion<ValuationDto>();
@@ -136,20 +146,19 @@ const dropBody = computed(() => {
 const history = useTemplateRef<HTMLElement>('history');
 /* The row goes by itself, and the screen is the asset's. */
 const drop = useDeletionEnd('valuation', () => undefined);
-/** The one that was asked to go: its own button waits. */
-const leaving = ref<string>();
 async function dropValuation(record: ValuationDto) {
-  leaving.value = record.id;
-  await drop(() => remove(record), {
-    /* Its button is gone with the row, and the focus would be with it. */
-    done: () => void nextTick(() => history.value?.focus()),
-    failed(e) {
-      if (dropping.askAgain(e)) return () => {};
-      const key = () => deleteErrorKeyFor(e, 'assets.dropFailed');
-      const said = toast.error(() => t(key()), staysFor(key()));
-      return () => toast.dismiss(said);
-    },
-  });
+  await writes.run('drop:' + record.id, () =>
+    drop(() => remove(record), {
+      /* Its button is gone with the row, and the focus would be with it. */
+      done: () => void nextTick(() => history.value?.focus()),
+      failed(e) {
+        if (dropping.askAgain(e)) return () => {};
+        const key = () => deleteErrorKeyFor(e, 'assets.dropFailed');
+        const said = toast.error(() => t(key()), staysFor(key()));
+        return () => toast.dismiss(said);
+      },
+    }),
+  );
 }
 </script>
 
@@ -201,14 +210,14 @@ async function dropValuation(record: ValuationDto) {
         <p v-if="sincePurchase" class="text-sm wrap-anywhere" data-testid="asset-since-purchase">
           {{ sincePurchase }}
         </p>
-        <Button
-          as-child
-          variant="ghost"
-          class="-ms-3 h-auto min-h-11 max-w-full self-start whitespace-normal"
-        >
+        <Button v-if="!writes.busy.value" as-child variant="ghost" :class="EDIT">
           <RouterLink :to="{ name: 'asset-edit', params: { id } }" data-testid="asset-edit-link">
             {{ t('assets.edit') }}
           </RouterLink>
+        </Button>
+        <!-- A link cannot be off, and while something is written it has to be seen that it is. -->
+        <Button v-else disabled variant="ghost" :class="EDIT" data-testid="asset-edit-link">
+          {{ t('assets.edit') }}
         </Button>
       </div>
 
@@ -256,8 +265,8 @@ async function dropValuation(record: ValuationDto) {
                   :aria-label="
                     t('assets.removeValuation', { date: formatDay(v.valuedOn, uiLocale) })
                   "
-                  :disabled="droppingNow"
-                  :pending="droppingNow && leaving === v.id"
+                  :disabled="writes.busy.value"
+                  :pending="writes.is('drop:' + v.id)"
                   :pending-label="t('pending.deleting')"
                   reserve
                   @click="dropping.ask(v)"
@@ -274,7 +283,8 @@ async function dropValuation(record: ValuationDto) {
         <Button
           variant="destructive"
           class="min-h-11 rounded-xl px-4"
-          :pending="deleting"
+          :disabled="writes.busy.value"
+          :pending="writes.is('delete')"
           :pending-label="t('pending.deleting')"
           data-testid="asset-delete"
           @click="question.ask(dto)"
@@ -295,7 +305,7 @@ async function dropValuation(record: ValuationDto) {
         :say="says"
         :labels="{ value: 'assets.worth' }"
         destructive
-        :busy="deleting"
+        :busy="writes.is('delete')"
         testid="asset-delete"
         @confirm="deleteAsset"
       />
@@ -310,7 +320,7 @@ async function dropValuation(record: ValuationDto) {
         :say="says"
         :labels="{ value: 'assets.worth' }"
         destructive
-        :busy="droppingNow"
+        :busy="writes.busy.value"
         testid="valuation-remove"
         @confirm="dropValuation"
       />

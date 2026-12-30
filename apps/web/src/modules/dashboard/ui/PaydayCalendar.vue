@@ -108,14 +108,8 @@ const day = computed(
     days.find((d) => d.events.length > 0) ??
     days.find((d) => d.date === today.value)!,
 );
-const { mark, marking } = usePaydayMark();
-/** The source whose mark is being taken back. */
-const undoing = ref<string>();
-function undo(row: IncomeSourceDto) {
-  if (marking.value) return;
-  undoing.value = row.id;
-  void mark(row, null);
-}
+/* A mark and what takes one back stand side by side, so there is one turn for all of them. */
+const { mark, writes } = usePaydayMark();
 const schedules = computed(() =>
   sources.filter(
     (s) => !s.separate && s.payDays.length && (!s.activeTo || s.activeTo >= today.value),
@@ -417,6 +411,7 @@ defineExpose({
               :inflows="inflows"
               :report="report"
               :snapshots="snapshots"
+              :writes="writes"
               choose-next
             />
             <div
@@ -429,11 +424,11 @@ defineExpose({
               <Button
                 variant="ghost"
                 class="min-h-11 h-auto max-w-full whitespace-normal wrap-anywhere text-accent-foreground"
-                :disabled="marking"
-                :pending="marking && undoing === row.id"
+                :disabled="writes.busy.value"
+                :pending="writes.is('undo:' + row.id)"
                 :pending-label="t('pending.undoing')"
                 data-testid="payday-undo"
-                @click="undo(row)"
+                @click="mark(row, null, 'undo:' + row.id)"
               >
                 {{ t('income.undoPay') }}
               </Button>

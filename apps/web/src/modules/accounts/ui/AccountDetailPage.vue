@@ -78,7 +78,7 @@ import {
   formatTime,
   type DateLocale,
 } from '@/shared/dates/format';
-import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, useOneWrite } from '@/shared/forms';
 import {
   accountPeriod,
   firstDays,
@@ -155,6 +155,7 @@ useRecordTitle(
   () => (leads ? account.value?.name : null),
   () => (leads ? t('accounts.detailTitle') : null),
 );
+const writes = useOneWrite<'pin' | 'archive' | 'delete'>();
 /*
  * Editing was the first line of the menu, which is a long way round for the
  * one thing you open an account to change. It is the bar's action now; the
@@ -166,6 +167,7 @@ usePageAction(() =>
         label: t('accounts.detail.edit'),
         icon: PencilIcon,
         onSelect: () => void router.push(`/accounts/${account.value!.id}/edit`),
+        disabled: writes.busy.value,
         testid: 'account-edit',
       }
     : null,
@@ -184,9 +186,9 @@ const {
 } = useReadRegion({ keys: () => [balancesKey(id.value)] });
 const journalFailed = computed(() => hasReadProblem(journalState.value));
 const isLoading = computed(() => journalState.value === 'loading');
-const { setArchived, isPending: archiving } = useArchiveAccount();
-const { remove, isPending: removing } = useDeleteAccount();
-const { update, isPending: pinning } = useUpdateAccount();
+const { setArchived } = useArchiveAccount();
+const { remove } = useDeleteAccount();
+const { update } = useUpdateAccount();
 
 /*
  * The account, its journal and the share each origin holds all come from
@@ -384,38 +386,36 @@ watch(balanceOpen, async (open) => {
   await nextTick();
   setTimeout(() => document.activeElement === document.body && toRecordButton());
 });
+const notSaved = (e: unknown) => toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
 async function togglePin() {
-  if (!account.value) return;
-  try {
-    const outcome = await update(
-      account.value.id,
-      { isPinned: !account.value.isPinned },
-      account.value,
-    );
+  const seen = account.value;
+  if (!seen) return;
+  const send = async () => {
+    const outcome = await update(seen.id, { isPinned: !seen.isPinned }, seen);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
-  } catch (e) {
-    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
-  }
+  };
+  await writes.run('pin', send, { failed: notSaved });
 }
 /* Both change what there is in all, so both ask to show amounts first. */
 async function archive() {
-  if (!account.value || !revealFirst()) return;
-  try {
-    await setArchived(account.value, account.value.archivedAt === null);
-  } catch (e) {
-    toast(() => t(errorKeyFor(e, 'accounts.form.saveFailed')));
-  }
+  const seen = account.value;
+  if (writes.busy.value || !seen || !revealFirst()) return;
+  await writes.run('archive', () => setArchived(seen, seen.archivedAt === null), {
+    failed: notSaved,
+  });
 }
 const deletion = useDeletionEnd('account', () => router.replace('/accounts'));
 async function del(record: AccountDto) {
-  await deletion(() => remove(record), {
-    failed(e) {
-      if (question.askAgain(e)) return () => {};
-      const key = () => deleteErrorKeyFor(e, 'offline.deleteFailed');
-      const said = toast(() => t(key()), staysFor(key()));
-      return () => toast.dismiss(said);
-    },
-  });
+  await writes.run('delete', () =>
+    deletion(() => remove(record), {
+      failed(e) {
+        if (question.askAgain(e)) return () => {};
+        const key = () => deleteErrorKeyFor(e, 'offline.deleteFailed');
+        const said = toast(() => t(key()), staysFor(key()));
+        return () => toast.dismiss(said);
+      },
+    }),
+  );
 }
 </script>
 
@@ -451,7 +451,8 @@ async function del(record: AccountDto) {
             class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
             :aria-pressed="account.isPinned"
             :aria-label="account.isPinned ? t('accounts.detail.unpin') : t('accounts.detail.pin')"
-            :pending="pinning"
+            :disabled="writes.busy.value"
+            :pending="writes.is('pin')"
             :pending-label="t('pending.saving')"
             data-testid="account-pin"
             @click="togglePin"
@@ -462,14 +463,15 @@ async function del(record: AccountDto) {
             <StarIcon :size="20" :class="account.isPinned ? 'fill-current' : ''" />
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger as-child :disabled="removing || archiving">
+            <DropdownMenuTrigger as-child :disabled="writes.busy.value">
               <Button
                 variant="ghost"
                 size="icon"
                 class="size-11 hover:bg-black/10 hover:text-current focus-visible:ring-current"
                 :aria-label="t('accounts.detail.menu')"
-                :pending="removing || archiving"
-                :pending-label="t(removing ? 'pending.deleting' : 'pending.saving')"
+                :disabled="writes.busy.value"
+                :pending="writes.is('delete') || writes.is('archive')"
+                :pending-label="t(writes.is('delete') ? 'pending.deleting' : 'pending.saving')"
                 data-testid="account-menu"
               >
                 <span aria-hidden="true">⋯</span>
@@ -519,6 +521,7 @@ async function del(record: AccountDto) {
               ref="recordButton"
               size="lg"
               class="h-auto min-h-11 whitespace-normal"
+              :disabled="writes.busy.value"
               data-testid="account-record"
               @click="openRecord()"
             >
@@ -528,6 +531,7 @@ async function del(record: AccountDto) {
               size="lg"
               variant="outline"
               class="h-auto min-h-11 whitespace-normal"
+              :disabled="writes.busy.value"
               data-testid="account-transfer"
               @click="transferOpen = true"
             >

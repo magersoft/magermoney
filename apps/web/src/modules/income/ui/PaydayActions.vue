@@ -5,7 +5,7 @@ import { beforeMark, type IncomeSource, type Inflow } from '@magermoney/domain';
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import { Button, SelectRow, amountsHidden, revealFirst } from '@magermoney/ui';
 import { useSnapshots } from '@/modules/snapshots';
-import type { Recorded } from '@/shared/forms';
+import type { OneWrite, Recorded } from '@/shared/forms';
 import { useToday } from '@/shared/dates/today';
 import { formatNearDay, type DateLocale } from '@/shared/dates/format';
 import { doubleTapGuard } from '@/shared/layout/double-tap';
@@ -19,11 +19,15 @@ const props = defineProps<{
   chooseNext?: boolean;
   snapshots?: ReturnType<typeof useSnapshots>;
   report?: (receipt: Recorded) => boolean;
+  /** Where more can be done to the source beside this: one of all that at a time. */
+  writes?: OneWrite;
 }>();
 const { t, locale } = useI18n();
 const today = useToday();
 const snapshots = props.snapshots ?? useSnapshots();
-const { mark, marking } = usePaydayMark();
+const { mark, writes } = usePaydayMark(props.writes);
+/** A mark of this source, and not whatever else holds the screen. */
+const marking = computed(() => writes.is('mark:' + props.row.id));
 const options = computed(() =>
   paydayOptions(props.source, today.value, locale.value as DateLocale),
 );
@@ -40,7 +44,7 @@ const pickerVersion = ref(0);
 /** The date was picked in the list, so that is where its wait is shown. */
 const picked = ref(false);
 const ready = computed(
-  () => props.inflows !== undefined && snapshots.isLoaded.value && !marking.value,
+  () => props.inflows !== undefined && snapshots.isLoaded.value && !writes.busy.value,
 );
 // Keep the choice, not the answer. A parked receipt can reach the list
 // after the sheet has closed, and the next question must follow it.
@@ -156,6 +160,7 @@ defineExpose({ asking: computed(() => !!pending.value) });
       </p>
       <Button
         class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
+        :disabled="writes.busy.value"
         data-testid="payday-record"
         @click="sheet = pending"
       >
@@ -164,6 +169,7 @@ defineExpose({ asking: computed(() => !!pending.value) });
       <Button
         class="h-auto min-h-11 w-full whitespace-normal break-words py-2"
         variant="outline"
+        :disabled="writes.busy.value"
         :data-testid="pending.question.kind === 'missing' ? 'payday-absent' : 'payday-included'"
         @click="answer"
       >

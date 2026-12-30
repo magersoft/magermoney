@@ -31,6 +31,7 @@ import {
   useDraft,
   useEdited,
   useFormCheck,
+  useOneWrite,
 } from '@/shared/forms';
 import {
   useCreateBudget,
@@ -47,8 +48,10 @@ const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const { dtos } = useBudgets();
 const { create } = useCreateBudget();
-const { update, isPending: updating } = useUpdateBudget();
-const { remove, isPending: removing } = useDeleteBudget();
+const { update } = useUpdateBudget();
+const { remove } = useDeleteBudget();
+/** What is done to the budget past the form's own save. */
+const writes = useOneWrite<'end' | 'delete'>();
 
 const {
   id: editingId,
@@ -127,22 +130,20 @@ const problem = computed(() => {
     : t(errorKeyFor(failure.value, 'budgets.form.saveFailed'));
 });
 const screen = useTemplateRef('screen');
-/* Only a save turns the button, and `EntityForm` sees to it; anything under way holds them all. */
-const busy = computed(() => draft.held.value || updating.value || removing.value);
+/* Only the pressed one waits; anything under way holds them all. */
+const busy = computed(() => draft.held.value || writes.busy.value);
 /** The failure of a save, and not of ending it: only that is asked about in the form. */
 const ofSave = shallowRef<unknown>();
-async function run(action: () => Promise<unknown>, save = false) {
+function begin() {
   failure.value = ofSave.value = undefined;
   failedToDelete.value = false;
-  try {
-    await action();
-    await back();
-  } catch (e) {
-    if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
-    else {
-      failure.value = e;
-      if (save) ofSave.value = e;
-    }
+}
+/** Why it was refused: at the field when it is about the dates, else in words. */
+async function refused(e: unknown, save = false) {
+  if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
+  else {
+    failure.value = e;
+    if (save) ofSave.value = e;
   }
 }
 async function submit() {
@@ -155,18 +156,20 @@ async function submit() {
     activeTo: form.activeTo || null,
   };
   const id = editingId.value;
-  await run(
-    () =>
-      id !== null
-        ? draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
-        : draft.send(() =>
-            create({
-              ...input,
-              icon: suggested.value.find((c) => isCategory(c, form.name))?.emoji ?? null,
-            }),
-          ),
-    true,
-  );
+  begin();
+  try {
+    await (id !== null
+      ? draft.sendTouched(input, (touched, seen) => update(id, touched, seen))
+      : draft.send(() =>
+          create({
+            ...input,
+            icon: suggested.value.find((c) => isCategory(c, form.name))?.emoji ?? null,
+          }),
+        ));
+    await back();
+  } catch (e) {
+    await refused(e, true);
+  }
 }
 /** What has not started has no day of its own to end on: it is moved or deleted. */
 const canEnd = computed(
@@ -175,25 +178,28 @@ const canEnd = computed(
 /* Ended elsewhere meanwhile: the form shows that day, and the words above the button say why. */
 const endOver = (seen: BudgetDto) => update(seen.id, { activeTo: todayIso() }, seen);
 function endToday() {
-  if (!revealFirst()) return;
   const seen = existing.value;
-  if (seen) void run(() => endOver(seen));
+  if (busy.value || !seen || !revealFirst()) return;
+  begin();
+  void writes.run('end', () => endOver(seen), { kind: 'budget', done: back, failed: refused });
 }
 const deletion = useDeletionEnd('budget', back);
 function del(record: BudgetDto) {
   failure.value = undefined;
   deleted.value = true;
-  void deletion(() => remove(record), {
-    failed(e) {
-      deleted.value = false;
-      if (question.askAgain(e)) return () => {};
-      failedToDelete.value = true;
-      failure.value = e;
-      return () => {
-        if (failure.value === e) failure.value = undefined;
-      };
-    },
-  });
+  void writes.run('delete', () =>
+    deletion(() => remove(record), {
+      failed(e) {
+        deleted.value = false;
+        if (question.askAgain(e)) return () => {};
+        failedToDelete.value = true;
+        failure.value = e;
+        return () => {
+          if (failure.value === e) failure.value = undefined;
+        };
+      },
+    }),
+  );
 }
 </script>
 
@@ -204,6 +210,7 @@ function del(record: BudgetDto) {
     :submit-label="editingId ? t('budgets.form.save') : t('budgets.form.create')"
     :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
+    :other="writes.busy.value"
     :error="problem"
     :failure="ofSave"
     :saved-at="(id) => `/plan/budgets/${id}/edit`"
@@ -282,7 +289,7 @@ function del(record: BudgetDto) {
         variant="outline"
         class="min-h-11 w-full"
         :disabled="busy"
-        :pending="updating"
+        :pending="writes.is('end')"
         :pending-label="t('pending.ending')"
         data-testid="budget-end"
         @click="endToday"
@@ -294,7 +301,7 @@ function del(record: BudgetDto) {
         variant="ghost"
         class="text-destructive min-h-11 w-full"
         :disabled="busy"
-        :pending="removing"
+        :pending="writes.is('delete')"
         :pending-label="t('pending.deleting')"
         data-testid="budget-delete"
         @click="question.ask(existing)"

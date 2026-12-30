@@ -19,5 +19,6 @@ export { useDeletionEnd } from './use-deletion-end';
 export { default as DeleteQuestion } from './DeleteQuestion.vue';
 export { useDeleteQuestion } from './use-delete-question';
 export { useWriteHold } from './use-write-hold';
+export { useOneWrite, type OneWrite } from './use-one-write';
 export { useRecorded, useRecordedInPlace, type Recorded } from './use-recorded';
 export { default as RecordedLine } from './RecordedLine.vue';

@@ -28,7 +28,7 @@ import { usePageAction, useRecordTitle, fitsBar } from '@/shared/layout/page-bar
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
-import { DeleteQuestion, useDeleteQuestion, useDeletionEnd } from '@/shared/forms';
+import { DeleteQuestion, useDeleteQuestion, useDeletionEnd, useOneWrite } from '@/shared/forms';
 import { payDaysLabel } from '../domain/labels';
 import { toIncomeSource } from '../domain/mappers';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
@@ -68,8 +68,10 @@ const {
   retry: inflowRetry,
   retrying: inflowRetrying,
 } = useReadRegion({ keys: () => [inflowsKey(inflowParams())] });
-const { update, isPending: ending } = useUpdateIncomeSource();
-const { remove, isPending: removing } = useDeleteIncomeSource();
+const { update } = useUpdateIncomeSource();
+const { remove } = useDeleteIncomeSource();
+/** Whatever is done to the source from here, the marks of a payday included. */
+const writes = useOneWrite();
 
 const uiLocale = computed(() => locale.value as DateLocale);
 const source = computed(() => (dto.value ? toIncomeSource(dto.value, registry.value) : undefined));
@@ -89,13 +91,14 @@ usePageAction(() =>
         icon: PlusIcon,
         ariaLabel: t('inflows.record'),
         onSelect: () => openSheet(),
+        disabled: writes.busy.value,
         testid: 'source-record-inflow',
       }
     : null,
 );
 const net = computed(() => (source.value ? netMonthly(source.value) : undefined));
 const { current } = useDisplayCurrency();
-const { mark, marking } = usePaydayMark();
+const { mark } = usePaydayMark(writes);
 const options = computed(() => paydayOptions(source.value, todayIso(), uiLocale.value));
 const days = computed(() => payDaysLabel(dto.value?.payDays ?? []));
 /** Only what has started and is not over can be ended today. */
@@ -128,27 +131,29 @@ function openSheet(inflow?: InflowDto) {
   sheetOpen.value = true;
 }
 
-async function end() {
-  if (!revealFirst() || !dto.value) return;
-  try {
-    await update(dto.value.id, { activeTo: todayIso() }, dto.value);
-  } catch (e) {
-    toast(() => t(errorKeyFor(e, 'income.source.failed')));
-  }
+function end() {
+  const seen = dto.value;
+  if (writes.busy.value || !seen || !revealFirst()) return;
+  void writes.run('end', () => update(seen.id, { activeTo: todayIso() }, seen), {
+    kind: 'source',
+    failed: (e) => toast(() => t(errorKeyFor(e, 'income.source.failed'))),
+  });
 }
 const deletion = useDeletionEnd('source', () =>
   router.replace({ path: '/plan', query: { tab: 'income' } }),
 );
 async function del(record: IncomeSourceDto) {
   if (inflowState.value !== 'ready' || inflows.value.length) return;
-  await deletion(() => remove(record), {
-    failed(e) {
-      if (question.askAgain(e)) return () => {};
-      const key = () => deleteErrorKeyFor(e, 'income.source.deleteFailed');
-      const said = toast(() => t(key()), staysFor(key()));
-      return () => toast.dismiss(said);
-    },
-  });
+  await writes.run('delete', () =>
+    deletion(() => remove(record), {
+      failed(e) {
+        if (question.askAgain(e)) return () => {};
+        const key = () => deleteErrorKeyFor(e, 'income.source.deleteFailed');
+        const said = toast(() => t(key()), staysFor(key()));
+        return () => toast.dismiss(said);
+      },
+    }),
+  );
 }
 </script>
 
@@ -214,6 +219,7 @@ async function del(record: IncomeSourceDto) {
       <Button
         variant="outline"
         class="min-h-9 pointer-coarse:min-h-11"
+        :disabled="writes.busy.value"
         data-testid="source-edit"
         @click="router.push(`/plan/income/${dto.id}/edit`)"
       >
@@ -223,7 +229,8 @@ async function del(record: IncomeSourceDto) {
         v-if="isCurrent"
         variant="outline"
         class="h-auto min-h-9 max-w-full whitespace-normal pointer-coarse:min-h-11"
-        :pending="ending"
+        :disabled="writes.busy.value"
+        :pending="writes.is('end')"
         :pending-label="t('pending.ending')"
         data-testid="source-end"
         @click="end"
@@ -236,7 +243,12 @@ async function del(record: IncomeSourceDto) {
       v-if="!dto.separate && (options.length || dto.paidThrough)"
       class="mt-4 border-t border-border pt-2"
     >
-      <PaydayActions :source="source" :row="dto" :inflows="loaded ? payments : undefined" />
+      <PaydayActions
+        :source="source"
+        :row="dto"
+        :inflows="loaded ? payments : undefined"
+        :writes="writes"
+      />
       <div
         v-if="dto.paidThrough"
         class="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground"
@@ -245,10 +257,11 @@ async function del(record: IncomeSourceDto) {
         <Button
           variant="ghost"
           class="min-h-11 text-accent-foreground"
-          :pending="marking"
+          :disabled="writes.busy.value"
+          :pending="writes.is('undo')"
           :pending-label="t('pending.undoing')"
           data-testid="payday-undo"
-          @click="mark(dto, null)"
+          @click="mark(dto, null, 'undo')"
         >
           {{ t('income.undoPay') }}
         </Button>
@@ -301,7 +314,8 @@ async function del(record: IncomeSourceDto) {
       <Button
         variant="destructive"
         class="h-auto min-h-11 max-w-full rounded-xl px-4 whitespace-normal"
-        :pending="removing"
+        :disabled="writes.busy.value"
+        :pending="writes.is('delete')"
         :pending-label="t('pending.deleting')"
         data-testid="source-delete"
         @click="question.ask(dto)"
@@ -320,7 +334,7 @@ async function del(record: IncomeSourceDto) {
       :cancel="t('income.source.cancel')"
       :names="['grossAmount']"
       destructive
-      :busy="removing"
+      :busy="writes.is('delete')"
       testid="source-delete"
       @confirm="del"
     />
