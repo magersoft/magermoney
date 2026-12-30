@@ -30,7 +30,10 @@ const menu = defineModel<boolean>('open', { default: false });
  * button stays; the forms of an account are screens of their own.
  */
 const FAB_PATHS = /^\/(accounts(\/(?!new$)[^/]+)?)?$/;
-const showFab = computed(() => FAB_PATHS.test(route.path));
+const budgetId = computed(() =>
+  route.name === 'budget' && typeof route.params.id === 'string' ? route.params.id : undefined,
+);
+const showFab = computed(() => !!budgetId.value || FAB_PATHS.test(route.path));
 </script>
 
 <template>
@@ -45,5 +48,9 @@ const showFab = computed(() => FAB_PATHS.test(route.path));
     +
   </Button>
 
-  <OperationSheet v-model:open="menu" />
+  <OperationSheet
+    v-model:open="menu"
+    :budget-id="budgetId"
+    :type="budgetId ? 'spend' : 'balance'"
+  />
 </template>

@@ -23,3 +23,4 @@ export { useSpends } from './application/use-spends';
 export { useDistribution } from './application/use-distribution';
 export { useStatement, useLastSpendAccount, useQuickSpend } from './application/use-quick-spend';
 export { wayOn, seenOf } from './application/spend-on-account';
+export { usePendingDebit } from './application/waiting-spends';

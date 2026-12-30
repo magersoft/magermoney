@@ -9,6 +9,7 @@ export type WriteKind =
   | 'budget'
   | 'currency'
   | 'expense'
+  | 'spend'
   | 'goal'
   | 'inflow'
   | 'month'
@@ -29,6 +30,7 @@ const KINDS: [RegExp, WriteKind][] = [
   [/^\/assets/, 'asset'],
   [/^\/budgets/, 'budget'],
   [/^\/expenses/, 'expense'],
+  [/^\/spends/, 'spend'],
   [/^\/goals/, 'goal'],
   [/^\/income-sources/, 'source'],
   [/^\/inflows/, 'inflow'],

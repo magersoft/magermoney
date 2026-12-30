@@ -48,8 +48,10 @@ const passUntilSaid = async (page: Page, text: string) => {
     await pass(page, 1000);
   await expectOnlyToast(page, text);
 };
-const count = async (person: Person, list: string) =>
-  ((await (await person.api('GET', list)).json()) as unknown[]).length;
+const count = async (person: Person, list: string) => {
+  const body = await (await person.api('GET', list)).json();
+  return (list === '/spends' ? body.items : body).length;
+};
 
 interface Way {
   what: string;
@@ -86,18 +88,18 @@ const balance: Way = {
     await amount(page).fill('10');
   },
 };
-const expense: Way = {
-  what: 'an expense, on a sheet of its own',
-  kind: 'Расход',
-  to: '/expenses',
+const purchase: Way = {
+  what: 'a purchase on its sheet',
+  kind: 'Трата',
+  to: '/spends',
+  queue: true,
   button: confirm,
   async fill(page) {
     await page.goto('/');
     await page.getByTestId('quick-add').click();
-    await page.getByTestId('segment-expense').click();
-    await field(page, 'expense-name').fill('Alpha');
-    await field(page, 'expense-category').fill('Beta');
+    await page.getByTestId('segment-spend').click();
     await amount(page).fill('10');
+    await expect(page.getByTestId('spend-result')).toBeVisible();
   },
 };
 const month: Way = {
@@ -111,7 +113,7 @@ const month: Way = {
     await expect(page.getByTestId('close-submit')).toBeEnabled();
   },
 };
-const WAYS = [goal, balance, expense, month];
+const WAYS = [goal, balance, purchase, month];
 
 /** The server does what it is asked for and says nothing until it is let, unless `arrives` is false. */
 async function silence(page: Page, url: string, { arrives = true } = {}) {
@@ -302,18 +304,20 @@ test('a sheet that was closed takes the words away, and the outcome is told all 
   person,
   environment,
 }) => {
-  const { server, save, rows } = await begin({ page, person, api: environment.api }, expense);
+  const { server, save, rows } = await begin({ page, person, api: environment.api }, purchase);
   await pass(page, TOLD + 1000);
   await expect(toasts(page)).toContainText(WAITING);
   await page.keyboard.press('Escape');
   await expect(save).toHaveCount(0);
   await expect(page.getByText(WAITING)).toHaveCount(0);
   await pass(page, LET_GO - TOLD);
-  // There is no form to try again on.
-  await expect(toasts(page)).toContainText('Расход: сервер не ответил');
+  // The queued write still owns its original key after the sheet has left.
   await expect(toasts(page)).not.toContainText('ещё раз');
+  server.hear();
   server.answer();
-  await expectOnlyToast(page, `Расход: ${LATE_SAVED}`);
+  await pass(page, 5000);
+  await expect.poll(server.sent).toBe(2);
+  expect(server.keys.size).toBe(1);
   expect(await rows()).toBe(1);
 });
 

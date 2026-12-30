@@ -1,3 +1,4 @@
+import { computed } from 'vue';
 import { useMutationState } from '@tanstack/vue-query';
 import type { CreateSpendInput } from '@magermoney/contracts';
 import type { WrittenVars } from '@/shared/api/written';
@@ -39,3 +40,13 @@ export const useWaitingSpends = () =>
       };
     },
   });
+
+/** The account list carries a local debit before its price is confirmed. */
+export function usePendingDebit() {
+  const waiting = useWaitingSpends();
+  return computed(() => {
+    const debits = waiting.value.filter((row) => row.input.way === 'debit');
+    if (debits.some((row) => row.accountAmount === null)) return 'unpriced';
+    return debits.length ? 'approx' : undefined;
+  });
+}

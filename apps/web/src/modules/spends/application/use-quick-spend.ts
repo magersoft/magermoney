@@ -100,7 +100,18 @@ export function useQuickSpend() {
   const api = sendAs(client, owner());
   registerSpendMutations(qc, client, owner);
   const m = useMutation<SpendDto, Error, CreateSpendVars>({ mutationKey: CREATE_SPEND_KEY });
-  const intent = useIntent<CreateSpendInput>('spend');
+  const intent = useIntent<CreateSpendInput>(
+    'spend',
+    ({ amount, currency, budgetId, accountId, way, note, spentOn }) => ({
+      amount,
+      currency,
+      budgetId,
+      accountId,
+      way,
+      note,
+      spentOn,
+    }),
+  );
   const create = (typed: CreateSpendInput, accountAmount: string | null) =>
     intent.send(typed, (idempotencyKey, input) =>
       answeredOrParked(

@@ -9,6 +9,7 @@
  * not be priced stays with the total.
  */
 import { computed } from 'vue';
+import { usePendingDebit } from '@/modules/spends';
 import { useI18n } from 'vue-i18n';
 import {
   AmountLockup,
@@ -37,6 +38,7 @@ const { capital, assets, owed, onAccounts, since } = defineProps<{
   since: SinceClose | null;
 }>();
 
+const debit = usePendingDebit();
 const { t, locale } = useI18n();
 const { tabOnly } = usePrivacy();
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -86,14 +88,23 @@ const debts = computed(() =>
     <!-- The end of this row is kept for the button that hides the amounts: 44 px, whatever the text size. -->
     <div class="relative -my-2.5">
       <h2 class="flex min-h-11 items-center pe-[44px] text-base font-medium">
-        {{ t('dashboard.capital.total') }}
+        {{ t('dashboard.capital.total')
+        }}<span
+          v-if="!amountsHidden() && debit === 'approx'"
+          class="ms-2 text-sm text-muted-foreground"
+          >{{ t('dashboard.approx') }}</span
+        >
       </h2>
       <AmountsToggle
         class="absolute -end-3 top-1/2 -translate-y-1/2"
         data-testid="home-hide-amounts"
       />
     </div>
+    <p v-if="!amountsHidden() && debit === 'unpriced'" class="text-sm">
+      {{ t('dashboard.waitingPrice') }}
+    </p>
     <HeroAmount
+      v-else
       data-testid="capital-total"
       class="[--hero-size:3.5rem] lg:[--hero-size:4.25rem]"
       :amount="capital.total.toString()"
@@ -110,7 +121,7 @@ const debts = computed(() =>
       So the day has a line of its own only where the reasons take one.
     -->
     <p
-      v-if="since"
+      v-if="since && debit !== 'unpriced'"
       class="flex min-h-10 flex-wrap content-start gap-x-3.5 text-sm"
       data-testid="dash-since"
     >

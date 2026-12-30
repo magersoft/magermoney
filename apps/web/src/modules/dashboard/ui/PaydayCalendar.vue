@@ -11,6 +11,7 @@
  * to give them one, because the list looks complete without them.
  */
 import { computed, onScopeDispose, ref, useId, useTemplateRef } from 'vue';
+import { usePendingDebit } from '@/modules/spends';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { usePreferredReducedMotion } from '@vueuse/core';
@@ -72,6 +73,7 @@ const {
   categories: ReadonlyMap<string, string>;
 }>();
 
+const debit = usePendingDebit();
 const { t, locale } = useI18n();
 const amountLocale = computed(() => locale.value as AmountLocale);
 const dateLocale = computed(() => locale.value as DateLocale);
@@ -267,10 +269,13 @@ defineExpose({
           }}
         </h2>
         <span
-          v-if="figure"
+          v-if="figure && debit !== 'unpriced'"
           class="flex flex-wrap items-baseline gap-x-1.5"
           :data-testid="figure.debt ? 'dash-debt' : 'dash-daily'"
         >
+          <span v-if="!amountsHidden() && debit === 'approx'" class="text-sm">{{
+            t('dashboard.approx')
+          }}</span>
           <span v-if="figure.tiny" class="text-sm">{{ t('dashboard.payday.tinyDebt') }}</span>
           <HeroAmount
             inline

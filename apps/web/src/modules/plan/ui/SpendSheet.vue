@@ -27,7 +27,9 @@ import { isPendingId } from '@/shared/api/pending-ids';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { useToday } from '@/shared/dates/today';
 
-import { useRecorded, useWriteHold } from '@/shared/forms';
+import { useEarlyTap } from '@/shared/layout/double-tap';
+import { SavedBeforeError } from '@/shared/api/idempotency';
+import { SavedBefore, useRecorded, useWriteHold } from '@/shared/forms';
 import { usePurchaseWords } from './purchase-words';
 
 const props = defineProps<{
@@ -44,6 +46,12 @@ const emit = defineEmits<{
   saved: [id?: string];
 }>();
 const { t, locale } = usePurchaseWords();
+const { shown: opened, early } = useEarlyTap();
+const previous = shallowRef<SavedBeforeError>();
+function openSaved() {
+  emit('saved', props.refused?.id);
+  emit('update:open', false);
+}
 const accounts = useAccounts();
 const budgets = useBudgets();
 const expenses = useExpenses();
@@ -53,7 +61,7 @@ const today = useToday();
 const online = useOnline();
 const { money, needsCode } = useAccountMoney();
 const purchase = useQuickSpend();
-const hold = useWriteHold('record', () => props.open);
+const hold = useWriteHold('spend', () => props.open);
 const written = useRecorded(hold.told);
 const active = computed(() => accounts.accounts.value.filter((a) => !a.archivedAt));
 const suggested = useLastSpendAccount(active);
@@ -196,6 +204,7 @@ useSheetStart(
   () => props.open,
   () => {
     hold.opened();
+    previous.value = undefined;
     const d = props.draft;
     purchase.fresh(props.refused?.key);
     selected.value = d?.accountId ?? '';
@@ -267,6 +276,10 @@ async function submit() {
   } catch (e) {
     release();
     if (hold.leftWith(e)) return;
+    if (e instanceof SavedBeforeError) {
+      previous.value = e;
+      return;
+    }
     if (isUnanswered(e) || !(e instanceof ApiError)) {
       retry.value = input;
       error.value = 'lost';
@@ -314,7 +327,8 @@ async function submit() {
     :busy-label="t('pending.recording')"
     :waits="!accounts.isLoaded.value || !budgets.isLoaded.value"
     data-testid="spend-form"
-    @update:open="emit('update:open', $event)"
+    @shown="opened"
+    @update:open="!early() && emit('update:open', $event)"
     @update:type="emit('update:type', $event)"
     @update:amount="typeAmount"
     @amount-invalid-change="invalid = $event"
@@ -390,6 +404,12 @@ async function submit() {
         {{ t('purchase.past') }}
       </p>
     </template>
+    <SavedBefore
+      :failure="previous"
+      :to="() => '/accounts/' + accountId"
+      @open="openSaved"
+      @another="submit"
+    />
   </QuickActionSheet>
   <RecordBalanceSheet v-if="correcting" v-model:open="correcting" :account-id="accountId" />
 </template>

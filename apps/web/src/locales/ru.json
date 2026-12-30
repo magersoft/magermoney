@@ -178,6 +178,8 @@
     "goals": "Цели"
   },
   "dashboard": {
+    "approx": "Примерно",
+    "waitingPrice": "Сумма уточнится после подключения.",
     "title": "Главная",
     "greeting": {
       "named": "Привет, {name}",
@@ -1642,6 +1644,7 @@
       "balance": "Остаток",
       "budget": "Бюджет",
       "currency": "Валюта",
+      "spend": "Трата",
       "expense": "Расход",
       "goal": "Цель",
       "inflow": "Поступление",

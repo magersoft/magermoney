@@ -178,6 +178,8 @@
     "goals": "Goals"
   },
   "dashboard": {
+    "approx": "About",
+    "waitingPrice": "The amount will update when you reconnect.",
     "title": "Home",
     "greeting": {
       "named": "Hi, {name}",
@@ -1642,6 +1644,7 @@
       "balance": "Balance",
       "budget": "Budget",
       "currency": "Currency",
+      "spend": "Purchase",
       "expense": "Expense",
       "goal": "Goal",
       "inflow": "Inflow",

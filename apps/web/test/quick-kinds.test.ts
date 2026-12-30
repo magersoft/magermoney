@@ -1,3 +1,5 @@
+import { bindAmountPrivacy } from '@magermoney/ui';
+import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
@@ -102,6 +104,50 @@ describe('what is typed into each kind', () => {
     );
   });
 
+  it('hides a purchase, the projected balance and the note together', async () => {
+    await go('spend');
+    await field('spend-account').setValue(USD);
+    await reread(ACCOUNTS.map((a) => ({ ...a, balance: '1000000' })));
+    await amount().setValue('367890');
+    await body().get('[data-testid="spend-note"] :is(textarea,input)').setValue('991237');
+    expect(body().get('[data-testid="spend-result"]').text()).toMatch(/632.110/);
+    const ask = vi.fn();
+    const restore = bindAmountPrivacy({
+      hidden: () => true,
+      label: () => 'Скрыто',
+      reveal: () => 'Показать',
+      ask,
+    });
+    try {
+      await flushPromises();
+      expect(leaks(document, ['367890', '632110', '991237'])).toEqual([]);
+      await press();
+      expect(ask).toHaveBeenCalled();
+      expect(writes).toEqual([]);
+    } finally {
+      restore();
+    }
+  });
+  it('a stale touch cannot close the purchase that just appeared', async () => {
+    await go('spend');
+    const close = body().get('[data-slot="quick-action-close"]');
+    await close.trigger('pointerdown');
+    await close.trigger('click');
+    await flushPromises();
+    expect(body().find('[data-testid="spend-form"]').exists()).toBe(true);
+    await close.trigger('keydown', { key: 'Enter' });
+    await close.trigger('click');
+    await flushPromises();
+    expect(wrapper.props('open')).toBe(false);
+  });
+  it('honours the last active purchase account and excludes archived ones', async () => {
+    queryClient.setQueryData(['accounts', 'last-spend-account'], EUR);
+    await go('spend');
+    expect(field('spend-account').element.value).toBe(EUR);
+    await reread(archived(EUR));
+    expect(field('spend-account').element.value).toBe(USD);
+    expect(field('spend-account').text()).not.toContain('Euros');
+  });
   it('is kept while the sheet is open, each kind its own', async () => {
     await body().get(`[data-testid="balance-pick-${EUR}"]`).trigger('click');
     await amount().setValue('700');
