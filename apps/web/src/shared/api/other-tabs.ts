@@ -4,6 +4,7 @@ import type { PersistedClient, Persister } from '@tanstack/query-persist-client-
 import { caught } from '../errors/caught';
 import { answerVersions, mergeAnswers } from './answer-cache';
 import { CACHE_OWNER_KEY } from './cache-owner';
+import { StorageTimeoutError } from './financial-storage';
 import { PENDING_IDS_KEY } from './pending-ids';
 import { withinQueueDeadline, type QueueWatchdog, type TabsAround, type TabSignals } from './tabs';
 import { ownerOf, retryOf, UNSAVED_KEY, type UnsavedWrite } from './unsaved-writes';
@@ -616,7 +617,15 @@ export function sharedWithOtherTabs(
       if (protectedSnapshot) return;
       // Retry the read, never the claim. An unknown set of live tabs is
       // not an empty set. With locks the next queue turn checks again.
-      restored = await read(source);
+      try {
+        restored = await read(source);
+      } catch (error) {
+        // A transaction in another window can delay both reads. Give only
+        // a silent fallback one last interval on a fresh connection.
+        if (!(error instanceof StorageTimeoutError) || protectedSnapshot) throw error;
+        watch.finalRead = true;
+        restored = await read(source);
+      }
       if (tab && restored) restored = withWrites(restored, []);
     }
     // A late event must never re-enable this client. Retry creates a new one.

@@ -31,7 +31,7 @@ it.each([false, true])(
       onsuccess: () => {},
       result: { transaction: () => ({ objectStore: () => ({ get: () => read }) }), close: vi.fn() },
     };
-    const open = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(retry);
+    const open = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(retry).mockReturnValue({});
     vi.stubGlobal('indexedDB', { open });
     const client = new QueryClient();
     const device = createPersister();
@@ -48,7 +48,8 @@ it.each([false, true])(
       await vi.advanceTimersByTimeAsync(0);
       read.onsuccess();
     }
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(open).toHaveBeenCalledTimes(stuck ? 3 : 2);
     expect(ready).toHaveBeenCalledOnce();
     await restored;
     expect(remove).not.toHaveBeenCalled();
@@ -226,8 +227,48 @@ it.each(['storage', 'queue'])('distinguishes a silent %s at startup', async (ste
   const failure = expect(device.restoreClient()).rejects.toMatchObject({
     name: step === 'queue' ? 'QueueTimeoutError' : 'StorageTimeoutError',
   });
-  await vi.advanceTimersByTimeAsync(5500);
+  await vi.advanceTimersByTimeAsync(tab ? 5500 : 7500);
   await failure;
-  expect(open).toHaveBeenCalledTimes(tab ? 0 : 2);
+  expect(open).toHaveBeenCalledTimes(tab ? 0 : 3);
   tab?.close();
 });
+
+it.each([false, true])(
+  'gives the last open and read one shared window (read stalls: %s)',
+  async (stuck) => {
+    vi.useFakeTimers();
+    const raw = snapshot();
+    const read = { onsuccess: () => {}, result: raw };
+    const transaction = vi.fn(() => ({ objectStore: () => ({ get: () => read }) }));
+    const requests = Array.from({ length: 3 }, () => ({
+      onsuccess: () => {},
+      result: { transaction, close: vi.fn() },
+    }));
+    let next = 0;
+    const open = vi.fn(() => requests[next++]);
+    vi.stubGlobal('indexedDB', { open });
+    const device = createPersister();
+    const client = new QueryClient();
+    const ready = vi.fn();
+    const restored = persistQueryClientRestore(persistOptions(client, device)).then(ready);
+    await vi.advanceTimersByTimeAsync(5700);
+    expect(open).toHaveBeenCalledTimes(3);
+    for (const request of requests) request.onsuccess();
+    await vi.advanceTimersByTimeAsync(1799);
+    expect(ready).not.toHaveBeenCalled();
+    if (!stuck) read.onsuccess();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
+    await restored;
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledWith('keyval', 'readonly');
+    for (const request of requests) expect(request.result.close).toHaveBeenCalledOnce();
+    if (stuck) read.onsuccess();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(open).toHaveBeenCalledTimes(3);
+    expect(device.shared.lastSaveSucceeded()).toBe(!stuck);
+    expect(client.getMutationCache().getAll()).toHaveLength(stuck ? 0 : 1);
+    expect(unsavedWrites(client).map((w) => w.id)).toEqual(stuck ? [] : ['refusal']);
+    client.clear();
+  },
+);

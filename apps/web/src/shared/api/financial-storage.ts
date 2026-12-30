@@ -1,7 +1,7 @@
 import { promisifyRequest } from 'idb-keyval';
 import { withinQueueDeadline, type QueueWatchdog } from './tabs';
 
-class StorageTimeoutError extends Error {
+export class StorageTimeoutError extends Error {
   override name = 'StorageTimeoutError';
 }
 
@@ -36,7 +36,7 @@ export function financialStorage<T>(
   const operation = promisifyRequest<IDBDatabase>(request).then((db) => {
     try {
       if (expired) throw new Error('Late database connection');
-      watch.progress();
+      if (!watch.finalRead) watch.progress();
       transaction = db.transaction('keyval', mode);
       return run(transaction.objectStore('keyval'));
     } finally {

@@ -21,7 +21,11 @@ for (const failure of ['stall', 'denied'] as const) {
       };
     }, failure);
     await page.goto('/sign-in');
-    await expect(page.locator('html')).toHaveAttribute('data-opening', '2', { timeout: 6000 });
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-opening',
+      failure === 'stall' ? '3' : '2',
+      { timeout: 6000 },
+    );
     const english = failure === 'denied';
     const warning = page.getByRole('alert');
     await expect(warning).toBeVisible({ timeout: 6000 });
@@ -57,11 +61,13 @@ for (const failure of ['stall', 'denied'] as const) {
   });
 }
 
-for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
+for (const step of ['open', 'two opens', 'commit', 'locks', 'connection'] as const) {
   const title =
     step === 'connection'
       ? 'two failed opens preserve the snapshot and retry sends the parked write once'
-      : `a late ${step} cannot reclaim a write after recovery`;
+      : step === 'two opens'
+        ? 'two late opens cannot reclaim a write after the last read recovers'
+        : `a late ${step} cannot reclaim a write after recovery`;
   test(title, async ({ context, page, person, environment, whileOffline }) => {
     const account = await person.createAccount('Startup');
     const path = '/accounts/' + account.id;
@@ -172,7 +178,7 @@ for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
       // The button reloads the document. Read IndexedDB in the new page.
       await expect(record).toBeVisible({ timeout: 8000 });
       await expect.poll(counts).toEqual([0, 1]);
-    } else if (step !== 'open') {
+    } else if (step !== 'open' && step !== 'two opens') {
       await page.addInitScript((step) => {
         if (sessionStorage.getItem('interrupted')) return;
         sessionStorage.setItem('interrupted', 'true');
@@ -250,35 +256,39 @@ for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
       await expect(record).toHaveCount(0);
       await retry.click();
     } else {
-      await page.addInitScript(() => {
-        // WebKit collects an unreferenced wrapper together with the patch on it.
-        Object.defineProperty(window, 'indexedDB', { value: indexedDB });
-        const open = indexedDB.open.bind(indexedDB);
-        let held = sessionStorage.getItem('held') === 'true';
-        indexedDB.open = (name, version) => {
-          const request = open(name, version);
-          if (name === 'keyval-store' && !held) {
-            held = true;
-            sessionStorage.setItem('held', 'true');
-            request.addEventListener(
-              'success',
-              (event) => {
-                event.stopImmediatePropagation();
-                document.addEventListener(
-                  'release-open',
-                  () => {
-                    request.dispatchEvent(new Event('success'));
-                    document.documentElement.dataset.released = 'true';
-                  },
-                  { once: true },
-                );
-              },
-              { once: true },
-            );
-          }
-          return request;
-        };
-      });
+      await page.addInitScript(
+        (count) => {
+          // WebKit collects an unreferenced wrapper together with the patch on it.
+          Object.defineProperty(window, 'indexedDB', { value: indexedDB });
+          const open = indexedDB.open.bind(indexedDB);
+          let held = Number(sessionStorage.getItem('held'));
+          indexedDB.open = (name, version) => {
+            const request = open(name, version);
+            if (name === 'keyval-store' && held < count) {
+              sessionStorage.setItem('held', String(++held));
+              request.addEventListener(
+                'success',
+                (event) => {
+                  event.stopImmediatePropagation();
+                  document.addEventListener(
+                    'release-open',
+                    () => {
+                      request.dispatchEvent(new Event('success'));
+                      document.documentElement.dataset.released = String(
+                        Number(document.documentElement.dataset.released ?? 0) + 1,
+                      );
+                    },
+                    { once: true },
+                  );
+                },
+                { once: true },
+              );
+            }
+            return request;
+          };
+        },
+        step === 'open' ? 1 : 2,
+      );
       await page.goto(path);
       await expect(record).toBeVisible({ timeout: 8000 });
       await expect(notice).toBeVisible();
@@ -286,7 +296,10 @@ for (const step of ['open', 'commit', 'locks', 'connection'] as const) {
       expect(await rows()).toBe(initial + 1);
       expect(await posts()).toBe(2);
       await page.evaluate(() => document.dispatchEvent(new Event('release-open')));
-      await expect(page.locator('html')).toHaveAttribute('data-released', 'true');
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-released',
+        step === 'open' ? '1' : '2',
+      );
       await expect.poll(counts).toEqual([0, 1]);
       await page.reload();
     }

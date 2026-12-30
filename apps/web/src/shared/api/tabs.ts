@@ -32,6 +32,8 @@ export interface TabsAround {
 
 export interface QueueWatchdog {
   progress(): void;
+  /** The last read shares a single interval with its open. */
+  finalRead?: boolean;
   /** An open, read or abortable claim can be retried before the hard stop. */
   onStall?: () => void;
 }

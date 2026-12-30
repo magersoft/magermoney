@@ -117,8 +117,8 @@ new deadline.
 One watchdog measures inactivity from the first Web Locks query. Listing
 tabs, opening a connection, reading the snapshot (including the read inside
 the claim) and confirming the claim each restart it. A healthy sequence
-can take more than five seconds. There are finitely many steps and at most
-one fallback read. Network, visibility and peer signals cannot extend startup.
+can take more than five seconds. There are finitely many steps. Network,
+visibility and peer signals cannot extend startup.
 
 The first timer firing always leaves a single 500 ms window for pending
 events. The timer can run before a ready response even after a short pause.
@@ -129,6 +129,12 @@ We do not infer sleep from the wall clock. Only progress grants another window.
   a claim, retry the read only if abort succeeds. If commit has already
   started, wait the remaining three seconds without an extra window.
   Silence leaves the outcome unknown.
+- Only a timeout of the fallback read allows one final read on a new
+  connection. A transaction in another window can hold up both reads for
+  more than five seconds. The final open and read share one interval
+  (two seconds plus the 500 ms window), so even a late open cannot buy
+  another interval. Neither fallback retries a claim. With Web Locks
+  the next queue turn checks ownership before replay as usual.
 - For the list of tabs the timer first fires after five seconds. If its
   window closes without an answer, or a commit remains unconfirmed at the
   final deadline, retire the client. A late result cannot start a claim,
@@ -139,7 +145,7 @@ turn. An unanswered lookup releases the queue lock without assuming any
 holder closed. Signals received during that turn coalesce into one check
 after unlock. A timeout alone never schedules another turn.
 
-At the limit, after two failed reads, or if conversion or hydration fails,
+At the limit, after the last failed read, or if conversion or hydration fails,
 protect the disk from the empty or incomplete client. TanStack never sees
 the timeout. Keep the session gate closed, stop taking turns and release
 this window's locks. A peer can then recover from the committed snapshot.
