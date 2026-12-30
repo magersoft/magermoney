@@ -66,6 +66,7 @@ export function useSheetRoom(
   const tight = ref(false);
   let release: (() => void) | undefined;
   let toShow = false;
+  let rowSpace = 0;
   /** How far down the toasts reach, as `lookAtToasts` last saw it. */
   let edge = 0;
 
@@ -117,7 +118,10 @@ export function useSheetRoom(
     // A row needs only its input to fit above the total and the actions.
     const bottom = footer?.offsetHeight ?? 0;
     whole.value = rowAmounts ? limit - bottom < 4 * rem : bottom > limit * BUTTON_SHARE;
-    if (!moved) return;
+    // A warning can grow below a focused amount without the keyboard moving.
+    const resized = rowAmounts && rowSpace !== limit - bottom;
+    rowSpace = limit - bottom;
+    if (!moved && !(resized && covered && document.activeElement?.matches('input'))) return;
     toShow = true;
     /* Two frames: the first is the motion's, the second has the layout it left. */
     requestAnimationFrame(() => requestAnimationFrame(() => showField()));

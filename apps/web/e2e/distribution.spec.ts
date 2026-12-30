@@ -339,6 +339,13 @@ test('the rows and the action fit over a keyboard with twice the text size', asy
   const box = await save(page).boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(395);
   expect(await sheet(page).evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+  await expect
+    .poll(async () => {
+      const input = await field(page).boundingBox();
+      const total = await rest(page).boundingBox();
+      return !!input && !!total && input.y >= 0 && input.y + input.height <= total.y + 1;
+    })
+    .toBe(true);
   const name = await choose(page).boundingBox();
   const value = await field(page).boundingBox();
   expect(name!.y + name!.height).toBeLessThanOrEqual(value!.y + 1);
@@ -352,6 +359,7 @@ test('a budget without a rate cannot take part, the remaining rows still split e
   environment,
 }) => {
   const model = await setup(person, environment.api);
+  await person.api('POST', '/me/currencies', { code: 'GEL' });
   await model.add('Поездки', 'GEL');
   await page.route('**/rates?date=*', (route) =>
     route.fulfill({
