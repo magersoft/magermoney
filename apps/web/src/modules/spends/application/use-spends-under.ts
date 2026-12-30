@@ -5,7 +5,7 @@ import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
 import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi } from '../infrastructure/spends-api';
-import { listedSpend, spendKey, spendsUnderKey } from './spend-lists';
+import { fresherSpends, listedSpend, spendKey, spendsUnderKey } from './spend-lists';
 
 /** Whether the server may have any: an answer of the accounts that does not say may hide some. */
 function useSome() {
@@ -22,8 +22,15 @@ function useSome() {
 /**
  * Every Spend of one Budget, or of none (`NO_BUDGET`), whatever its day is. Undefined
  * until the list is here; without a Spend on any Account it is empty, and not asked for.
+ *
+ * Where the last reading was refused, what a fresher list of the last weeks has is taken
+ * from there: the page of a Budget would have less in it than the tab it was opened from.
  */
-export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
+export function useSpendsUnder(
+  budgetId: MaybeRefOrGetter<string>,
+  /** Whether anybody needs it now. */
+  needed: () => boolean = () => true,
+): {
   spends: ComputedRef<SpendDto[] | undefined>;
   /** It is on its way, and the server has not been silent for too long. */
   isLoading: ComputedRef<boolean>;
@@ -40,24 +47,29 @@ export function useSpendsUnder(budgetId: MaybeRefOrGetter<string>): {
       return {
         queryKey: spendsUnderKey(id),
         queryFn: () => api.all({ budgetId: id }, sure.value),
-        enabled: some.value,
+        enabled: some.value && needed(),
       };
     }),
   );
   return {
     spends: computed(() => {
       if (!isLoaded.value) return undefined;
-      return some.value ? query.data.value : [];
+      if (!some.value) return [];
+      const list = query.data.value;
+      return list && query.isError.value
+        ? fresherSpends(client, toValue(budgetId), list, query.dataUpdatedAt.value)
+        : list;
     }),
     isLoading: computed(
       () =>
         (isLoading.value && !isLateAt(client, ACCOUNTS_KEY)) ||
         (some.value &&
+          needed() &&
           query.isPending.value &&
           query.fetchStatus.value !== 'paused' &&
           !isLateAt(client, key())),
     ),
-    keys: () => [ACCOUNTS_KEY, ...(some.value ? [key()] : [])],
+    keys: () => [ACCOUNTS_KEY, ...(some.value && needed() ? [key()] : [])],
   };
 }
 

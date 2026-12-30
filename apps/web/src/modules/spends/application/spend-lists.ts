@@ -60,6 +60,32 @@ export function dropSpend(client: QueryClient, id: string): void {
     client.setQueryData<SpendDto[]>(queryKey, (list) => list?.filter((s) => s.id !== id));
 }
 
+/**
+ * The Spends under one Budget, or none, as the freshest list of the last weeks has them:
+ * its own part from there, and what is older than it from `list`, which was read `at`.
+ */
+export function fresherSpends(
+  client: QueryClient,
+  budgetId: string,
+  list: SpendDto[],
+  at: number,
+): SpendDto[] {
+  const [freshest] = lists(client)
+    .filter(({ queryKey, state }) => {
+      const asked = queryKey[2] as SpendsSince | SpendsUnder;
+      return 'from' in asked && state.status === 'success' && state.dataUpdatedAt > at;
+    })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+  if (!freshest) return list;
+  const since = freshest.queryKey[2] as SpendsSince;
+  const recent = freshest.state.data as SpendDto[];
+  const has = new Set(recent.map((s) => s.id));
+  return [
+    ...recent.filter((s) => holds({ budgetId }, s)),
+    ...list.filter((s) => !has.has(s.id) && !holds(since, s)),
+  ].sort(newestFirst);
+}
+
 /** One that some list has, with when that list was read. */
 export function listedSpend(client: QueryClient, id: string) {
   for (const { state } of lists(client)) {

@@ -1,7 +1,9 @@
 import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import BudgetPage from '../src/modules/plan/ui/BudgetPage.vue';
+import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
 import LooseSpendsPage from '../src/modules/plan/ui/LooseSpendsPage.vue';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { amountsSwitch, settled, stillClock, wholePage } from './fixtures/hidden-amounts.js';
@@ -37,7 +39,11 @@ const rows = (id: string) =>
     .findAll('[data-testid^="spend-row-"]')
     .map((r) => r.attributes('data-testid')!.slice('spend-row-'.length));
 
-async function open(id: string, over: Parameters<typeof budgetWorld>[0] = {}) {
+async function open(
+  id: string,
+  over: Parameters<typeof budgetWorld>[0] = {},
+  client?: QueryClient,
+) {
   const { now, fetch } = budgetWorld(over);
   const loose = id === 'none';
   const { wrapper, router } = await mountAt(
@@ -46,6 +52,7 @@ async function open(id: string, over: Parameters<typeof budgetWorld>[0] = {}) {
     fetch,
     {},
     true,
+    client,
   );
   await settled();
   await settled();
@@ -140,6 +147,39 @@ describe('BudgetPage', () => {
     await settled();
     await settled();
     expect(said('budget-left')).toContain('€136,23');
+  });
+
+  it('goes by the fresher Spends of the tab when its own list was not read again', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const old = spendDto(7, { budgetId: OUT, spentOn: '2026-10-05', amount: '9' });
+    const first = await open(OUT, { spends: [...SPENDS, old] }, client);
+    expect(said('budget-left')).toContain('€136,23');
+    first.wrapper.unmount();
+    /* Another phone: one Spend more, and one of the two of before is gone. */
+    const spends = [
+      ...SPENDS.filter((s) => s.id !== spendId(4)),
+      spendDto(8, { budgetId: OUT, amount: '44', spentOn: '2026-12-30' }),
+      old,
+    ];
+    stillClock(new Date('2026-12-30T12:01:00.000Z'));
+    const { fetch } = budgetWorld({ spends });
+    const tab = await mountAt(BudgetsSegment, '/plan?tab=budgets', fetch, {}, false, client);
+    await settled();
+    await settled();
+    expect(said(`budget-row-${OUT}`)).toContain('€216,73');
+    tab.wrapper.unmount();
+    await open(
+      OUT,
+      {
+        spends,
+        own: (path, _, q) => (path === '/spends' && q.get('budgetId') ? broken() : undefined),
+      },
+      client,
+    );
+    expect(said('budget-left')).toContain('€216,73');
+    expect(rows('spends-now')).toEqual([spendId(8), spendId(1)]);
+    expect(rows('spends-past')).toEqual([old.id]);
+    expect(said('budget-page')).toContain('Не удалось обновить');
   });
 
   it('says that there is no such Budget', async () => {
