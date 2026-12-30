@@ -192,3 +192,39 @@ it('offers a retry at nine seconds when neither cache read settles offline', asy
   expect(response.status).toBe(503);
   expect(await response.text()).toMatch(/Повторить|Retry/);
 });
+
+it.each([
+  ['js', 'text/html; charset=utf-8'],
+  ['js', 'text/css'],
+  ['js', 'application/json'],
+  ['js', 'text/javascript-other'],
+  ['css', 'text/html'],
+  ['css', 'text/javascript'],
+  ['css', 'text/plain'],
+  ['css', ''],
+])('keeps waiting for slow %s when the network returns %s with 200', async (ext, type) => {
+  read.mockImplementation(() => slow(3200));
+  const wrong = new Response('wrong', { headers: { 'Content-Type': type } });
+  network.mockResolvedValue(wrong);
+  const request = new Request(new URL('assets/main.' + ext, index));
+  const reply = serveShell(request, false);
+  await vi.advanceTimersByTimeAsync(3200);
+  expect(await (await reply).text()).toBe('local');
+  expect(network).toHaveBeenCalledWith(request, expect.objectContaining({ cache: 'no-store' }));
+  expect(wrong.bodyUsed).toBe(false);
+  expect(vi.getTimerCount()).toBe(1); // The second cache read alone is still pending.
+});
+
+it.each([
+  ['js', 'text/javascript'],
+  ['js', 'Application/JavaScript; charset=utf-8'],
+  ['mjs', 'application/ecmascript'],
+  ['css', 'text/css; charset=UTF-8'],
+  ['woff2', 'font/woff2'],
+])('uses a matching network response for %s (%s)', async (ext, type) => {
+  read.mockResolvedValue(undefined);
+  network.mockResolvedValue(new Response('online', { headers: { 'Content-Type': type } }));
+  const reply = serveShell(new URL('assets/main.' + ext, index).href, false);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await (await reply).text()).toBe('online');
+});
