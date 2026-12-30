@@ -46,6 +46,7 @@ import { chargeIcon } from './charge-icon';
 const {
   payday,
   spending,
+  hasAccounts,
   inflows,
   missingInVessel,
   snapshots,
@@ -63,6 +64,7 @@ const {
   sourceRows: IncomeSourceDto[];
   payday: Payday | null;
   spending: DashboardModel['spending'];
+  hasAccounts: boolean;
   days: CalendarDay[];
   undated: number;
   hasOutgo: boolean;
@@ -79,14 +81,18 @@ const figure = computed(() => {
   if (!payday?.days || !count || missingRate) return null;
   if (amountsHidden()) return { debt: false, amount: '0', balance: '0' };
   if (!total) return null;
-  const debt = total.isNegative();
-  const balance = total.round().toString();
+  const debt = total.isNegative() && !total.isZero();
+  const rounded = total.round();
+  if (debt && rounded.isZero())
+    return { debt, tiny: true, amount: `1e-${total.currency.scale}`, balance: '0' };
+  const balance = rounded.toString();
   return { debt, balance, amount: debt ? balance : perDay(total, payday.days).toString() };
 });
 const destination = computed(() => {
   const { count, oldestId, stale, missingRate } = spending;
+  if (!hasAccounts) return { name: 'account-new' };
   if (missingRate) return { name: 'rates' };
-  return oldestId && (count === 1 || stale)
+  return oldestId && (count === 1 || (stale && !amountsHidden()))
     ? { name: 'account', params: { id: oldestId } }
     : { name: 'accounts' };
 });
@@ -264,6 +270,7 @@ defineExpose({
           class="flex flex-wrap items-baseline gap-x-1.5"
           :data-testid="figure.debt ? 'dash-debt' : 'dash-daily'"
         >
+          <span v-if="figure.tiny" class="text-sm">{{ t('dashboard.payday.tinyDebt') }}</span>
           <HeroAmount
             inline
             class="[--hero-size:1.75rem]"
@@ -272,7 +279,7 @@ defineExpose({
             :scale="spending.currency.scale"
             :locale="amountLocale"
           />
-          <span class="text-sm">{{
+          <span v-if="!figure.tiny" class="text-sm">{{
             figure.debt ? t('dashboard.payday.debt') : t('dashboard.payday.daily')
           }}</span>
         </span>
@@ -305,42 +312,6 @@ defineExpose({
         </span>
       </template>
     </component>
-    <RouterLink
-      v-if="payday?.days"
-      :to="destination"
-      data-testid="dash-spending"
-      class="-my-2 flex min-h-11 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <span class="min-w-0 break-words">
-        <template v-if="!spending.count">{{ t('dashboard.payday.choose') }}</template>
-        <template v-else-if="spending.missingRate">{{ t('dashboard.payday.rate') }}</template>
-        <template v-else-if="!figure">{{ t('dashboard.payday.record') }}</template>
-        <template v-else>
-          <template v-if="!figure.debt">
-            {{ t('dashboard.payday.from') }}
-            <AmountLockup
-              wrap
-              :amount="figure.balance"
-              :code="spending.currency.code"
-              :scale="spending.currency.scale"
-              :locale="amountLocale"
-            />
-            ·
-          </template>
-          {{ t('dashboard.payday.accounts', { n: spending.count }, spending.count) }}
-          <template v-if="spending.asOf">
-            · <span class="sr-only">{{ t('dashboard.payday.asOf') }} </span>
-            <time class="inline-block max-w-full" :datetime="spending.asOf">{{
-              formatDay(spending.asOf, dateLocale)
-            }}</time>
-          </template>
-          <span v-if="spending.stale" class="text-accent-foreground">
-            · {{ t('dashboard.payday.update') }}</span
-          >
-        </template>
-      </span>
-      <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
-    </RouterLink>
     <button
       type="button"
       class="absolute end-2 top-2 grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
@@ -361,6 +332,46 @@ defineExpose({
     <span v-if="missing" :id="description" class="sr-only" data-testid="payday-dot">{{
       t('dashboard.payday.missing')
     }}</span>
+    <RouterLink
+      v-if="payday?.days"
+      :to="destination"
+      data-testid="dash-spending"
+      class="-my-2 flex min-h-11 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <span class="min-w-0 break-words">
+        <template v-if="!hasAccounts">{{ t('dashboard.payday.create') }}</template>
+        <template v-else-if="!spending.count">{{ t('dashboard.payday.choose') }}</template>
+        <template v-else-if="spending.missingRate">{{ t('dashboard.payday.rate') }}</template>
+        <template v-else-if="!figure">{{ t('dashboard.payday.record') }}</template>
+        <template v-else>
+          <template v-if="!figure.debt">
+            {{ t('dashboard.payday.from') }}
+            <AmountLockup
+              wrap
+              :amount="figure.balance"
+              :code="spending.currency.code"
+              :scale="spending.currency.scale"
+              :locale="amountLocale"
+            />
+            ·
+          </template>
+          {{ t('dashboard.payday.accounts', { n: spending.count }, spending.count) }}
+          <template v-if="!amountsHidden() && spending.asOf">
+            · <span class="sr-only">{{ t('dashboard.payday.asOf') }} </span>
+            <time class="inline-block max-w-full" :datetime="spending.asOf">{{
+              formatDay(spending.asOf, dateLocale)
+            }}</time>
+          </template>
+          <span v-if="!amountsHidden() && spending.stale" class="text-accent-foreground">
+            · {{ t('dashboard.payday.update') }}</span
+          >
+          <template v-if="!figure.debt && spending.chargesBeforePay">
+            · {{ t('dashboard.payday.beforeCharges') }}</template
+          >
+        </template>
+      </span>
+      <ChevronRightIcon aria-hidden="true" class="size-4 shrink-0" />
+    </RouterLink>
     <Sheet v-model:open="open">
       <SheetContent
         side="bottom"

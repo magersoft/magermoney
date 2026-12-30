@@ -1520,6 +1520,98 @@ describe('DashboardPage', () => {
       currency: 'EUR',
       balance: '100',
     };
+    it('shows the same number in the dial and title and labels the balance in display currency', async () => {
+      const w = await open({ ...data, sources: [{ ...sourceDto, currency: 'EUR' }] });
+      expect(w.get('.payday-days b').text()).toBe('8');
+      expect(at(w, 'dash-days')).toContain('8 дней');
+      expect(at(w, 'dash-payout')).toContain('€');
+      expect(at(w, 'dash-daily')).toContain('$100,00');
+      expect(at(w, 'dash-spending')).toMatch(
+        /^Из .*\$800,00.*Самый давний остаток на.*17 сентября/,
+      );
+      expect(w.get(details).attributes('href')).toBe('/accounts/' + ACCOUNT);
+    });
+    it.each(['savings', 'archive'])('ignores a missing rate in %s', async (where) => {
+      rateRows = [];
+      const w = await open({
+        ...data,
+        accounts: [
+          account,
+          {
+            ...other,
+            isSpending: where === 'archive',
+            archivedAt: where === 'archive' ? '2026-09-10T02:00:00Z' : null,
+          },
+        ],
+      });
+      expect(at(w, 'dash-daily')).toContain('$100,00');
+      expect(at(w, 'dash-spending')).toContain('1 счёт для трат');
+    });
+    it('mentions charges from today through the eve of payday only', async () => {
+      for (const [billingDay, applies] of [
+        [16, false],
+        [17, true],
+        [24, true],
+        [25, false],
+        [null, false],
+      ] as const) {
+        const w = await open({ ...data, expenses: [{ ...expenseDto, billingDay }] });
+        expect(at(w, 'dash-spending').includes('без вычета списаний'), String(billingDay)).toBe(
+          applies,
+        );
+        expect(at(w, 'dash-daily')).toContain('$100,00');
+      }
+    });
+    it('includes charges beyond the five weeks of the calendar after moving the payday', async () => {
+      const w = await open({
+        ...data,
+        sources: [{ ...sourceDto, paidThrough: '2026-10-10' }],
+        expenses: [{ ...expenseDto, activeFrom: '2026-10-01', billingDay: 24 }],
+      });
+      expect(at(w, 'dash-spending')).toContain('без вычета списаний');
+    });
+    it('keeps the presence of a balance private in the caption and its destination', async () => {
+      const hidden = amountsSwitch(true);
+      try {
+        for (const extra of [[], [other]]) {
+          const caption = async (first: unknown) => {
+            const w = await open({ ...data, accounts: [first, ...extra] });
+            return w.get(details).html();
+          };
+          const present = await caption(account);
+          expect(
+            await caption({
+              ...account,
+              balance: null,
+              balanceDeclaredAt: null,
+              balanceRecordedAt: null,
+            }),
+          ).toBe(present);
+          expect(await caption({ ...account, balanceDeclaredAt: '2026-06-10T02:00:00Z' })).toBe(
+            present,
+          );
+        }
+      } finally {
+        hidden.value = false;
+      }
+    });
+    it('links straight to creating the first account and puts the pencil first in tab order', async () => {
+      const w = await open({ ...data, accounts: [] });
+      expect(w.get(details).attributes('href')).toBe('/accounts/new');
+      expect(at(w, 'dash-spending')).toContain('Создайте счёт');
+      expect(
+        w.get('[data-testid="dash-calendar"]').findAll('button,a')[0]?.attributes('data-testid'),
+      ).toBe('payday-settings');
+    });
+    it('shows the minor unit as an upper bound for very small debts', async () => {
+      rateRows = [{ ...rates[0], value: '0.2' }];
+      const w = await open({
+        ...data,
+        accounts: [{ ...other, kind: 'card', cardType: 'credit', balance: '-0.01' }],
+      });
+      expect(at(w, 'dash-debt')).toMatch(/Долг меньше.*\$0,01/);
+      expect(w.find(daily).exists()).toBe(false);
+    });
     it('uses the marked countdown including today, with no deduction for the plan or charges', async () => {
       vi.setSystemTime(new Date('2026-12-30T09:00:00Z'));
       const w = await open({
@@ -1581,6 +1673,7 @@ describe('DashboardPage', () => {
       });
       expect(at(debt, 'dash-payday')).toMatch(/−\$780,00.*в минусе/i);
       expect(debt.find(daily).exists()).toBe(false);
+      expect(at(debt, 'dash-spending')).not.toContain('780');
       expect(at(debt, 'dash-calendar')).not.toContain('в день');
     });
     it('has no divisor on payday or without a date', async () => {

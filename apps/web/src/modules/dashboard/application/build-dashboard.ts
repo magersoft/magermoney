@@ -130,6 +130,7 @@ export interface DashboardModel {
   asOf: IsoDate | null;
   spending: {
     count: number;
+    chargesBeforePay: boolean;
     currency: Currency;
     total: Money | null;
     missingRate: boolean;
@@ -289,6 +290,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
   const asOf = written.includes(null) ? null : (written.sort()[0] ?? null);
   const oldest = spending.find((a) => a.updatedOn === asOf);
   const now = months.at(-1);
+  const payday = paydayOf(sources, today);
   const activeExpenses = expenses.filter((e) => isActiveOn(e, today));
 
   const period = closed?.kind === 'closed' ? planPeriod(closed.takenOn) : null;
@@ -317,6 +319,10 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
     asOf,
     spending: {
       count: spending.length,
+      // A chosen pay day can be beyond the five weeks drawn in the calendar.
+      chargesBeforePay:
+        !!payday?.days &&
+        expenses.some((e) => occurrencesBetween(e, today, addDays(payday.date, -1)).length > 0),
       currency: display,
       total: capital.availableUntilPayday,
       missingRate: capital.unconvertible.some((a) => a.isSpending),
@@ -324,7 +330,7 @@ export function buildDashboard(input: DashboardInput): DashboardModel | undefine
       stale: asOf === null || daysBetween(asOf, today) >= input.oldAfter,
       oldestId: oldest?.id ?? null,
     },
-    payday: paydayOf(sources, today),
+    payday,
     calendar: calendarOf(input),
     undatedExpenses: activeExpenses.filter(isUndated).length,
     saved: (input.savings ?? [])

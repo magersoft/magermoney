@@ -210,6 +210,9 @@
     },
     "unconvertible": "No rate for: {codes}. Left out of the total.",
     "payday": {
+      "beforeCharges": "before charges",
+      "tinyDebt": "Debt under",
+      "create": "Create an account and turn on “Spending account”.",
       "asOf": "Oldest balance as of",
       "daily": "a day",
       "debt": "overdrawn",
