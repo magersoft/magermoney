@@ -23,7 +23,7 @@ export interface GroupSummary {
 }
 export interface CapitalSummary {
   total: Money;
-  /** Null where no account is for spending: that is not a sum of nothing. */
+  /** Only a complete sum of one or more spending balances can be divided between days. */
   availableUntilPayday: Money | null;
   unconvertible: Account[];
   /** Accounts nobody wrote a balance for: the total has nothing of them, and says so. */
@@ -44,13 +44,17 @@ export function summarise(
   const accounts = dtos.map((d) => toAccount(d, registry));
   const total = totalCapital(accounts, table, currency.value);
   const payday = availableUntilPayday(accounts, table, currency.value);
+  const spending = dtos.filter((a) => a.isSpending && a.archivedAt === null);
   const groups = groupByProvider(accounts).map((g) => {
     const t = totalCapital(g.accounts, table, currency.value);
     return { ...g, total: t.total, unconvertible: t.unconvertible };
   });
   return {
     total: total.total,
-    availableUntilPayday: accounts.some((a) => a.isSpending && !a.archived) ? payday.total : null,
+    availableUntilPayday:
+      spending.length && spending.every((a) => a.balance !== null) && !payday.unconvertible.length
+        ? payday.total
+        : null,
     unconvertible: total.unconvertible,
     unwritten: dtos.filter((d) => d.archivedAt === null && d.balance === null).length,
     groups,
