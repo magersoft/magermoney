@@ -215,7 +215,7 @@ const overList = async (page: Page, person: Person) => {
   });
   await enter(page, person, '/plan?tab=budgets');
   await expect(page.locator('main')).toContainText('Other');
-  const total = (await page.getByTestId('budgets-total').textContent())!;
+  const total = (await page.getByTestId('budgets-left').textContent())!;
   expect(total).toContain('100');
   await page.getByTestId('plan-add').click();
   await fillBudget(page);
@@ -246,7 +246,7 @@ test('a repeat is in no list and in no total while the list cannot be read', asy
   expect(post.replayed).toEqual(['true']);
   await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
   await expect(page.getByText('Список обновится, когда ответит сервер.')).toBeVisible();
-  await expect(page.getByTestId('budgets-total')).toHaveText(total);
+  await expect(page.getByTestId('budgets-left')).toHaveText(total);
   await expect(page.locator('main')).toContainText('Other');
   await expect(page.locator('main')).not.toContainText('Before');
   /* The server is back, and there is no such record. The list is what was promised. */
@@ -323,6 +323,8 @@ test('a late change of one budget is told while another one is still said to be 
   const changes = await hold(page, `${environment.api}/budgets/${id}`, 'PATCH');
   await expect(field(page, 'budget-name')).toHaveValue('Before');
   await field(page, 'budget-name').fill('Changed');
+  /* «Сохранить» stands where «Изменить» was, and a tap right after the change is let go. */
+  await page.waitForTimeout(700);
   await page.getByTestId('form-submit').click();
   await expect.poll(() => changes.waiting()).toBe(1);
   await page.goBack();
@@ -380,11 +382,11 @@ test('a saved record whose list is silent is told as saved, and never as not ans
   await page.evaluate(() => window.passTime(34_000));
   await expect(page).toHaveURL(/\/plan\?tab=budgets$/);
   await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
-  await expect(page.getByTestId('budgets-total')).toHaveText(total);
+  await expect(page.getByTestId('budgets-left')).toHaveText(total);
   await expect(page.locator('main')).not.toContainText('Before');
   await lists.free();
   await expect(page.locator('main')).toContainText('Before');
-  await expect(page.getByTestId('budgets-total')).not.toHaveText(total);
+  await expect(page.getByTestId('budgets-left')).not.toHaveText(total);
   /* The list it has promised is here. That the record is saved is there to be read still. */
   await expect(page.getByText('Список обновится')).toHaveCount(0, { timeout: 1000 });
   await page.waitForTimeout(3000);

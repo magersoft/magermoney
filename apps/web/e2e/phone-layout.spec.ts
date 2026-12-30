@@ -4,7 +4,14 @@ import { journalEdges } from './support/journal-edges';
 import { SystemClock } from '@magermoney/domain';
 import { expect, test } from './fixtures/local';
 import { client, fillDemo } from './support/demo-user';
-import type { AccountDto, BudgetDto, IncomeSourceDto, RateDto } from '@magermoney/contracts';
+import { otherPhone } from './support/spends';
+import type {
+  AccountDto,
+  BudgetDto,
+  IncomeSourceDto,
+  RateDto,
+  SpendDto,
+} from '@magermoney/contracts';
 
 test.use({ hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
 
@@ -105,6 +112,15 @@ test('the close is reachable above the pill and every line fits at double text s
 }) => {
   test.setTimeout(90000);
   await fillDemo(client('E2E_SUPABASE_SERVICE_ROLE_KEY'), await person.session());
+  // A Spend under each kind of page of the Budgets, over the limit and in none.
+  const held = (await (await person.api('GET', '/accounts')).json()) as AccountDto[];
+  const card = held.find((a) => a.kind === 'card')!;
+  const limits = (await (await person.api('GET', '/budgets')).json()) as BudgetDto[];
+  const other = otherPhone(person, environment.api, card.id);
+  const over = { way: 'counted', currency: card.currency, note: 'Продукты и подарки на праздник' };
+  const spends: SpendDto[] = [];
+  for (const budgetId of [limits.at(-1)!.id, null])
+    spends.push(await other.spend('1234567.89', { ...over, budgetId }));
   // One old balance, which the close asks for, and a stale display rate.
   await page.route(environment.api + '/accounts', async (route) => {
     const response = await route.fetch();
@@ -165,11 +181,14 @@ test('the close is reachable above the pill and every line fits at double text s
       ['/plan', 'source-row-'],
       ['/plan?tab=expenses', 'expense-row-'],
       ['/plan?tab=budgets', 'budget-row-'],
+      [`/plan/budgets/${limits.at(-1)!.id}`, 'spend-row-'],
+      ['/plan/budgets/none', 'spend-row-'],
+      [`/plan/spends/${spends[0]!.id}/edit`, 'spend-form'],
     ] as const) {
       await page.goto(path);
       if (id === 'close-submit') await page.getByTestId('close-next').click();
       await expect(page.locator(`[data-testid^="${id}"]`).first()).toBeVisible();
-      if (path.startsWith('/plan')) {
+      if (/^\/plan(\?|$)/.test(path)) {
         const note = page.locator('main a[href="/settings/rates"][data-stale=true]');
         await expect(note).toHaveCount(1);
         await expect(note).toContainText('BTC, EUR, KZT, RUB');

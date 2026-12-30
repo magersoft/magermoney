@@ -248,9 +248,9 @@ describe('what the plan leaves', () => {
     },
   );
 
-  it('is one figure on all three ledgers: the income less the expenses and the limits', async () => {
+  it('is one figure over the income and the expenses, and none beside the Budgets', async () => {
     const said: (string | undefined)[] = [];
-    for (const at of ['/plan', '/plan?tab=expenses', '/plan?tab=budgets']) {
+    for (const at of ['/plan', '/plan?tab=expenses']) {
       await open(PlanPage, at, FILLED);
       said.push(norm('plan-remainder-rule'));
       const caption = w!.get('[data-testid=plan-remainder-caption]');
@@ -263,7 +263,10 @@ describe('what the plan leaves', () => {
       w!.unmount();
       document.body.innerHTML = '';
     }
-    w = undefined;
+    /* What is left in the Budgets is another number, and the two would be read together. */
+    await open(PlanPage, '/plan?tab=budgets', FILLED);
+    expect(norm('budgets-left')).toBeDefined();
+    expect(norm('plan-remainder')).toBeUndefined();
     expect(new Set(said).size).toBe(1);
     expect(said[0]).toContain('остаётся после трат');
     expect(said[0]!.replace(/\s/g, '')).toContain('1350,00');
@@ -306,7 +309,7 @@ describe('what the plan leaves', () => {
       ]),
     );
     const said: Record<string, string | undefined> = {};
-    for (const tab of ['income', 'expenses', 'budgets']) {
+    for (const tab of ['income', 'expenses']) {
       await open(PlanPage, `/plan?tab=${tab}`, data);
       said[tab] = norm('plan-remainder');
       if (tab === 'expenses') expect(norm('expenses-segment')).toContain('Coin /budgets');
@@ -320,7 +323,6 @@ describe('what the plan leaves', () => {
       );
     expect(named('income')).toEqual(['/expenses', '/budgets']);
     expect(named('expenses')).toEqual(['/income-sources', '/budgets']);
-    expect(named('budgets')).toEqual(['/income-sources', '/expenses']);
   });
 
   it('says how long it has been since the last close once that is more than a month', async () => {

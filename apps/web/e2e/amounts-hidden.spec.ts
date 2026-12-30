@@ -3,6 +3,7 @@ import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
 import { asleep, watchFrames } from './support/frames';
 import { hiddenOnDevice, onDevice } from './support/privacy';
+import { otherPhone } from './support/spends';
 
 /**
  * Hidden amounts in the built PWA (phase 6, spec §3), in Chromium and WebKit:
@@ -276,17 +277,25 @@ test('a cold start never shows an amount that was hidden before it', async ({ pa
 test('a cold start of the Plan and its forms never shows a hidden amount', async ({
   page,
   person,
+  environment,
 }) => {
   await person.api('PATCH', '/me', { defaultCurrency: 'USD' });
   const { source, expense, budget } = await makePlan(person);
+  const account = await person.createAccount('Hidden spends account');
+  const phone = otherPhone(person, environment.api, account.id);
+  const spend = await phone.spend('734.29', { budgetId: budget, note: `Было ${AMOUNT}` });
+  await phone.spend('734.29', { way: 'counted' });
   await walk(page, person, [
     { path: '/plan', holds: page.getByTestId('income-net') },
     { path: '/plan?tab=expenses', holds: page.getByTestId('expenses-planned') },
-    { path: '/plan?tab=budgets', holds: page.getByTestId('budgets-total') },
+    { path: '/plan?tab=budgets', holds: page.getByTestId('budgets-left') },
     { path: `/plan/income/${source}`, holds: page.getByTestId('source-net-monthly'), plain: true },
     { path: `/plan/income/${source}/edit`, holds: page.getByTestId('source-form') },
     { path: `/plan/expenses/${expense}/edit`, holds: page.getByTestId('expense-form') },
     { path: `/plan/budgets/${budget}/edit`, holds: page.getByTestId('budget-form') },
+    { path: `/plan/budgets/${budget}`, holds: page.getByTestId('budget-page') },
+    { path: '/plan/budgets/none', holds: page.getByTestId('loose-spends') },
+    { path: `/plan/spends/${spend.id}/edit`, holds: page.getByTestId('spend-form'), plain: true },
   ]);
 });
 

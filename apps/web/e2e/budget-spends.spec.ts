@@ -153,6 +153,9 @@ test('a balance its Spends go by is not deleted but corrected, and one without t
   await page.getByTestId('balance-delete').click();
   await page.getByTestId('balance-delete-confirm').click();
   await expect(page.getByTestId('balance-refused')).toContainText('удалить его нельзя');
+  /* However long the sheet is, what to do instead is where the person is taken. */
+  await expect(page.getByTestId('balance-instead')).toBeFocused();
+  await expect(page.getByTestId('balance-instead')).toBeInViewport({ ratio: 1 });
   await look(page);
   await page.getByTestId('balance-instead').click();
   await quick(page).fill('1320');

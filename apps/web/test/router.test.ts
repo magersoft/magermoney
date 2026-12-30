@@ -85,7 +85,7 @@ describe('routes', () => {
     const forms = routes.filter(
       (r) => /\/(new|edit)$/.test(r.path) && !r.path.startsWith('/start/'),
     );
-    expect(forms).toHaveLength(12);
+    expect(forms).toHaveLength(13);
     for (const { path, component } of forms) {
       const screen = (await (component as () => Promise<{ name?: string }>)()) as { name?: string };
       expect([path, screen.name]).toEqual([path, 'RouteForm']);

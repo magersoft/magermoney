@@ -25,6 +25,7 @@ it('every reader of receipts or sources chooses how it treats separate income (T
     'savings/ui/ResultsSegment.vue',
   ];
   const records = [
+    'dashboard/application/use-names.ts',
     'dashboard/ui/DashboardPage.vue',
     'income/application/use-income-sources.ts',
     'income/application/use-inflows.ts',
