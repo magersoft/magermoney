@@ -24,6 +24,7 @@ describe('an edit', () => {
       'UpdateIncomeSourceInputSchema',
       'UpdateInflowInputSchema',
       'UpdateProfileInputSchema',
+      'UpdateSpendInputSchema',
       'UpdateTransferInputSchema',
       'UpdateValuationInputSchema',
     ]);

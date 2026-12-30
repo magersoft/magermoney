@@ -8,10 +8,17 @@ import {
 import { ACTIVE_PERIOD_MESSAGE, endsAfterItStarts } from './income-source.js';
 import { versioned } from './edit.js';
 
+export const BudgetSpendsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  total: NonNegativeDecimalString,
+});
+export type BudgetSpends = z.infer<typeof BudgetSpendsSchema>;
+
 export const BudgetDtoSchema = z
   .object({
     id: z.uuid(),
     ...versioned,
+    spends: BudgetSpendsSchema.optional(),
     name: z.string(),
     icon: z.string().nullable(),
     monthlyLimit: DecimalString,

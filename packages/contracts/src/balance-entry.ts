@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { DecimalString } from './common.js';
+import { DecimalString, spendMovement } from './common.js';
 import { versioned } from './edit.js';
 import { saysWhenWritten } from './written.js';
 
@@ -13,6 +13,8 @@ export const BalanceEntryDtoSchema = z
     amount: DecimalString,
     recordedAt: z.iso.datetime(),
     origin: BalanceEntryOriginSchema,
+    ...spendMovement,
+    fell: DecimalString.nullable().optional(),
     transferId: z.uuid().nullable(),
     inflowId: z.uuid().nullable().default(null),
     note: z.string().nullable(),

@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import { ACCOUNT_COLORWAYS, ACCOUNT_KINDS, CARD_TYPES, holdsCardNumber } from '@magermoney/domain';
 import { CurrencyCodeSchema, DecimalString, IsoDateSchema } from './common.js';
+import { EntryRefSchema, StatedBalanceSchema } from './spend.js';
 import { versionedWithAmount } from './edit.js';
 
 export const AccountKindSchema = z.enum(ACCOUNT_KINDS);
@@ -30,6 +31,8 @@ export const AccountDtoSchema = z
     sortOrder: z.number().int(),
     archivedAt: z.iso.datetime().nullable(),
     balance: DecimalString.nullable(),
+    current: EntryRefSchema.nullable().optional(),
+    stated: StatedBalanceSchema.nullable().optional(),
     balanceRecordedAt: z.iso.datetime().nullable(),
     /**
      * When the owner last wrote the balance down, or null if they never have. A

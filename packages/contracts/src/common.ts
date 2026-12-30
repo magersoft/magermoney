@@ -30,8 +30,15 @@ export type SavedBefore = z.infer<typeof SavedBeforeSchema>;
 
 /** How many of the operations in question are named; of the rest only the number is told. */
 export const MOVED_BY_SHOWN = 3;
-/** One operation the person did not know of when they wrote theirs. */
+/** Backward-compatible details of a spend presented as a balance. */
+export const spendMovement = {
+  bySpend: z.literal(true).optional(),
+  spendId: z.uuid().nullable().optional(),
+  spent: DecimalString.optional(),
+};
+
 export const MovedBySchema = z.object({
+  ...spendMovement,
   kind: z.enum(['transfer', 'inflow', 'balance']),
   /** They knew of the record, and it was changed since: `amount` is what it is now. */
   edited: z.boolean(),
@@ -76,7 +83,9 @@ export const ErrorDtoSchema = z
     /** The field of the body the refusal is about, when it is about one. */
     field: z.string().optional(),
     /** With `CURRENCY_IN_USE`: the records that still hold the currency. */
-    usage: CurrencyUsageSchema.optional(),
+    usage: CurrencyUsageSchema.extend({
+      spends: z.number().int().nonnegative().optional(),
+    }).optional(),
     /** With `idempotency_key_reused`: the record the key has already made. */
     saved: SavedBeforeSchema.optional(),
     /** With `record_changed`: the record as it is now, or null when it is not there any more. */
