@@ -70,15 +70,18 @@ export function useBudgetTab(): {
   const inList = computed(() => !!recorded.spends.value?.some((s) => s.budgetId === null));
   const history = useSpendsUnder(NO_BUDGET, () => !recorded.isLoading.value && !inList.value);
 
-  const waiting = computed(
-    () => closesLoading.value || recorded.isLoading.value || history.isLoading.value,
-  );
+  /** For the sums, which do not need the history. */
+  const waiting = computed(() => closesLoading.value || recorded.isLoading.value);
   /*
    * The first wait is over. From then on the screen keeps what it says, whatever is asked
    * again: a part of it that asks as it appears would take itself away, and so without end.
    */
   const told = ref(false);
-  watch(waiting, (now) => (told.value ||= !now), { immediate: true });
+  watch(
+    () => waiting.value || history.isLoading.value,
+    (now) => (told.value ||= !now),
+    { immediate: true },
+  );
   const missing = computed(
     () => !accounts.isLoaded.value || !period.value || !recorded.spends.value,
   );
@@ -108,7 +111,7 @@ export function useBudgetTab(): {
   });
   return {
     tab: known,
-    isLoading: computed(() => waiting.value && !told.value),
+    isLoading: computed(() => !told.value),
     missing: computed(() => {
       if (!told.value || !budgets.isLoaded.value) return null;
       if (!(known.value?.known ?? !missing.value)) return 'spends';
