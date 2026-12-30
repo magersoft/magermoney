@@ -60,12 +60,24 @@ longer than any one of them.
 ## Before the document arrives (TASK-203)
 
 The clock in the page cannot help if the worker fails to serve the page
-itself. On a cold start WebKit can reject a cache lookup. A rejected
-lookup escapes Workbox's usual network fallback for a missing entry.
+itself. On cold starts of WebKit on Linux, two rejected
+`CacheStorage.match` calls prevented the old worker from serving the page.
+A rejection escapes Workbox's usual network fallback for a missing entry.
+With the new worker, a second read recovered all five observed failures
+of `Cache.match`. What triggered those failures inside WebKit is unknown.
 
 The active worker opens the named precache for the requested file, using
 the current manifest's revision. If the read fails, misses or takes more
-than 1.5 s, it tries once more after 50 ms, then gives the network 5 s.
+than 1.5 s, it tries once more after 50 ms. When both reads fail or another
+1.5 s passes, the worker gives the network 5 s. Both reads stay in the race
+even if the network fails. The first complete response wins.
+
+Each file has one **9 s limit** from the start of the first read. This
+allows the full 8.05 s for the staggered attempts and leaves a second
+of the ten for the browser to show the answer. If every path fails sooner,
+the worker answers at once. The limit starts afresh for each file.
+Once the document arrives, its own clock runs across all remaining steps.
+
 Reading includes the whole body. WebKit reports a stream error in the
 same words as a rejected lookup. Once the worker hands the stream to
 the browser, it cannot recover. The worker keeps the original response
