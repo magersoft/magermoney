@@ -48,6 +48,8 @@ usePageTitle(() => t('rates.title'));
  * anyone who is not holding the phone — a keyboard, a pointer, a screen reader.
  */
 const { refresh, isPending: refreshing } = useRefreshRates();
+/** By the button. Pulled, the list has a ring of its own, and one wait is shown in one place. */
+const pressed = ref(false);
 async function refreshRates() {
   try {
     const { refreshed } = await refresh();
@@ -57,12 +59,18 @@ async function refreshRates() {
     toast(t('rates.refreshFailed'));
   }
 }
+async function press() {
+  pressed.value = true;
+  await refreshRates();
+  pressed.value = false;
+}
 usePageAction(() => ({
   label: t('rates.refresh'),
   icon: RefreshCwIcon,
   ariaLabel: t('rates.refreshAria'),
-  onSelect: () => void refreshRates(),
-  pending: refreshing.value,
+  onSelect: () => void press(),
+  pending: pressed.value,
+  disabled: refreshing.value && !pressed.value,
   pendingLabel: t('pending.updating'),
   testid: 'rates-refresh',
 }));
@@ -158,11 +166,7 @@ async function removeManual(quote: RateDto | undefined) {
       }}
     </p>
     <!-- The list is what goes stale, so the list is what is pulled. -->
-    <PullToRefresh
-      :refreshing="refreshing"
-      :busy-label="t('rates.refreshing')"
-      @refresh="refreshRates"
-    >
+    <PullToRefresh :disabled="pressed" :busy-label="t('rates.refreshing')" @refresh="refreshRates">
       <ReadProblem
         v-if="hasReadProblem(state)"
         :state="state"

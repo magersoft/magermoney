@@ -172,7 +172,7 @@ it('says that an asset deleted meanwhile takes no worth', async () => {
 
 describe('deleting on the screen of an asset', () => {
   const V = ['55555555-5555-4555-8555-555555555551', '55555555-5555-4555-8555-555555555552'];
-  const open = async (over: object = {}, count = 2) => {
+  const open = async (over: object = {}, count = 2, answered?: () => Promise<void>) => {
     const writes: string[] = [];
     const rows = [
       { id: V[0], assetId: ID, value: '30000', valuedOn: '2025-09-01' },
@@ -184,7 +184,8 @@ describe('deleting on the screen of an asset', () => {
       apiOf((p, init) => {
         if (init?.method && init.method !== 'GET') {
           writes.push(`${init.method} ${p}`);
-          return new Response(null, { status: 204 });
+          const gone = () => new Response(null, { status: 204 });
+          return answered ? answered().then(gone) : gone();
         }
         if (p === '/assets') return json([assetDto(over)]);
         if (p === `/assets/${ID}/valuations`) return json(rows);
@@ -244,6 +245,23 @@ describe('deleting on the screen of an asset', () => {
     await body().get('[data-testid="valuation-remove-confirm"]').trigger('click');
     await settle();
     expect(writes).toEqual([expect.stringContaining(`${V[0]}`)]);
+    wrapper.unmount();
+  });
+
+  it('shows the wait at the valuation that goes, and at no other', async () => {
+    let answer = () => {};
+    const { wrapper } = await open({}, 2, () => new Promise<void>((done) => (answer = done)));
+    const of = (id: string) => wrapper.get(`[data-testid="valuation-remove-${id}"]`);
+    await of(V[1]!).trigger('click');
+    await flushPromises();
+    await body().get('[data-testid="valuation-remove-confirm"]').trigger('click');
+    await settle();
+    expect(of(V[1]!).attributes('aria-busy')).toBe('true');
+    expect(of(V[1]!).attributes('disabled')).toBeUndefined();
+    expect(of(V[0]!).attributes('aria-busy')).toBeUndefined();
+    expect(of(V[0]!).attributes('disabled')).toBeDefined();
+    answer();
+    await settle();
     wrapper.unmount();
   });
 

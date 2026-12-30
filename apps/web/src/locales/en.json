@@ -1296,7 +1296,6 @@
       "emailLabel": "Email",
       "emailPlaceholder": "you{'@'}example.com",
       "send": "Email me a link",
-      "sending": "Sending",
       "sentTitle": "Check your inbox",
       "sentBody": "We sent a link to {email}. It works for an hour.",
       "useAnother": "Another address or Google",

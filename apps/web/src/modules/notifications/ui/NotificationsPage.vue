@@ -210,13 +210,14 @@ onUnmounted(() => {
             >
               <SelectTrigger
                 aria-labelledby="push-time"
-                class="ms-auto min-h-11 w-auto border-transparent text-muted-foreground"
+                class="relative ms-auto min-h-11 w-auto border-transparent text-muted-foreground"
+                :aria-busy="doing === 'hour' ? 'true' : undefined"
                 data-testid="push-hour"
               >
                 <PendingLine
                   :pending="doing === 'hour'"
                   :label="t('notifications.saving')"
-                  class="[&>span]:sr-only"
+                  class="absolute end-full me-2 [&>span]:sr-only"
                 />
                 <SelectValue />
               </SelectTrigger>

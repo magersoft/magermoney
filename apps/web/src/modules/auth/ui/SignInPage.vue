@@ -276,7 +276,7 @@ const slow = useSlow(() => pending.value || opening.value);
           class="mt-2 h-11 w-full"
           :disabled="!canSend"
           :pending="pending"
-          :pending-label="t('auth.signIn.sending')"
+          :pending-label="t('pending.sending')"
           data-testid="sign-in-send"
         >
           {{ t('auth.signIn.send') }}

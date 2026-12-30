@@ -1296,7 +1296,6 @@
       "emailLabel": "Почта",
       "emailPlaceholder": "you{'@'}example.com",
       "send": "Прислать ссылку",
-      "sending": "Отправляем",
       "sentTitle": "Проверьте почту",
       "sentBody": "Ссылка ушла на {email}. Она работает час.",
       "useAnother": "Другая почта или Google",

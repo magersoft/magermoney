@@ -112,7 +112,7 @@ function openSaved() {
     :confirm-label="t('expenses.form.quickCreate')"
     :close-label="t('expenses.form.cancel')"
     :busy="busy"
-    :busy-label="t('pending.recording')"
+    :busy-label="t('pending.creating')"
     :held-by="online ? undefined : t('form.offline')"
     data-testid="expense-form"
     @update:open="emit('update:open', $event)"

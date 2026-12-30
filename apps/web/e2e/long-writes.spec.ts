@@ -12,7 +12,8 @@ import { expectOnlyToast, toasts } from './support/toasts';
  * The waiting is passed on the page's clock; one scenario sits through it.
  */
 
-/** `TELL_AFTER` and `LET_GO_AFTER`. */
+/** `SLOW_AFTER`, `TELL_AFTER` and `LET_GO_AFTER`. */
+const SLOW = 5_000;
 const TOLD = 12_000;
 const LET_GO = 45_000;
 /** That it arrives is what counts, and not how fast the machine is. */
@@ -179,8 +180,13 @@ for (const way of WAYS) {
     environment,
   }) => {
     const { server, save, rows } = await begin({ page, person, api: environment.api }, way);
-    await pass(page, TOLD - 2000);
+    await pass(page, SLOW - 1000);
     await expect(toasts(page)).toHaveCount(0);
+    await pass(page, 2000);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page)).toContainText('Сервер отвечает дольше обычного');
+    await pass(page, TOLD - SLOW - 3000);
+    await expect(toasts(page)).not.toContainText(WAITING);
     await pass(page, 2500);
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page)).toContainText(WAITING);

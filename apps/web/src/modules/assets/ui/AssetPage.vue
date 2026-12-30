@@ -135,7 +135,10 @@ const dropBody = computed(() => {
 const history = useTemplateRef<HTMLElement>('history');
 /* The row goes by itself, and the screen is the asset's. */
 const drop = useDeletionEnd('valuation', () => undefined);
+/** The one that was asked to go: its own button waits. */
+const leaving = ref<string>();
 async function dropValuation(record: ValuationDto) {
+  leaving.value = record.id;
   await drop(() => remove(record), {
     /* Its button is gone with the row, and the focus would be with it. */
     done: () => void nextTick(() => history.value?.focus()),
@@ -249,6 +252,10 @@ async function dropValuation(record: ValuationDto) {
                   :aria-label="
                     t('assets.removeValuation', { date: formatDay(v.valuedOn, uiLocale) })
                   "
+                  :disabled="droppingNow"
+                  :pending="droppingNow && leaving === v.id"
+                  :pending-label="t('pending.deleting')"
+                  reserve
                   @click="dropping.ask(v)"
                 >
                   {{ t('assets.remove') }}

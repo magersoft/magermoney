@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
@@ -11,6 +12,7 @@ import {
 } from '@magermoney/contracts';
 import { defaultQueryOptions } from '../src/app/query.js';
 import { NotSentError } from '../src/shared/api/client.js';
+import { providePageBar, type PageBar } from '../src/shared/layout/page-bar.js';
 import RatesPage from '../src/modules/rates/ui/RatesPage.vue';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
@@ -49,6 +51,13 @@ const rates: RateDto[] = [
   { base: 'EUR', quote: 'USD', value: '1.16', date: '2026-09-11', source: 'manual' },
 ];
 
+/** What the screen has asked the bar for. */
+let bar: PageBar;
+const Screen = defineComponent(() => {
+  bar = providePageBar();
+  return () => h(RatesPage);
+});
+
 function mountRatesPage(
   fetch: (path: string, init?: RequestInit) => Promise<Response>,
   /** The app's own policy, for what happens with no connection. */
@@ -74,7 +83,7 @@ function mountRatesPage(
   );
   queryClient.setQueryData(['rates', null], rows);
 
-  return mount(RatesPage, {
+  return mount(Screen, {
     global: {
       plugins: [
         [VueQueryPlugin, { queryClient }],
@@ -209,6 +218,35 @@ describe('RatesPage', () => {
     const del = calls.find(([, init]) => init?.method === 'DELETE');
     expect(del?.[0]).toBe('/rates/manual?base=EUR&date=2026-09-11');
     w.unmount();
+  });
+
+  it('shows the wait of a press in the button, and the wait of a pull in the list', async () => {
+    const w = mountRatesPage((path) =>
+      path === '/rates/refresh'
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(JSON.stringify(rates), { status: 200 })),
+    );
+    await flushPromises();
+    const button = () => bar.action.value!;
+    const list = () => w.findComponent(PullToRefresh);
+    button().onSelect!();
+    await flushPromises();
+    expect(button().pending).toBe(true);
+    expect(list().props('refreshing')).toBeFalsy();
+    expect(list().props('disabled')).toBe(true);
+    w.unmount();
+
+    const again = mountRatesPage((path) =>
+      path === '/rates/refresh'
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(JSON.stringify(rates), { status: 200 })),
+    );
+    await flushPromises();
+    void pull(again);
+    await flushPromises();
+    expect(button().pending).toBe(false);
+    expect(button().disabled).toBe(true);
+    again.unmount();
   });
 
   /* The gesture has no keyboard, so the test drives what the gesture drives. */

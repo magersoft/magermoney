@@ -160,7 +160,7 @@ async function submit() {
     :confirm-label="t('rates.save')"
     :close-label="t('sheet.close')"
     :busy="busy"
-    :busy-label="t('pending.recording')"
+    :busy-label="t('pending.saving')"
     :held-by="online ? undefined : t('form.offline')"
     enter-saves
     data-testid="manual-rate-sheet"
