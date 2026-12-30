@@ -9,6 +9,8 @@ export interface CreateSpendVars extends WrittenVars {
   /** Who made it; checked against the session before it is sent, never part of the body. */
   ownerId: string | null;
   input: CreateSpendInput;
+  /** The price known at the press. Null means the rate is missing. */
+  accountAmount?: string | null;
   idempotencyKey: string;
 }
 
@@ -16,6 +18,8 @@ export interface CreateSpendVars extends WrittenVars {
 export interface WaitingSpend {
   key: string;
   input: CreateSpendInput;
+  /** The price known at the press. Null means the rate is missing. */
+  accountAmount?: string | null;
   /** When it was made. */
   at: string;
 }
@@ -25,7 +29,13 @@ export const useWaitingSpends = () =>
   useMutationState<WaitingSpend>({
     filters: { mutationKey: CREATE_SPEND_KEY, status: 'pending' },
     select: ({ state }) => {
-      const { idempotencyKey, input } = state.variables as unknown as CreateSpendVars;
-      return { key: idempotencyKey, input, at: new Date(state.submittedAt).toISOString() };
+      const { idempotencyKey, input, accountAmount } =
+        state.variables as unknown as CreateSpendVars;
+      return {
+        key: idempotencyKey,
+        input,
+        ...(accountAmount !== undefined && { accountAmount }),
+        at: new Date(state.submittedAt).toISOString(),
+      };
     },
   });

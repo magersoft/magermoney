@@ -4,3 +4,4 @@
  */
 export { SPENDS_KEY } from './application/spend-lists';
 export { CREATE_SPEND_KEY, type CreateSpendVars } from './application/waiting-spends';
+export { registerSpendMutations } from './application/register-spend';

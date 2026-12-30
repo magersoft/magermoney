@@ -1090,6 +1090,71 @@
           "id": "journal"
         }
       }
+    },
+    {
+      "parkedBy": "TASK-222",
+      "sends": [
+        "POST",
+        "/spends",
+        {
+          "accountId": "11111111-1111-4111-8111-111111111111",
+          "amount": "18",
+          "currency": "EUR",
+          "spentOn": "2026-12-30",
+          "way": "debit",
+          "budgetId": null,
+          "seen": {
+            "current": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "version": "106"
+            },
+            "stated": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "version": "106"
+            }
+          },
+          "queued": true
+        },
+        "2a2a2a2a-bcbc-4444-bbbb-ffffffffffff"
+      ],
+      "mutation": {
+        "mutationKey": ["spends", "create"],
+        "state": {
+          "error": null,
+          "failureCount": 1,
+          "failureReason": {},
+          "isPaused": true,
+          "status": "pending",
+          "variables": {
+            "ownerId": "99999999-9999-4999-8999-999999999999",
+            "input": {
+              "accountId": "11111111-1111-4111-8111-111111111111",
+              "amount": "18",
+              "currency": "EUR",
+              "spentOn": "2026-12-30",
+              "way": "debit",
+              "budgetId": null,
+              "seen": {
+                "current": {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "version": "106"
+                },
+                "stated": {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "version": "106"
+                }
+              },
+              "queued": true
+            },
+            "idempotencyKey": "2a2a2a2a-bcbc-4444-bbbb-ffffffffffff",
+            "after": []
+          },
+          "submittedAt": 1796318153339
+        },
+        "scope": {
+          "id": "journal"
+        }
+      }
     }
   ]
 }

@@ -42,9 +42,14 @@ export function useSpendsSince(from: MaybeRefOrGetter<IsoDate>): {
       /* One whose answer has come may be in the list before it has left the queue. */
       ...waiting.value
         .filter(({ key }) => !listed.has(sent?.[pendingId(key)] ?? ''))
-        .map(({ input, at }) => ({
+        .map(({ input, at, accountAmount }) => ({
           accountId: input.accountId,
-          amount: money(input.amount, input.currency),
+          amount:
+            accountAmount === null
+              ? null
+              : accountAmount === undefined
+                ? money(input.amount, input.currency)
+                : money(accountAmount, held.get(input.accountId) ?? input.currency),
           spentOn: input.spentOn,
           knownAt: at,
         })),

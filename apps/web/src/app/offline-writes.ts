@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/vue-query';
 import { registerAccountMutations } from '@/modules/accounts/offline';
 import { registerIncomeMutations } from '@/modules/income/offline';
 import { registerProfileMutations } from '@/modules/profile/offline';
+import { registerSpendMutations } from '@/modules/spends/offline';
 import { registerTransferMutations } from '@/modules/transfers/offline';
 import type { ApiClient } from '@/shared/api/client';
 import { watchUnsavedWrites } from '@/shared/api/unsaved-writes';
@@ -28,6 +29,7 @@ export function registerOfflineWrites(
   ownerId: () => string | null,
 ): void {
   registerAccountMutations(queryClient, api, ownerId);
+  registerSpendMutations(queryClient, api, ownerId);
   registerTransferMutations(queryClient, api, ownerId);
   registerIncomeMutations(queryClient, api, ownerId);
   registerProfileMutations(queryClient, api, ownerId);

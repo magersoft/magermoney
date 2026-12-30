@@ -14,6 +14,7 @@ import {
   goneIsDone,
   PARKED_OFFLINE,
 } from '@/shared/api/offline-write';
+import { pendingId, rememberSentId } from '@/shared/api/pending-ids';
 import { reread } from '@/shared/api/refreshed';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
 import { writtenBy, type WrittenVars } from '@/shared/api/written';
@@ -281,6 +282,14 @@ export function registerAccountMutations(
       assertOwner(ownerId, signedInId());
       const written = writtenBy(queryClient, vars, meta);
       return apiAs(ownerId).recordBalance(id, { ...input, ...written }, idempotencyKey);
+    },
+    // A Spend queued behind this balance refers to the entry this press made.
+    // Keep both stamps in the cross-tab pending map before retiring the write.
+    onSuccess: (entry: BalanceEntryDto, { idempotencyKey, ownerId }: RecordBalanceVars) => {
+      if (!idempotencyKey || !entry.version || signedInId() !== ownerId) return;
+      const pending = pendingId(idempotencyKey);
+      rememberSentId(queryClient, pending, entry.id);
+      rememberSentId(queryClient, pending + '-version', entry.version);
     },
     // The new number is shown before the POST answers and taken back if it
     // fails. A backdated entry does not touch the shown balance: the server
