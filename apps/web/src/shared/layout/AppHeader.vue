@@ -299,7 +299,7 @@ onMounted(() => bar.value?.addEventListener('click', guardTap, true));
           <span
             v-if="action.pendingLabel"
             aria-hidden="true"
-            class="invisible h-0 text-[0.8125rem] after:content-[attr(data-words)]"
+            class="invisible h-0 overflow-clip text-[0.8125rem] after:content-[attr(data-words)]"
             :class="action.icon ? narrow.word : ''"
             :data-words="action.pendingLabel"
           />

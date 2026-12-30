@@ -85,7 +85,7 @@ function hold(event: Event) {
       <span
         aria-hidden="true"
         :data-words="pendingLabel"
-        class="invisible h-0 ps-[1.5em] [grid-area:1/1] after:content-[attr(data-words)]"
+        class="invisible h-0 overflow-clip ps-[1.5em] [grid-area:1/1] after:content-[attr(data-words)]"
       />
     </span>
     <slot v-else />

@@ -145,15 +145,20 @@ test('while it saves the button waits in its place, and a refusal is seen from a
         return [x, y, width, height].map(Math.round).join();
       }),
     );
+  const button = async () => {
+    const { x, y, width, height } = (await save(page).boundingBox())!;
+    return [x, y, width, height].map((side) => Math.round(side * 10) / 10);
+  };
   await scrollTo(page, 200);
-  const before = { button: await save(page).boundingBox(), fields: await places() };
+  const before = { button: await button(), fields: await places() };
   expect(before.fields.length).toBeGreaterThan(3);
 
-  const { x, y, width, height } = before.button!;
+  const [x = 0, y = 0, width = 0, height = 0] = before.button;
   // By its place: a tap on the element itself may scroll the page first.
   await page.touchscreen.tap(x + width / 2, y + height / 2);
   await expect(page.getByTestId('page-action-pending')).toBeVisible();
-  expect(await save(page).boundingBox()).toEqual(before.button);
+  /* The press gives by a pixel, and is on its way back. */
+  await expect.poll(button).toEqual(before.button);
   for (let i = 0; i < 3; i++) await page.touchscreen.tap(x + width / 2, y + height / 2);
   await page.waitForTimeout(500);
   await page.touchscreen.tap(x + width / 2, y + height / 2);
@@ -161,7 +166,7 @@ test('while it saves the button waits in its place, and a refusal is seen from a
 
   await expect(words(page).getByRole('alert')).toContainText('Ответа нет');
   expect(sent.times).toBe(1);
-  expect(await save(page).boundingBox()).toEqual(before.button);
+  await expect.poll(button).toEqual(before.button);
   expect(await places()).toEqual(before.fields);
   for (const y of [0, 200, 99_999]) {
     await scrollTo(page, y);
