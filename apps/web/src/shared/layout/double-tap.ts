@@ -37,8 +37,12 @@ export function doubleTapGuard(
 ): (event: MouseEvent) => void {
   let last = { aim: '', at: Number.NEGATIVE_INFINITY, heard: Number.NEGATIVE_INFINITY, x: 0, y: 0 };
   const forget = () => (last.at = last.heard = Number.NEGATIVE_INFINITY);
+  const isSoon = (event: MouseEvent) =>
+    Math.min(event.timeStamp - last.at, performance.now() - last.heard) < DOUBLE_TAP_MS;
+  /** A button that goes away under the finger gives no click, and the gesture goes on through it. */
   const pressed = (event: PointerEvent) => {
-    if (!isNear(event, last)) forget();
+    if (!isNear(event, last) || !isSoon(event)) forget();
+    else Object.assign(last, { at: event.timeStamp, heard: performance.now() });
   };
   if (getCurrentScope()) {
     window.addEventListener('pointerdown', pressed, true);
@@ -51,14 +55,18 @@ export function doubleTapGuard(
   return (event) => {
     const now = aim(event);
     if (!now || event.detail === 0) return;
-    const at = event.timeStamp;
-    const heard = performance.now();
     const stray =
       now !== last.aim &&
-      Math.min(at - last.at, heard - last.heard) < DOUBLE_TAP_MS &&
+      isSoon(event) &&
       isNear(event, last) &&
       (only === undefined || now === only);
-    last = { aim: stray ? last.aim : now, at, heard, x: event.clientX, y: event.clientY };
+    last = {
+      aim: stray ? last.aim : now,
+      at: event.timeStamp,
+      heard: performance.now(),
+      x: event.clientX,
+      y: event.clientY,
+    };
     if (!stray) return;
     event.preventDefault();
     event.stopPropagation();

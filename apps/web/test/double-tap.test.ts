@@ -107,6 +107,26 @@ describe('what is not one gesture', () => {
     expect(second(guard, 310)).toBe(false);
   });
 
+  it('goes on through a tap whose button went away under it, which has no click', () => {
+    const guard = guarding();
+    first(guard);
+    now += 300;
+    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 20 }));
+    now += 200;
+    expect(second(guard)).toBe(false);
+    // Pressed on purpose it answers.
+    now += 300;
+    expect(second(guard)).toBe(true);
+  });
+
+  it('is not one with a tap that came later and had no click either', () => {
+    const guard = guarding();
+    first(guard);
+    now += 400;
+    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 20 }));
+    expect(second(guard)).toBe(true);
+  });
+
   it('is not one in two places', () => {
     const guard = guarding();
     first(guard);

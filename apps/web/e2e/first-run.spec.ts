@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { AccountDto, ProfileDto } from '@magermoney/contracts';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, lockScreen, PIN } from './support/device-lock';
+import { DOUBLE_TAP_MS, tapsApart } from './support/double-tap';
 
 /** TASK-122: the first run against the real API, with a person who has nothing yet. */
 const STEPS = ['currencies', 'accounts', 'income', 'goal', 'budget'] as const;
@@ -94,19 +95,47 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   page,
   person,
 }) => {
+  test.slow();
   await open(page, person);
   await press(page, 'step-next');
   await expect(page).toHaveURL(at('accounts'));
   await page.waitForTimeout(400);
-  const twice = async (id: string, pause: number) => {
+  const apart = await tapsApart(page);
+  const pointAt = async (id: string) => {
     const box = (await page.getByTestId(id).boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.mouse.click(x, y);
-    await page.waitForTimeout(pause);
-    await page.mouse.click(x, y);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   };
-  await twice('step-without', 200);
-  await page.waitForTimeout(600);
+  const tap = async () => {
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  const twice = async () => {
+    await pointAt('step-without');
+    await tap();
+    /* The next screen is under the finger, and nothing else goes to the page in between. */
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const look = () =>
+            location.pathname.endsWith('/income') ? resolve() : requestAnimationFrame(look);
+          look();
+        }),
+    );
+    await tap();
+    const gap = await apart();
+    await page.waitForTimeout(600);
+    return gap;
+  };
+  let gap = await twice();
+  /* Taps further apart are two steps, and rightly: back to where they began. */
+  for (let more = 0; more < 19 && gap >= DOUBLE_TAP_MS && at('goal').test(page.url()); more++) {
+    await page.goBack();
+    await expect(page).toHaveURL(at('income'));
+    await page.goBack();
+    await expect(page).toHaveURL(at('accounts'));
+    await page.waitForTimeout(400);
+    gap = await twice();
+  }
   await expect(page).toHaveURL(at('income'));
   await page.goBack();
 
@@ -116,12 +145,18 @@ test('a double tap is one step, and one on the button that saves opens nothing a
   await press(page, 'form-country', 'button');
   await page.getByRole('combobox', { name: 'Страна или код' }).fill('Португалия');
   await page.getByRole('option', { name: 'Португалия' }).click();
-  const submit = (await page.getByTestId('form-submit').boundingBox())!;
+  await pointAt('form-submit');
   // An impatient finger, until the list has come up and a little longer. Where «Создать» was,
   // «Закончить» is now, and it would end the whole run.
   const row = page.getByTestId('first-run-accounts-list').getByRole('link');
-  for (let after = 0; after < 5; after += Number(await row.isVisible())) {
-    await page.mouse.click(submit.x + submit.width / 2, submit.y + submit.height / 2);
+  /* Asked for on the side: a question between two taps would make them two on a busy machine. */
+  let shown = false;
+  void row.waitFor().then(
+    () => (shown = true),
+    () => undefined,
+  );
+  for (let after = 0; after < 5; after += Number(shown)) {
+    await tap();
     await page.waitForTimeout(40);
   }
   await expect(page.getByTestId('first-run-skip')).toBeVisible();
