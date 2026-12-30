@@ -4,6 +4,7 @@ import {
   type MutationCacheNotifyEvent,
   type NetworkMode,
 } from '@tanstack/vue-query';
+import { noteWrite } from './last-write';
 import { PARKED_OFFLINE } from './offline-write';
 import { writeMade, writeOver, writeTaken } from './use-write-wait';
 import { inOrder, madeBefore } from './write-order';
@@ -53,8 +54,14 @@ export class SessionMutationCache extends MutationCache {
       ...config,
       /* The first to hear of an answer: what the write does with it, reading its lists again too, comes after. */
       onSuccess: (...answer) => {
+        noteWrite();
         writeTaken(answer[3]);
         return config.onSuccess?.(...answer);
+      },
+      /* Refused or not heard of again: what the server has now is not known here. */
+      onError: (...failure) => {
+        noteWrite();
+        return config.onError?.(...failure);
       },
     });
   }
@@ -103,6 +110,7 @@ export class SessionMutationCache extends MutationCache {
   override notify(event: MutationCacheNotifyEvent): void {
     const { mutation } = event;
     if (mutation && event.type === 'added') writeMade(mutation);
+    if (event.type === 'updated' && event.action.type === 'pending') noteWrite();
     if (
       mutation &&
       (event.type === 'removed' ||

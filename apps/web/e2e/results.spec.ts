@@ -60,6 +60,36 @@ test('a month is found from Home, and Home is there on the way back', async ({
   if (links) await expect(page.getByTestId('dash-results')).toBeFocused();
 });
 
+test('a month just closed is there though the page went before it was kept', async ({
+  page,
+  person,
+}) => {
+  /* A save on its way is lost with the page. Here every one is, from the word given on. */
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if ('keepsNothing' in window) throw new DOMException('The page is gone', 'AbortError');
+      return put.apply(this, args);
+    };
+  });
+  await openWithMonths(page, person, 2);
+  const last = monthBack(1);
+  await page.getByTestId('dash-results').click();
+  await page.getByTestId('results-close').click();
+  await page.getByTestId('close-next').click();
+  await expect(page.getByTestId('close-submit')).toBeEnabled();
+  await page.evaluate(() => Object.assign(window, { keepsNothing: true }));
+  await page.getByTestId('close-submit').click();
+  await expect(page).toHaveURL(new RegExp(`/results/${last.key}$`));
+  await expect(page.getByTestId('month-saved')).toBeVisible();
+
+  await page.goto(`/results/${last.key}`);
+  await expect(page.getByTestId('month-saved')).toBeVisible();
+  await page.goto('/goals?tab=results');
+  await expect(page.getByTestId('results-month-name').first()).toHaveText(capital(last.name));
+  await expect(page.getByTestId('results-close')).toHaveCount(0);
+});
+
 test('a link opens the month it names, with nothing left to close', async ({ page, person }) => {
   await openWithMonths(page, person, 1);
   await page.goto('/goals?tab=results');

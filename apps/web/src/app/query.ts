@@ -15,6 +15,7 @@ import { ApiError } from '@/shared/api/client';
 import { connectionOf, tellWhoAsks } from '@/shared/api/connection';
 import { financialStorage } from '@/shared/api/financial-storage';
 import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
+import { staleBeforeLastWrite } from '@/shared/api/last-write';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
 import { flushWhenLeaving, savePromptly, type PromptPersister } from '@/shared/api/prompt-saves';
@@ -196,7 +197,8 @@ export function persistOptions(
       persistClient: tab.persistClient,
       async restoreClient() {
         try {
-          return await tab.restoreClient();
+          const stored = await tab.restoreClient();
+          return stored && staleBeforeLastWrite(stored);
         } catch (error) {
           tab.shared.protectSnapshot(error);
           caught(error, 'Could not restore the device cache');

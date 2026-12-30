@@ -10,6 +10,7 @@ import { ACCOUNTS_KEY, RECORD_BALANCE_KEY } from '../src/modules/accounts/offlin
 import { CACHE_OWNER_KEY } from '../src/shared/api/cache-owner.js';
 import type { ApiClient } from '../src/shared/api/client.js';
 import { PENDING_IDS_KEY, rememberSentId } from '../src/shared/api/pending-ids.js';
+import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import {
   dismissUnsaved,
   UNSAVED_KEY,
@@ -93,6 +94,7 @@ const stops: (() => void)[] = [];
  */
 async function persistedClient(): Promise<QueryClient> {
   const qc = new QueryClient({
+    mutationCache: new SessionMutationCache(),
     defaultOptions: {
       ...defaultQueryOptions,
       mutations: { ...defaultQueryOptions.mutations, retryDelay: 0 },
@@ -324,4 +326,67 @@ it('a full navigation after a write cannot restore the old list as fresh', async
   const reopened = await persistedClient();
   expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
   expect(reopened.getQueryData(key)).toEqual(['old', 'closed']);
+});
+
+/*
+ * A save is asynchronous, and a page that is left right after a write may take it along
+ * unfinished: a reload, or a phone that closes the app. The copy on the device is then the
+ * one from before the write, and by its age alone it is still fresh.
+ */
+describe('a page left before what it wrote has reached the device', () => {
+  const key = ['snapshots'];
+  /** Writes, and puts back the copy that was there when the write went out. */
+  async function writeAndLeave(answer: () => Promise<unknown>) {
+    const qc = await persistedClient();
+    qc.setQueryData(PENDING_IDS_KEY, { 'pending-x': 'sent-x' });
+    await savedJustNow(qc, key, ['old']);
+    const before = idb.get(STORAGE_KEY)!;
+    await vi.advanceTimersByTimeAsync(SECOND);
+    await qc
+      .getMutationCache()
+      .build(qc, { mutationFn: answer, retry: false })
+      .execute(undefined)
+      .catch(() => undefined);
+    return { qc, leave: () => void idb.set(STORAGE_KEY, before) };
+  }
+
+  it.each([
+    ['answered', async () => 'closed'],
+    ['with no answer', async () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('a write that was %s makes the older copy one to read again', async (_, answer) => {
+    const { leave } = await writeAndLeave(answer);
+    leave();
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryData(key)).toEqual(['old']);
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+    // Nobody can read these again.
+    expect(reopened.getQueryState(PENDING_IDS_KEY)?.isInvalidated).toBe(false);
+  });
+
+  it('a write still on its way does too', async () => {
+    const qc = await persistedClient();
+    await savedJustNow(qc, key, ['old']);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    void qc
+      .getMutationCache()
+      .build(qc, { mutationFn: () => new Promise(() => undefined) })
+      .execute(undefined);
+    await settle();
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('what was read after the write is as fresh as it was', async () => {
+    const { qc } = await writeAndLeave(async () => 'closed');
+    await savedJustNow(qc, key, ['old', 'closed']);
+
+    const reopened = await persistedClient();
+
+    expect(reopened.getQueryData(key)).toEqual(['old', 'closed']);
+    expect(reopened.getQueryState(key)?.isInvalidated).toBe(false);
+  });
 });
