@@ -133,6 +133,22 @@ describe('a spend in the journal queue', () => {
     await expect(run(qc, CREATE_SPEND_KEY, afterBalance)).rejects.toBeInstanceOf(UnsentRowError);
     expect(fetch).not.toHaveBeenCalled();
   });
+  it('takes the settled price for an offline purchase that had no rate', async () => {
+    const inputFx = { ...input, currency: 'USD' };
+    const qc = client(async () => {
+      if (!onlineManager.isOnline()) throw new TypeError('offline');
+      return response({ ...spend, ...inputFx, accountAmount: '16' });
+    });
+    qc.setQueryData(ACCOUNTS_KEY, [account]);
+    onlineManager.setOnline(false);
+    const sent = run(qc, CREATE_SPEND_KEY, { ...vars, input: inputFx, accountAmount: null });
+    await vi.waitFor(() => expect(dehydrate(qc).mutations).toHaveLength(1));
+    expect(qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY)?.[0]?.balance).toBe('100');
+    onlineManager.setOnline(true);
+    await qc.resumePausedMutations();
+    await sent;
+    expect(qc.getQueryData<AccountDto[]>(ACCOUNTS_KEY)?.[0]?.balance).toBe('84');
+  });
   it('remembers the answer before the queued purchase disappears, even when both reads fail', async () => {
     const qc = client(async () => {
       throw new TypeError('offline');

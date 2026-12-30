@@ -30,7 +30,9 @@ export function registerSpendMutations(
       const a = accounts?.find((a) => a.id === input.accountId);
       if (!a || a.balance === null || input.way !== 'debit') return;
       const due = accountAmount ?? (input.currency === a.currency ? input.amount : null);
-      if (!due) return;
+      // Without a local price there is no optimistic change, but the reply
+      // still has to debit this balance if the next read fails.
+      if (!due) return { before: a.balance, after: a.balance };
       const next = shiftBalances(accounts, [{ accountId: a.id, by: new Decimal(due).negated() }]);
       qc.setQueryData(ACCOUNTS_KEY, next);
       return { before: a.balance, after: next.find((n) => n.id === a.id)!.balance! };

@@ -49,6 +49,8 @@ export default defineConfig(({ command }) => {
           manualChunks(id) {
             // Keep both route imports visible to the router. In a stale tab it
             // can recover a missing file after a confirmed leave.
+            // Restored purchases need this file only when the journal actually sends one.
+            if (id.endsWith('/modules/spends/application/send-spend.ts')) return 'send-spend';
             if (isBankPalette(id)) return 'bank-colours';
             if (id.endsWith('/modules/plan/index.ts')) return 'plan';
             if (id.endsWith('/modules/savings/index.ts')) return 'savings';
