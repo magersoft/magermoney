@@ -1205,7 +1205,10 @@
       "accountsProblem": "Accounts didn’t load",
       "updatedToday": "Updated today",
       "updatedAgo": "Updated {n} day ago | Updated {n} days ago",
-      "neverUpdated": "Never updated"
+      "neverUpdated": "Never updated",
+      "correct": "Correct amount",
+      "anew": "Record a new balance",
+      "dateFixed": "Spends have changed since this balance, so its date can’t change."
     },
     "old": {
       "one": "Time to update a balance: {name}",

@@ -82,11 +82,6 @@
       "deleted": "Deleted spend",
       "all": "Spends"
     },
-    "balance": {
-      "correct": "Correct amount",
-      "anew": "Record a new balance",
-      "dateFixed": "Spends have changed since this balance, so its date can’t change."
-    },
     "closedAgain": "Spends recorded so far will go to the closed month. The limits will start over."
   }
 }

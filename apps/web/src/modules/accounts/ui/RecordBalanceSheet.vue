@@ -51,6 +51,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { onlineManager } from '@tanstack/vue-query';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
@@ -92,7 +93,6 @@ import {
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { DOUBLE_TAP_MS, usePressBegan } from '@/shared/layout/double-tap';
 import { useReadRegion } from '@/shared/query/screen-state';
-import { useSpendWords } from '@/shared/words/spend-words';
 import { balanceChange, sameBalance } from '../application/balance-change';
 import { useAccountMoney } from '../application/use-account-money';
 import { ACCOUNTS_KEY, useAccounts, useLastSeenAccount } from '../application/use-accounts';
@@ -135,7 +135,7 @@ const emit = defineEmits<{
   undone: [accountId: string];
 }>();
 
-const { t, locale } = useSpendWords();
+const { t, locale } = useI18n();
 const { toast } = useToast();
 const router = useRouter();
 /** The entry was not the newest one any more, and the person goes on with a new balance. */
@@ -369,7 +369,7 @@ function setDate(value: string) {
 }
 
 const dateError = computed(() => {
-  if (dateRefusal.value?.code === HAS_SPENDS) return t('spends.balance.dateFixed');
+  if (dateRefusal.value?.code === HAS_SPENDS) return t('accounts.balance.dateFixed');
   if (dateRefusal.value) return t(errorKeyFor(dateRefusal.value, 'accounts.balance.failed'));
   if (!dateTouched.value || recordedAt.value === '') return undefined;
   const at = new Date(recordedAt.value).getTime();
@@ -431,7 +431,7 @@ async function goInstead() {
 const correctInstead = (made: BalanceEntryDto) => (e: unknown) =>
   e instanceof ApiError && e.code === HAS_SPENDS
     ? {
-        label: t('spends.balance.correct'),
+        label: t('accounts.balance.correct'),
         onClick: () =>
           void router.push({ path: `/accounts/${made.accountId}`, query: { correct: made.id } }),
       }
@@ -839,7 +839,7 @@ function openSaved() {
           data-testid="balance-instead"
           @click="goInstead"
         >
-          {{ t(refusal === HAS_SPENDS ? 'spends.balance.correct' : 'spends.balance.anew') }}
+          {{ t(refusal === HAS_SPENDS ? 'accounts.balance.correct' : 'accounts.balance.anew') }}
         </Button>
       </template>
       <Button
