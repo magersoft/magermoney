@@ -133,9 +133,10 @@ export function budgetWorld(over: Partial<ReturnType<typeof world>> = {}) {
     if (pathname === '/snapshots') return json(now.snapshots);
     if (pathname === '/rates') return json(now.rates);
     if (pathname === '/spends') {
-      const of = q.get('budgetId');
+      const [of, from, after] = ['budgetId', 'from', 'knownAfter'].map((name) => q.get(name));
+      const recent = (s: SpendDto) => !from || s.spentOn >= from || s.knownAt >= after!;
       return json({
-        items: now.spends.filter((s) => !of || (s.budgetId ?? 'none') === of),
+        items: now.spends.filter((s) => recent(s) && (!of || (s.budgetId ?? 'none') === of)),
         next: null,
       });
     }

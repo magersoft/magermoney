@@ -28,7 +28,6 @@ const tab = (over: Partial<BudgetTabInput> = {}) =>
   buildBudgetTab({
     budgets: BUDGETS,
     spends: SPENDS,
-    loose: [],
     snapshots: [closedOn('2026-12-12')],
     table,
     registry,
@@ -50,7 +49,7 @@ describe('the Budgets tab', () => {
       [CLOTHES, '100'],
       [TAXI, '11.5'],
     ]);
-    expect(model.loose).toBeNull();
+    expect(text(model.loose)).toBe('0');
     expect(model.unpriced).toEqual([]);
   });
 
@@ -88,7 +87,7 @@ describe('the Budgets tab', () => {
     expect(text(tab({ spends: [] }).recorded)).toBe('0');
     expect(text(tab({ spends: [] }).left)).toBe('960');
     const unknown = tab({ spends: null });
-    expect(unknown).toMatchObject({ known: false, left: null, recorded: null });
+    expect(unknown).toMatchObject({ known: false, left: null, recorded: null, loose: null });
     expect(unknown.lines.every((l) => l.spending === null)).toBe(true);
   });
 
@@ -96,8 +95,9 @@ describe('the Budgets tab', () => {
     const lari = spendId(74);
     const model = tab({
       budgets: [...BUDGETS, budgetDto(lari, 'Отпуск', '900', { currency: 'GEL' })],
-      spends: [...SPENDS, spendDto(8, { budgetId: lari, amount: '50', currency: 'GEL' })],
-      loose: [
+      spends: [
+        ...SPENDS,
+        spendDto(8, { budgetId: lari, amount: '50', currency: 'GEL' }),
         spendDto(9, { amount: '7', currency: 'GEL' }),
         spendDto(10, { amount: '12.50', currency: 'USD' }),
       ],
@@ -107,17 +107,19 @@ describe('the Budgets tab', () => {
     expect(model.unpriced).toEqual(['Отпуск', 'GEL']);
     expect(model.lines.at(-1)).toMatchObject({ budget: { name: 'Отпуск' } });
     expect(text(model.lines.at(-1)!.spending!.left)).toBe('850');
-    expect(text(model.loose!.recorded)).toBe('10');
+    expect(text(model.loose)).toBe('10');
     expect(model.codes.sort()).toEqual(['EUR', 'USD']);
   });
 
   it('gives no sum where none of it has a rate, instead of a zero', () => {
     const model = tab({
       budgets: [budgetDto(FOOD, 'Продукты', '900', { currency: 'GEL' })],
-      spends: [spendDto(8, { budgetId: FOOD, amount: '50', currency: 'GEL' })],
-      loose: [spendDto(9, { amount: '7', currency: 'GEL' })],
+      spends: [
+        spendDto(8, { budgetId: FOOD, amount: '50', currency: 'GEL' }),
+        spendDto(9, { amount: '7', currency: 'GEL' }),
+      ],
     });
-    expect([model.known, model.left, model.recorded, model.loose!.recorded]).toEqual([
+    expect([model.known, model.left, model.recorded, model.loose]).toEqual([
       true,
       null,
       null,
@@ -125,13 +127,26 @@ describe('the Budgets tab', () => {
     ]);
   });
 
-  it('keeps the Spends without a Budget in sight while there is one in any period', () => {
-    const past = spendDto(11, { spentOn: '2026-10-02' });
-    expect(tab({ loose: [past] }).loose).toMatchObject({ count: 0 });
-    expect(text(tab({ loose: [past] }).loose!.recorded)).toBe('0');
-    expect(tab({ budgets: [], spends: [past], loose: [past] })).toMatchObject({
+  it('counts the Spends without a Budget from the same list and for the same days', () => {
+    const loose = [
+      spendDto(11, { spentOn: '2026-11-02', amount: '9' }),
+      spendDto(12, { spentOn: '2026-12-13', amount: '30' }),
+      spendDto(13, { spentOn: '2026-12-30', amount: '24' }),
+    ];
+    expect(text(tab({ spends: [...SPENDS, ...loose] }).loose)).toBe('54');
+    expect(tab({ budgets: [], spends: loose })).toMatchObject({ left: null, known: true });
+    expect(text(tab({ budgets: [], spends: loose }).loose)).toBe('54');
+  });
+
+  it('has no sum and no day while the closes are not known', () => {
+    const model = tab({ snapshots: null });
+    expect(model).toMatchObject({
+      period: null,
+      known: false,
       left: null,
-      loose: { count: 0 },
+      recorded: null,
+      loose: null,
     });
+    expect(model.lines.map((l) => l.spending)).toEqual([null, null, null, null]);
   });
 });

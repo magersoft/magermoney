@@ -20,9 +20,8 @@ export interface BudgetTabInput {
   budgets: readonly BudgetDto[];
   /** The Spends of the period, and older ones among them. Null when nobody knows. */
   spends: readonly SpendDto[] | null;
-  /** Every Spend without a Budget, whatever its day is. */
-  loose: readonly SpendDto[] | null;
-  snapshots: readonly Snapshot[];
+  /** Null when nobody knows the closes, and with them since when a limit is counted. */
+  snapshots: readonly Snapshot[] | null;
   table: RateTable | undefined;
   registry: CurrencyRegistry;
   /** Code of the currency the sums are shown in. */
@@ -37,7 +36,8 @@ export interface BudgetLine {
 }
 
 export interface BudgetTab {
-  period: BudgetPeriod;
+  /** Null while the closes are not known: then no sum and no day is told. */
+  period: BudgetPeriod | null;
   /** How long the period has run, today included. */
   days: number;
   /** Whether anybody knows what was recorded. Without it only the limits are told. */
@@ -50,8 +50,8 @@ export interface BudgetTab {
   left: Money | null;
   /** What was recorded in the period under any Budget, an ended one too. */
   recorded: Money | null;
-  /** Without a Budget in the period; null when there is none in any. */
-  loose: { recorded: Money | null; count: number } | null;
+  /** Recorded in the period without a Budget. Null when nobody knows, or no rate can price it. */
+  loose: Money | null;
   /** What the rates cannot price: the names of Budgets, then the currencies of Spends. */
   unpriced: string[];
   /** The currencies the sums above were converted from. */
@@ -74,16 +74,17 @@ export function underBudget(
 
 /** Pure: the Budgets tab of the Plan. Undefined while the rates or the display currency are missing. */
 export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
-  const { spends, loose, table, registry, display, today } = input;
+  const { spends, snapshots, table, registry, display, today } = input;
   const summary = summariseBudgets(input.budgets, table, registry, display, today);
   const currency = registry.get(display);
   if (!summary || !table || currency.isErr()) return undefined;
 
-  const period = budgetPeriod(input.snapshots, today);
+  const period = snapshots && budgetPeriod(snapshots, today);
   const all = new Map(input.budgets.map((dto) => [dto.id, toBudget(dto, registry)]));
-  const under = spends?.map((s) => underBudget(s, all.get(s.budgetId ?? '')));
+  const counted = spends && period && { spends, period };
+  const under = counted?.spends.map((s) => underBudget(s, all.get(s.budgetId ?? '')));
   const spendingOf = (budget: Budget) =>
-    under ? budgetSpending(budget, under, period).unwrapOr(null) : null;
+    counted && under ? budgetSpending(budget, under, counted.period).unwrapOr(null) : null;
 
   const unpriced = new Set(summary.unconvertible.map((b) => b.name));
   const codes = new Set<string>();
@@ -105,7 +106,7 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
   const lines = [...summary.slices.map((s) => s.budget), ...summary.unconvertible].map(
     (budget) => ({ budget, spending: spendingOf(budget) }),
   );
-  const known = under !== undefined;
+  const known = counted !== null;
   const amounts = lines.flatMap(({ budget, spending }) =>
     spending ? [{ money: spending.left, name: budget.name }] : [],
   );
@@ -115,8 +116,10 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
       ? [{ money: spending.recorded, name: budget.name }]
       : [];
   });
-  const without = (loose ?? []).filter((s) => isInBudgetPeriod(s, period));
-  const withoutBudget = without.flatMap((s) => {
+  const loose = (counted?.spends ?? []).filter(
+    (s) => s.budgetId === null && isInBudgetPeriod(s, counted!.period),
+  );
+  const priced = loose.flatMap((s) => {
     const own = registry.get(s.currency);
     if (own.isOk()) return [{ money: Money.of(s.amount, own.value), name: s.currency }];
     unpriced.add(s.currency);
@@ -125,20 +128,14 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
 
   return {
     period,
-    days: daysBetween(period.from, today) + 1,
+    days: period ? daysBetween(period.from, today) + 1 : 0,
     known,
     lines,
     later: summary.later,
     ended: summary.ended,
     left: known && lines.length > 0 ? (sum(amounts) ?? null) : null,
     recorded: known ? (sum(recorded) ?? null) : null,
-    loose: loose?.length
-      ? {
-          recorded:
-            without.length > 0 && withoutBudget.length === 0 ? null : (sum(withoutBudget) ?? null),
-          count: without.length,
-        }
-      : null,
+    loose: !known || (loose.length > 0 && priced.length === 0) ? null : (sum(priced) ?? null),
     unpriced: [...unpriced],
     codes: [...codes],
   };

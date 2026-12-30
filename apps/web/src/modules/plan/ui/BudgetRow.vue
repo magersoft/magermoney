@@ -3,9 +3,13 @@
  * One Budget of the month: how much of it is left on the right, the limit under the
  * name, and a bar of what is recorded. The bar is the same fact as the two amounts, so
  * nobody hears it, and more than the limit is said in a word and not by its colour alone.
+ * With nothing recorded what is left is the limit, and it is said once, without a bar.
  *
- * Hidden, there is neither the bar nor the word: both would tell the amount. Where the
- * Spends are not known the row is its limit and nothing more.
+ * What is heard is the row itself, in the order it is seen, with «left» said to the ear.
+ *
+ * Hidden, there is neither the bar nor the word: both would tell the amount, and one
+ * without a Spend looks like the rest. Where the Spends are not known the row is its
+ * limit and nothing more.
  */
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -26,26 +30,15 @@ const { t, locale } = useSpendWords();
 const amountLocale = computed(() => locale.value as AmountLocale);
 
 const over = computed(() => !amountsHidden() && !!spending?.over);
-const money = (of: BudgetSpending['left'], spoken = false) =>
-  formatOwnMoney(of, amountLocale.value, { spoken });
-/** What is over the limit, without the minus: the word says it. */
-const past = computed(() =>
-  spending!.recorded.subtract(budget.monthlyLimit).unwrapOr(spending!.left),
+/** Null where the limit alone says it all. */
+const used = computed(() =>
+  spending && (amountsHidden() || !spending.recorded.isZero()) ? spending : null,
 );
-const said = computed(() => {
-  if (!spending) return undefined;
-  return t(over.value ? 'spends.rowOver' : 'spends.row', {
-    name: budget.name,
-    left: money(over.value ? past.value : spending.left, true),
-    limit: money(budget.monthlyLimit, true),
-  });
-});
 </script>
 
 <template>
   <RouterLink
     :to="`/plan/budgets/${budget.id}`"
-    :aria-label="said"
     :data-over="over || undefined"
     class="flex min-h-14 w-full items-center gap-x-[12px] rounded-lg px-[8px] py-2.5 text-start outline-offset-[-2px] transition-colors duration-fast ease-out-quart hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
   >
@@ -62,11 +55,12 @@ const said = computed(() => {
       <span class="flex flex-wrap items-start gap-x-[12px]">
         <span class="flex min-w-0 flex-[1_1_5rem] flex-col">
           <span class="text-sm font-medium wrap-anywhere hyphens-auto">{{ budget.name }}</span>
-          <span v-if="spending" class="text-xs wrap-anywhere text-muted-foreground">{{
-            t('spends.of', { limit: money(budget.monthlyLimit) })
+          <span v-if="used" class="text-xs wrap-anywhere text-muted-foreground">{{
+            t('spends.of', { limit: formatOwnMoney(budget.monthlyLimit, amountLocale) })
           }}</span>
         </span>
         <span class="ms-auto flex max-w-full flex-col items-end">
+          <span v-if="spending && !over" class="sr-only">{{ t('spends.rowLeft') }}</span>
           <AmountLockup
             wrap
             class="text-sm"
@@ -79,7 +73,7 @@ const said = computed(() => {
           <span v-if="over" class="text-xs text-negative">{{ t('spends.over') }}</span>
         </span>
       </span>
-      <LimitBar v-if="spending" :budget="budget" :spending="spending" />
+      <LimitBar v-if="used" :budget="budget" :spending="used" />
     </span>
     <ChevronRightIcon aria-hidden="true" class="size-[20px] shrink-0 text-muted-foreground" />
   </RouterLink>

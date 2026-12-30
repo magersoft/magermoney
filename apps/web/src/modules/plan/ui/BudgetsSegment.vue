@@ -33,7 +33,7 @@ import {
 import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
 import { CURRENCIES_KEY } from '@/modules/currencies';
 import { GoneFromAccounts } from '@/modules/dashboard';
-import { RateNote, rateNotes, ratesKey, useDisplayCurrency, useRates } from '@/modules/rates';
+import { rateNotes, ratesKey, useDisplayCurrency, useRates } from '@/modules/rates';
 import { useClosableMonth } from '@/modules/snapshots';
 import { NO_BUDGET } from '@/modules/spends';
 import {
@@ -48,6 +48,7 @@ import SumRow from '@/shared/money/SumRow.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useBudgetTab } from '../application/use-budget-tab';
 import BudgetRow from './BudgetRow.vue';
+import TabNotes from './TabNotes.vue';
 import { useSpendWords } from '@/shared/words/spend-words';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
@@ -61,9 +62,11 @@ const { closable } = useClosableMonth();
 const {
   tab,
   isLoading: spendsLoading,
-  isMissing,
+  missing,
+  loose,
   retry: retrySpends,
   retrying: retryingSpends,
+  refreshFailed: oldSpends,
 } = useBudgetTab();
 
 const amountLocale = computed(() => locale.value as AmountLocale);
@@ -94,6 +97,11 @@ const notes = computed(() =>
     current.value,
   ),
 );
+const said = computed(() => ({
+  rates: notes.value,
+  old: refreshFailed.value || oldSpends.value,
+  unpriced: tab.value?.unpriced ?? [],
+}));
 const day = (date: string) => formatNearDay(date, uiLocale.value);
 const until = computed(() => {
   const period = tab.value?.period;
@@ -162,15 +170,15 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
       </div>
 
       <div
-        v-if="tab && (!isEmpty || tab.loose)"
+        v-if="isEmpty ? loose : tab"
         :class="
           !isEmpty &&
           'grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start'
         "
       >
         <div v-if="!isEmpty" class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:gap-5">
-          <div v-if="lines.length > 0">
-            <template v-if="tab.left">
+          <div class="empty:hidden">
+            <template v-if="tab?.left">
               <h2 class="-mb-2 flex min-h-11 items-center text-sm text-muted-foreground">
                 {{ t('spends.left') }}
               </h2>
@@ -186,21 +194,10 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
                 {{ until }}
               </p>
             </template>
-            <RateNote
-              v-for="group in notes"
-              :key="group.date"
-              v-bind="group"
-              data-testid="budgets-rate-note"
-            />
-            <p v-if="refreshFailed" role="status" class="text-xs text-muted-foreground">
-              {{ t('readState.refreshFailed') }}
-            </p>
-            <p v-if="tab.unpriced.length > 0" class="mt-1 text-xs text-muted-foreground">
-              {{ t('budgets.unconvertible', { names: tab.unpriced.join(', ') }) }}
-            </p>
+            <TabNotes v-bind="said" />
           </div>
 
-          <div v-if="isMissing" data-testid="spends-error">
+          <div v-if="missing === 'spends'" data-testid="spends-error">
             <ReadProblem
               state="failed"
               :title="t('spends.notLoaded')"
@@ -225,13 +222,13 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
           </div>
 
           <div
-            v-if="!late || tab.recorded"
+            v-if="missing !== 'spends' && (!late || tab?.recorded)"
             class="rounded-xl bg-surface p-1 shadow-card empty:hidden"
             data-testid="budgets-sums"
           >
             <GoneFromAccounts v-if="!late" @told="goneTold = $event" />
             <SumRow
-              v-if="tab.recorded"
+              v-if="tab?.recorded && tab.period"
               :label="t('spends.recorded')"
               :note="t('spends.since', { date: day(tab.period.from) })"
               :amount="tab.recorded"
@@ -239,7 +236,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
               :locale="amountLocale"
               data-testid="budgets-recorded"
             />
-            <template v-if="goneTold && !late && tab.recorded">
+            <template v-if="goneTold && !late && tab?.recorded">
               <Button
                 variant="ghost"
                 size="sm"
@@ -294,17 +291,22 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
             </RowGroup>
           </template>
 
-          <RowGroup v-if="tab.loose">
+          <!-- One of the period is in the list the sums are from; an older one has only its page to be found on. -->
+          <RowGroup v-if="loose">
             <li>
               <TransactionRow
                 :as="RouterLink"
                 :href="`/plan/budgets/${NO_BUDGET}`"
                 wrap-title
                 :title="t('spends.loose')"
-                :category="t('spends.since', { date: day(tab.period.from) })"
-                :amount="tab.loose.recorded?.toString()"
+                :category="
+                  loose === true && tab?.known && tab.period
+                    ? t('spends.since', { date: day(tab.period.from) })
+                    : undefined
+                "
+                :amount="loose === true ? tab?.loose?.toString() : undefined"
                 :code="current"
-                :scale="tab.loose.recorded?.currency.scale"
+                :scale="tab?.loose?.currency.scale"
                 variant="out"
                 :locale="amountLocale"
                 data-testid="spends-loose"
@@ -312,11 +314,17 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
             </li>
           </RowGroup>
 
-          <RowGroup
-            v-if="tab.later.length > 0"
-            :title="t('plan.later')"
-            data-testid="budgets-later"
-          >
+          <TabNotes v-if="isEmpty" v-bind="said" />
+          <div v-if="missing === 'older' || (isEmpty && missing)" data-testid="spends-error">
+            <ReadProblem
+              state="failed"
+              :title="t(missing === 'older' ? 'spends.looseNotLoaded' : 'spends.notLoaded')"
+              :pending="retryingSpends"
+              @retry="retrySpends"
+            />
+          </div>
+
+          <RowGroup v-if="tab?.later.length" :title="t('plan.later')" data-testid="budgets-later">
             <li v-for="b in tab.later" :key="b.id">
               <TransactionRow
                 :as="RouterLink"
@@ -337,7 +345,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
             </li>
           </RowGroup>
 
-          <div v-if="tab.ended.length > 0" class="flex flex-col gap-2">
+          <div v-if="tab?.ended.length" class="flex flex-col gap-2">
             <Button
               variant="ghost"
               size="sm"

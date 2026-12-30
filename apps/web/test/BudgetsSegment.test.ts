@@ -1,6 +1,7 @@
 import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
+import { QueryClient } from '@tanstack/vue-query';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
@@ -33,9 +34,27 @@ afterEach(() => amountsSwitch(false));
 const norm = (text: string) => text.replace(/\s/g, ' ');
 const by = (id: string) => `[data-testid="${id}"]`;
 
-async function open(over: Parameters<typeof budgetWorld>[0] = {}) {
+/** What a screen reader has of a link: its own words in the order they are seen, and no other name. */
+const heard = (link: { element: Element; attributes: (name: string) => string | undefined }) => {
+  expect(link.attributes('aria-label')).toBeUndefined();
+  const copy = link.element.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+  const words = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+  const said: string[] = [];
+  while (words.nextNode()) said.push(words.currentNode.textContent!.trim());
+  return norm(said.filter(Boolean).join(' '));
+};
+
+async function open(over: Parameters<typeof budgetWorld>[0] = {}, client?: QueryClient) {
   const { now, fetch } = budgetWorld(over);
-  const { wrapper, router } = await mountAt(BudgetsSegment, '/plan?tab=budgets', fetch);
+  const { wrapper, router } = await mountAt(
+    BudgetsSegment,
+    '/plan?tab=budgets',
+    fetch,
+    {},
+    false,
+    client,
+  );
   await settled();
   await settled();
   const said = (id: string) => norm(wrapper.get(by(id)).text());
@@ -87,11 +106,12 @@ describe('BudgetsSegment', () => {
     expect(out.attributes('href')).toBe(`/plan/budgets/${OUT}`);
     expect(norm(out.text())).toContain('из € 300,00');
     expect(norm(out.text())).toContain('€136,23');
-    expect(norm(out.attributes('aria-label')!)).toBe('Рестораны, осталось 136,23 € из 300,00 €');
+    expect(heard(out)).toBe('Рестораны из € 300,00 осталось 136,23 €');
     expect(out.get(`${by('budget-bar')} > span`).attributes('style')).toMatch(/scaleX\(0\.5459/);
-    expect(rows[2]!.get(`${by('budget-bar')} > span`).attributes('style')).toBe(
-      'transform: scaleX(0);',
-    );
+    /* With nothing recorded what is left is the limit: once is enough, and there is nothing to draw. */
+    expect(heard(rows[2]!)).toBe('Одежда осталось 100,00 €');
+    expect(rows[2]!.text()).not.toContain('из');
+    expect(rows[2]!.find(by('budget-bar')).exists()).toBe(false);
     /* One without an icon has its first letter there, so the names and the bars are one column. */
     const discs = rows.map((r) => r.get(by('budget-icon')));
     expect(discs.slice(1).map((d) => d.text())).toEqual(['Р', 'О', 'Т']);
@@ -107,9 +127,7 @@ describe('BudgetsSegment', () => {
     const row = wrapper.get(by(`budget-row-${FOOD}`));
     expect(norm(row.text())).toContain('−€40,00');
     expect(row.text()).toContain('перерасход');
-    expect(norm(row.attributes('aria-label')!)).toBe(
-      'Продукты, перерасход 40,00 €, лимит 500,00 €',
-    );
+    expect(heard(row)).toBe('Продукты из € 500,00 −40,00 € перерасход');
     expect(row.get(`${by('budget-bar')} > span`).classes()).toContain('bg-negative');
     expect(said('budgets-left')).toContain('€207,73');
     expect(wrapper.get(by(`budget-row-${OUT}`)).text()).not.toContain('перерасход');
@@ -146,14 +164,15 @@ describe('BudgetsSegment', () => {
       own: (path) => (path === '/spends' ? refused() : undefined),
     });
     expect(said('spends-error')).toContain('Траты не загрузились');
-    expect(['budgets-left', 'budgets-recorded', 'budget-bar'].map(has)).toEqual([
+    /* «Ушло» waits for the same list: one reason and one button for both. */
+    expect(wrapper.findAll('button').filter((b) => b.text() === 'Повторить')).toHaveLength(1);
+    expect(['budgets-left', 'budgets-recorded', 'budget-bar', 'budgets-sums'].map(has)).toEqual([
+      false,
       false,
       false,
       false,
     ]);
-    const row = wrapper.get(by(`budget-row-${OUT}`));
-    expect(norm(row.text())).toContain('€300,00');
-    expect(row.attributes('aria-label')).toBeUndefined();
+    expect(heard(wrapper.get(by(`budget-row-${OUT}`)))).toBe('Рестораны 300,00 €');
     now.own = () => undefined;
     await wrapper.get(`${by('spends-error')} button`).trigger('click');
     await settled();
@@ -245,6 +264,106 @@ describe('BudgetsSegment', () => {
       expect(has('spends-loose')).toBe(false);
       expect(wrapper.get(by('budgets-add')).attributes('href')).toBe('/plan/budgets/new');
     });
+
+    /** The list of the ones without a Budget, whatever their day is, and that one alone. */
+    const noHistory: NonNullable<Parameters<typeof budgetWorld>[0]>['own'] = (path, _, q) =>
+      path === '/spends' && q.get('budgetId') ? refused() : undefined;
+    const buttons = (wrapper: Awaited<ReturnType<typeof open>>['wrapper']) =>
+      wrapper.findAll('button').filter((b) => b.text() === 'Повторить');
+
+    it('are counted from the Spends of the period, however old the list of their history is', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ten = [...SPENDS, spendDto(8, { amount: '10' })];
+      const before = await open({ spends: ten }, client);
+      expect(before.said('spends-loose')).toContain('−€10,00');
+      before.wrapper.unmount();
+      const more = [...ten, spendDto(9, { amount: '44', way: 'counted' })];
+      const { said, has } = await open({ spends: more, own: noHistory }, client);
+      expect(said('spends-loose')).toContain('−€54,00');
+      expect(has('spends-error')).toBe(false);
+    });
+
+    it('have neither a day nor a sum while nobody knows since when they are counted', async () => {
+      const { wrapper, said, has } = await open({
+        spends: [
+          spendDto(8, { amount: '80', spentOn: '2026-12-21' }),
+          spendDto(9, { amount: '10', spentOn: '2026-12-30' }),
+        ],
+        own: (path) => (path === '/snapshots' ? refused() : undefined),
+      });
+      expect(said('spends-loose')).toBe('Траты без бюджета');
+      expect(wrapper.get(by('spends-loose')).attributes('href')).toBe('/plan/budgets/none');
+      expect(has('spends-error')).toBe(true);
+    });
+
+    it.each([
+      ['without a Budget', []],
+      ['with one that is over', [budgetDto(TAXI, 'Такси', '60', { activeTo: '2026-01-31' })]],
+    ])('name the currency that has no rate and is not in the sum, %s', async (_, budgets) => {
+      const { wrapper, said } = await open({
+        budgets,
+        spends: [
+          spendDto(8, { amount: '50' }),
+          spendDto(9, { amount: '17', currency: 'USD', accountAmount: '14' }),
+        ],
+        rates: [],
+      });
+      expect(said('spends-loose')).toContain('−€50,00');
+      expect(wrapper.text()).toContain('Нет курса для: USD. Они не вошли в итог.');
+    });
+
+    it('keep the way to them and a repeat without a Budget, when their list is refused', async () => {
+      const own = await open({ budgets: [], spends: [past], own: noHistory });
+      expect(own.has('budgets-empty')).toBe(true);
+      expect(own.said('spends-loose')).toBe('Траты без бюджета');
+      expect(own.said('spends-error')).toContain('Траты без бюджета не загрузились');
+      own.now.own = () => undefined;
+      await buttons(own.wrapper)[0]!.trigger('click');
+      await settled();
+      await settled();
+      expect(own.has('spends-error')).toBe(false);
+      expect(own.said('spends-loose')).toContain('€0,00');
+    });
+
+    it('stay in sight without a Budget, when no list of Spends comes', async () => {
+      const { wrapper, said } = await open({
+        budgets: [],
+        spends: [past],
+        own: (path) => (path === '/spends' ? refused() : undefined),
+      });
+      expect(said('spends-loose')).toBe('Траты без бюджета');
+      expect(said('spends-error')).toContain('Траты не загрузились');
+      expect(buttons(wrapper)).toHaveLength(1);
+    });
+
+    it('are told to be old when the closes could not be read again', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      (await open({}, client)).wrapper.unmount();
+      const own = (path: string) => (path === '/snapshots' ? refused() : undefined);
+      const { wrapper, said } = await open({ own }, client);
+      expect(said('budgets-left')).toContain('€465,33');
+      expect(wrapper.text()).toContain('Не удалось обновить данные');
+    });
+
+    it('are not asked for past the period while it has one', async () => {
+      const asked: string[] = [];
+      const own = (path: string, _: unknown, q: URLSearchParams) =>
+        void (path === '/spends' && asked.push(q.get('budgetId') ?? 'period'));
+      await open({ spends: [...SPENDS, spendDto(8, { amount: '12' })], own });
+      expect(asked).not.toContain('none');
+      await open({ own });
+      expect(asked).toContain('none');
+    });
+
+    it('are not spoken of to a person without a Spend, whatever else is refused', async () => {
+      const { has } = await open({
+        budgets: [],
+        spends: [],
+        accounts: [cardDto({ hasSpends: false })],
+        own: (path) => (path === '/snapshots' ? refused() : undefined),
+      });
+      expect(['spends-loose', 'spends-error'].map(has)).toEqual([false, false]);
+    });
   });
 
   it('keeps the ones to come and the ones that are over apart, with their limit and their day', async () => {
@@ -294,6 +413,8 @@ describe('BudgetsSegment', () => {
       });
       expect(wrapper.find(by('budget-bar')).exists()).toBe(false);
       expect(wrapper.text()).not.toContain('перерасход');
+      /* The one without a Spend looks like the rest. */
+      expect(wrapper.get(by(`budget-row-${CLOTHES}`)).text()).toContain('из');
       /* By name: the order would tell which limit is the larger. */
       expect(
         wrapper

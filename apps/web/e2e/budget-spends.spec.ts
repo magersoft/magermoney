@@ -105,6 +105,52 @@ test('Spends without a Budget open from the tab, even with no Budget at all, unt
   await expect(page.getByTestId('spends-loose')).toHaveCount(0);
 });
 
+const refuse = (page: Page, list: RegExp) =>
+  page.route(list, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'x' } } })
+      : route.fallback(),
+  );
+
+test('what is without a Budget goes by the Spends of the period, whatever its history says', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { phone, budget } = await world(person, environment.api);
+  await phone.spend('30', { budgetId: budget });
+  await phone.spend('10');
+  await enter(page, person, '/plan?tab=budgets');
+  await expect(page.getByTestId('spends-loose')).toContainText('10,00');
+  /* Heard in the order it is seen, the bar and the letter of the icon left out. */
+  await expect(page.getByTestId(`budget-row-${budget}`)).toHaveAccessibleName(
+    /^Restaurants\s*из \$\s*300,00\s*осталось\s*270,00\s*\$$/,
+  );
+  await phone.spend('44', { way: 'counted' });
+  await refuse(page, /\/spends\?.*budgetId=none/);
+  await page.reload();
+  await expect(page.getByTestId('spends-loose')).toContainText('54,00');
+  await expect(page.getByTestId('spends-error')).toHaveCount(0);
+});
+
+test('without the closes there is the way to the Spends without a Budget, and no day or sum', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const { phone } = await world(person, environment.api);
+  await phone.spend('80', { spentOn: dayOf(inDays(-9)), way: 'counted' });
+  await phone.spend('10');
+  await refuse(page, /\/snapshots(\?|$)/);
+  await enter(page, person, '/plan?tab=budgets');
+  await expect(page.getByTestId('spends-error')).toBeVisible();
+  await expect(page.getByTestId('spends-loose')).toHaveText('Траты без бюджета');
+  await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(1);
+  await page.unrouteAll();
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByTestId('spends-loose')).toContainText('10,00');
+});
+
 test('an Account another phone has moved shows the new number and asks again', async ({
   page,
   person,

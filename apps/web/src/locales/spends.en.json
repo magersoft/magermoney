@@ -9,10 +9,10 @@
     "whyBody": "Balances also show payments outside your budgets. Budgets show only what you recorded.",
     "of": "of {limit}",
     "over": "over the limit",
-    "row": "{name}, {left} left of {limit}",
-    "rowOver": "{name}, over by {left}, limit {limit}",
+    "rowLeft": "left",
     "loose": "Spends without a budget",
     "notLoaded": "Spends didn’t load",
+    "looseNotLoaded": "Spends without a budget didn’t load",
     "late": "{month} isn’t closed, and the spends here already cover {n} day. Close it and the limits start again. | {month} isn’t closed, and the spends here already cover {n} days. Close it and the limits start again.",
     "page": {
       "recorded": "recorded {amount} of {limit}",

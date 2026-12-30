@@ -1,6 +1,7 @@
 import { computed, ref, watch, type ComputedRef } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { addDays, budgetPeriod, firstOfMonth, type BudgetPeriod } from '@magermoney/domain';
+import { useAccounts } from '@/modules/accounts';
 import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency, useRates } from '@/modules/rates';
@@ -34,11 +35,22 @@ export function useBudgetTab(): {
   tab: ComputedRef<BudgetTab | undefined>;
   /** The Spends or the closes are on their way, and there is nothing older to show. */
   isLoading: ComputedRef<boolean>;
-  /** They are not coming: only the limits are told. */
-  isMissing: ComputedRef<boolean>;
+  /**
+   * What is not coming. Without the Spends of the period or the closes only the limits are
+   * told; without the older ones nobody knows whether there is one under no Budget.
+   */
+  missing: ComputedRef<'spends' | 'older' | null>;
+  /**
+   * Whether there is a Spend without a Budget, of any day. «Unknown» is a list that did not
+   * come: the way to them stays, and nothing is said of how much it is.
+   */
+  loose: ComputedRef<boolean | 'unknown'>;
   retry: () => Promise<void>;
   retrying: ComputedRef<boolean>;
+  /** What is shown is older than the last try to read it. */
+  refreshFailed: ComputedRef<boolean>;
 } {
+  const accounts = useAccounts();
   const budgets = useBudgets();
   const rates = useRates();
   const registry = useCurrencyRegistry();
@@ -51,10 +63,15 @@ export function useBudgetTab(): {
     return begun && begun < usual ? begun : usual;
   });
   const recorded = useSpends(() => spendsFrom(from.value));
-  const loose = useSpendsUnder(NO_BUDGET);
+  /*
+   * One list for every sum here. The one of all times is asked for only to learn whether
+   * there is an older Spend without a Budget, and nothing is ever counted by it.
+   */
+  const inList = computed(() => !!recorded.spends.value?.some((s) => s.budgetId === null));
+  const history = useSpendsUnder(NO_BUDGET, () => !recorded.isLoading.value && !inList.value);
 
   const waiting = computed(
-    () => closesLoading.value || recorded.isLoading.value || loose.isLoading.value,
+    () => closesLoading.value || recorded.isLoading.value || history.isLoading.value,
   );
   /*
    * The first wait is over. From then on the screen keeps what it says, whatever is asked
@@ -63,10 +80,13 @@ export function useBudgetTab(): {
   const told = ref(false);
   watch(waiting, (now) => (told.value ||= !now), { immediate: true });
   const missing = computed(
-    () =>
-      !waiting.value &&
-      (!period.value || !recorded.spends.value || loose.spends.value === undefined),
+    () => !accounts.isLoaded.value || !period.value || !recorded.spends.value,
   );
+  const loose = computed(() => {
+    if (inList.value) return true;
+    const older = history.spends.value;
+    return older ? older.length > 0 : told.value && 'unknown';
+  });
   const known = computed<BudgetTab | undefined>((shown) => {
     if (!budgets.isLoaded.value) return undefined;
     /* The numbers of before stand until the new ones are whole. */
@@ -74,8 +94,7 @@ export function useBudgetTab(): {
     return buildBudgetTab({
       budgets: budgets.dtos.value,
       spends: waiting.value || missing.value ? null : recorded.spends.value,
-      loose: loose.spends.value ?? null,
-      snapshots: period.value ? snapshots.value : [],
+      snapshots: period.value ? snapshots.value : null,
       table: rates.table.value,
       registry: registry.value,
       display: current.value,
@@ -84,14 +103,21 @@ export function useBudgetTab(): {
   });
   useOldNumbers(() => !!known.value?.known && waiting.value);
   const region = useReadRegion({
-    keys: () => [SNAPSHOTS_KEY, ...recorded.keys(), ...loose.keys()],
-    ready: () => !missing.value,
+    keys: () => [SNAPSHOTS_KEY, ...recorded.keys(), ...history.keys()],
+    ready: () => !missing.value && loose.value !== 'unknown',
   });
   return {
     tab: known,
     isLoading: computed(() => waiting.value && !told.value),
-    isMissing: computed(() => told.value && !!known.value && !known.value.known),
+    missing: computed(() => {
+      if (!told.value || !budgets.isLoaded.value) return null;
+      if (!(known.value?.known ?? !missing.value)) return 'spends';
+      const asking = history.isLoading.value && !region.retrying.value;
+      return loose.value === 'unknown' && !asking ? 'older' : null;
+    }),
+    loose,
     retry: region.retry,
     retrying: region.retrying,
+    refreshFailed: region.refreshFailed,
   };
 }
