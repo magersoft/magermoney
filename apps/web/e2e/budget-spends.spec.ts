@@ -186,6 +186,8 @@ test('a balance its Spends go by is not deleted but corrected, and one without t
   await page.getByTestId('account-record').click();
   await quick(page).fill('1300');
   await page.locator('[data-slot="quick-action-confirm"]').click();
+  await expect(page.getByTestId('distribution')).toBeVisible();
+  await look(page);
   await page.getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByText('Запись отменена')).toBeVisible();
   await expect.poll(() => phone.balance()).toBe(1394.9);

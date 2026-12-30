@@ -11,6 +11,7 @@ import {
   QuickActionSheet,
   amountsHidden,
   revealFirst,
+  untilNextSheet,
   useToast,
   Skeleton,
 } from '@magermoney/ui';
@@ -283,8 +284,9 @@ async function undo() {
   const stop = hold.wait();
   undoing.value = true;
   try {
-    await shownLine.last.value.undo();
+    const outcome = await shownLine.last.value.undo();
     emit('close');
+    untilNextSheet(toast(() => t(outcome === 'parked' ? 'offline.deleted' : 'written.undone')));
   } catch (e) {
     failure.value =
       e instanceof ApiError && e.code === 'balance_has_spends'
