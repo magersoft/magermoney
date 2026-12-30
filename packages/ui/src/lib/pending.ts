@@ -14,7 +14,11 @@ import { onScopeDispose, readonly, ref, watch, type Ref } from 'vue';
 export const PENDING_AFTER = 200;
 export const PENDING_FOR = 400;
 
-export function usePendingLook(pending: () => boolean): Readonly<Ref<boolean>> {
+/** `after`: for a wait nobody has asked for by a press, which may go by for longer unseen. */
+export function usePendingLook(
+  pending: () => boolean,
+  after = PENDING_AFTER,
+): Readonly<Ref<boolean>> {
   const shown = ref(false);
   let since = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +27,7 @@ export function usePendingLook(pending: () => boolean): Readonly<Ref<boolean>> {
     (now) => {
       clearTimeout(timer);
       if (now === shown.value) return;
-      const left = now ? PENDING_AFTER : since + PENDING_FOR - performance.now();
+      const left = now ? after : since + PENDING_FOR - performance.now();
       const turn = () => {
         shown.value = now;
         since = performance.now();

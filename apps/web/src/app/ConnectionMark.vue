@@ -9,8 +9,12 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatDate, formatDateTime, formatTime, type DateLocale } from '@/shared/dates/format';
 import { useConnectionMark } from './connection-mark';
+import { useRefreshing } from './refreshing';
 
 const { mark, now } = useConnectionMark();
+/** The least there is to say here: any word on the connection comes before it. */
+const going = useRefreshing();
+const refreshing = computed(() => !mark.value && going.value);
 const { t, locale } = useI18n();
 
 const when = computed(() => {
@@ -25,8 +29,8 @@ const when = computed(() => {
 <template>
   <p
     class="mx-auto px-2 text-center text-xs leading-4 text-balance text-muted-foreground"
-    :class="mark && 'py-1'"
-    :data-mark="mark?.state"
+    :class="(mark || refreshing) && 'py-1'"
+    :data-mark="mark?.state ?? (refreshing ? 'refreshing' : undefined)"
     data-testid="connection"
   >
     <!--
@@ -40,5 +44,7 @@ const when = computed(() => {
       }}</span>
     </span>
     <span v-if="when" data-testid="connection-at">{{ t('connection.asOf', { when }) }}</span>
+    <!-- For the eye alone: nobody has asked for it, and what is on the screen stays. -->
+    <span v-if="refreshing" aria-hidden="true">{{ t('pending.updating') }}</span>
   </p>
 </template>

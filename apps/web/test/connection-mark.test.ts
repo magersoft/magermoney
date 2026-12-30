@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, KeepAlive, ref } from 'vue';
 import ConnectionMark from '../src/app/ConnectionMark.vue';
 import { ASK_EVERY, HIDE_AFTER, OLD_AFTER, SHOW_AFTER } from '../src/app/connection-mark.js';
+import { REFRESH_AFTER } from '../src/app/refreshing.js';
 import { followShellReads, ScreenReads } from '../src/app/screen-reads.js';
 import { connectionOf } from '../src/shared/api/connection.js';
 import { mountAt } from './fixtures/income-mount.js';
@@ -444,4 +445,48 @@ it('announces the state once: neither the time nor another screen is read out', 
   await listen(5 * 60_000);
   expect(heard).toEqual(['Нет связи.']);
   expect(said()).not.toContain('Данные');
+});
+
+describe('a screen read anew', () => {
+  const slowly = (ms: number) => new Promise((resolve) => setTimeout(() => resolve(['b']), ms));
+
+  it('says so once it takes a while, to the eye alone, and is quiet again after', async () => {
+    const { qc, wrapper, text, said } = await open();
+    replies.accounts = slowly(REFRESH_AFTER * 2);
+    void qc.invalidateQueries({ queryKey: ['accounts'] });
+    await pass(REFRESH_AFTER - 100);
+    expect(text()).toBe('');
+    await pass(200);
+    expect(text()).toBe('Обновляем…');
+    expect(said()).toBe('');
+    expect(wrapper.get('[data-mark]').attributes('data-mark')).toBe('refreshing');
+    await pass(REFRESH_AFTER);
+    expect(text()).toBe('');
+    expect(wrapper.find('[data-mark]').exists()).toBe(false);
+  });
+
+  it('is not one that has nothing yet, nor one the shell alone reads', async () => {
+    replies.accounts = slowly(REFRESH_AFTER * 3);
+    const first = await open();
+    await pass(REFRESH_AFTER * 2);
+    expect(first.text()).toBe('');
+    first.wrapper.unmount();
+    replies.accounts = ['a'];
+    const { qc, text } = await open([['goals']], 'ru', client(), [['accounts']]);
+    replies.accounts = slowly(REFRESH_AFTER * 3);
+    void qc.invalidateQueries({ queryKey: ['accounts'] });
+    await pass(REFRESH_AFTER * 2);
+    expect(text()).toBe('');
+  });
+
+  it('gives way to what there is to say of the connection', async () => {
+    const { qc, text } = await open();
+    replies.accounts = slowly(SHOW_AFTER * 3);
+    void qc.invalidateQueries({ queryKey: ['accounts'] });
+    await pass(REFRESH_AFTER + 100);
+    expect(text()).toBe('Обновляем…');
+    onlineManager.setOnline(false);
+    await pass(SHOW_AFTER);
+    expect(text()).toBe('Нет связи. Данные на 12:40');
+  });
 });

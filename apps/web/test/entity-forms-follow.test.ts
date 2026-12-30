@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
 import type { Component } from 'vue';
 import { halfWrite } from '@magermoney/ui/test/half-written';
-import { useToast } from '@magermoney/ui';
+import { announce, LiveAnnouncer, useToast } from '@magermoney/ui';
 import { leaks } from '@magermoney/ui/test/leaks';
 import { RECORD_VERSION_HEADER } from '@magermoney/contracts';
 import './fixtures/change-question.js';
@@ -896,3 +896,35 @@ describe.each(FORMS.filter((f) => ['/goals', '/assets'].includes(f.list)))(
     });
   },
 );
+
+/* Whoever does not see the form go has only heard that the save began. */
+describe.each(FORMS)('$thing saved', (form) => {
+  /* What the test before has said is still there for a moment. */
+  beforeEach(() => announce(''));
+
+  it('is said once: in a toast of the form or to a screen reader', async () => {
+    const said = mount(LiveAnnouncer);
+    const { submit } = await open(form);
+    await rename(form, 'Моё');
+    await submit();
+    /* The form goes with its screen, which is mounted alone here. */
+    mounted?.unmount();
+    mounted = undefined;
+    await settle();
+    const toasts = ['/goals', '/assets'].includes(form.list);
+    expect(said.text()).toBe(toasts ? '' : ru.pending.saved);
+    said.unmount();
+  });
+
+  it('is not said of a refusal', async () => {
+    const said = mount(LiveAnnouncer);
+    const { submit } = await open(form, { answer: refused });
+    await rename(form, 'Моё');
+    await submit();
+    mounted?.unmount();
+    mounted = undefined;
+    await settle();
+    expect(said.text()).not.toBe(ru.pending.saved);
+    said.unmount();
+  });
+});

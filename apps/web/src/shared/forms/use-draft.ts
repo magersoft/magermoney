@@ -63,6 +63,8 @@ export function useDraft<T extends object>(
   const unread = reactive({}) as Partial<Record<Field, boolean>>;
   const saved = ref(false);
   const sending = ref(false);
+  /** The server has the last save. One kept on the device is not that. */
+  let taken = false;
   /** The last save got no answer: what is typed may be saved already. */
   const unanswered = ref(false);
   /** From the first save on: a rollback or a late answer must not change what the refusal is about. */
@@ -211,7 +213,8 @@ export function useDraft<T extends object>(
     const tell = tellsLate(kind);
     try {
       const outcome = await write();
-      if (gone && !open && outcome !== 'parked') tell();
+      taken = outcome !== 'parked';
+      if (gone && !open && taken) tell();
       return outcome;
     } catch (error) {
       if (gone && !open) tell(error);
@@ -264,6 +267,8 @@ export function useDraft<T extends object>(
     held: computed(() => sending.value || saved.value),
     /** The person is not here any more. What the form says of a save, the app has said for it. */
     left: () => gone,
+    /** Whether a save has been answered, for whoever is to hear of it. */
+    taken: () => taken,
     maybeSaved: computed(() => sending.value || unanswered.value),
     touched,
     changed,
@@ -280,5 +285,5 @@ export function useDraft<T extends object>(
 /** What `EntityForm` needs of a draft. */
 export type FormDraft = Pick<
   ReturnType<typeof useDraft>,
-  'unsaved' | 'held' | 'maybeSaved' | 'leave' | 'away' | 'saw' | 'takeTheirs'
+  'unsaved' | 'held' | 'taken' | 'maybeSaved' | 'leave' | 'away' | 'saw' | 'takeTheirs'
 >;

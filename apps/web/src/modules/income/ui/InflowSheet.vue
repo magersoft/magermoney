@@ -28,6 +28,7 @@ import type {
 } from '@magermoney/contracts';
 import { Decimal, Money, deriveInflowCredit, type Currency, type Inflow } from '@magermoney/domain';
 import {
+  announce,
   Button,
   fade,
   focusFirstInvalid,
@@ -694,7 +695,7 @@ async function submit() {
     const noteValue = note.value.trim() || null;
     // A write made with no network is parked on the device rather than lost, so
     // the sheet closes and says so instead of waiting for a connection.
-    let tell = () => {};
+    let tell = () => announce(t('pending.saved'));
     if (props.inflow) {
       const seen = asSeen.value ?? props.inflow;
       const patch = changesOf(seen);
@@ -814,6 +815,7 @@ async function del(inflow: InflowDto) {
     const outcome = await remove(inflow);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
+    else announce(t('pending.deleted'));
   } catch (e) {
     if (props.open && here() && question.askAgain(e)) {
       /* Under the question is the inflow as it is now, unless the person has begun to correct it. */

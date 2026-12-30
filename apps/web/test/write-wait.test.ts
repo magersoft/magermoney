@@ -18,21 +18,24 @@ import {
   isSilentWrite,
   LET_GO_AFTER,
   SilentWriteError,
+  SLOW_AFTER,
 } from '../src/shared/api/write-time.js';
 import { forgetPreviousAccount } from '../src/shared/cache/client-caches.js';
 import { useDeletionEnd } from '../src/shared/forms/use-deletion-end.js';
 import { useDraft } from '../src/shared/forms/use-draft.js';
 import { useWriteHold } from '../src/shared/forms/use-write-hold.js';
 
-const { toast, closed } = await vi.hoisted(async () => {
+const { toast, closed, announce } = await vi.hoisted(async () => {
   const { ref } = await import('vue');
   return {
     toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
     closed: ref(false),
+    announce: vi.fn(),
   };
 });
 vi.mock('@magermoney/ui', () => ({
   amountsHidden: () => false,
+  announce,
   untilNextSheet: (id: unknown) => id,
   useToast: () => ({ toast }),
 }));
@@ -141,7 +144,7 @@ const WAYS: Record<string, (open: () => boolean, write: () => Promise<void>) => 
 
 describe('words for a long write', () => {
   it.each(Object.keys(WAYS))(
-    'come after twelve seconds and go with the answer: %s',
+    'come after five seconds, say more after twelve and go with the answer: %s',
     async (way) => {
       inScope(useWriteWords);
       let answer!: () => void;
@@ -149,11 +152,21 @@ describe('words for a long write', () => {
         () => true,
         () => new Promise((resolve) => (answer = resolve)),
       )();
-      await pass(TELL_AFTER - 1000);
+      await pass(SLOW_AFTER - 1000);
       expect(toast).not.toHaveBeenCalled();
       await pass(2000);
       expect(toast).toHaveBeenCalledTimes(1);
-      const [title, options] = toast.mock.calls[0]!;
+      const [slow, first] = toast.mock.calls[0]!;
+      expect(slow()).toBe(ru.pending.slow);
+      expect(first.description).toBeUndefined();
+      await pass(TELL_AFTER - SLOW_AFTER - 2000);
+      expect(toast).toHaveBeenCalledTimes(1);
+      await pass(2000);
+      expect(toast).toHaveBeenCalledTimes(2);
+      const [title, options] = toast.mock.calls[1]!;
+      /* The same notice: one that went and came back would be read twice. */
+      expect(options.id).toBe(first.id);
+      expect(toast.dismiss).not.toHaveBeenCalled();
       expect(title()).toBe(ru.write.waitTitle);
       expect(options.description()).toBe(ru.write.waitBody);
       expect(options.duration).toBe(Number.POSITIVE_INFINITY);
@@ -161,7 +174,7 @@ describe('words for a long write', () => {
       answer();
       await pass(0);
       expect(toast.dismiss).toHaveBeenCalledWith(options.id);
-      expect(toast).toHaveBeenCalledTimes(1);
+      expect(toast).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -170,8 +183,10 @@ describe('words for a long write', () => {
     const wait = inScope(() => useWriteWait());
     const first = wait.begin();
     const second = wait.begin();
-    await pass(TELL_AFTER + 1000);
+    await pass(SLOW_AFTER + 1000);
     expect(toast).toHaveBeenCalledTimes(1);
+    await pass(TELL_AFTER);
+    expect(toast).toHaveBeenCalledTimes(2);
     first();
     expect(waitedLong.value).toBe(true);
     second();
@@ -578,8 +593,8 @@ it('a write the server was silent about is not sent again by itself', () => {
   expect(retryWhileOnline(0, new TypeError('Failed to fetch'))).toBe(true);
 });
 
-it('is told of at twelve seconds and let go of at forty-five: before Safari drops it at sixty', () => {
-  expect([TELL_AFTER, LET_GO_AFTER]).toEqual([12_000, 45_000]);
+it('is told of at five and at twelve seconds and let go of at forty-five: before Safari drops it at sixty', () => {
+  expect([SLOW_AFTER, TELL_AFTER, LET_GO_AFTER]).toEqual([5_000, 12_000, 45_000]);
 });
 
 it('knows a silence inside a delete nobody knows the end of', () => {

@@ -10,6 +10,7 @@
 import { computed, inject, onMounted, ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
+import { useSlow } from '@/shared/api/use-slow';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Input } from '@magermoney/ui';
 import { PIN_RESET_KEY } from '../application/pin-reset';
@@ -129,6 +130,8 @@ async function google(): Promise<void> {
     error.value = 'google';
   }
 }
+/** One of the two is on its way, and is not there yet. */
+const slow = useSlow(() => pending.value || opening.value);
 </script>
 
 <template>
@@ -278,6 +281,13 @@ async function google(): Promise<void> {
         >
           {{ t('auth.signIn.send') }}
         </Button>
+        <p
+          role="status"
+          class="text-center text-sm text-muted-foreground empty:-mt-2"
+          data-testid="sign-in-slow"
+        >
+          {{ slow ? t('pending.slow') : '' }}
+        </p>
       </form>
     </template>
 

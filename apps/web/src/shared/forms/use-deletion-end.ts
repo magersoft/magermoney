@@ -1,4 +1,6 @@
 import { onScopeDispose } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { announce } from '@magermoney/ui';
 import { DeletionUnknownError } from '@/shared/api/deletion';
 import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
 
@@ -20,10 +22,12 @@ import { tellsLate, type WriteKind } from '@/shared/api/late-answers';
  *
  * `failed` returns what takes its words back: they are not true once it is known, nor
  * of the next press.
+ * Without a `done` that it is gone is told to a screen reader alone: the others see it.
  * To somebody who has left the screen the app tells how it ended (`useWriteWords`),
  * and nobody is brought anywhere.
  */
 export function useDeletionEnd(kind: WriteKind, leave: () => unknown) {
+  const { t } = useI18n();
   let gone = false;
   let takeBack = () => {};
   onScopeDispose(() => (gone = true));
@@ -48,7 +52,8 @@ export function useDeletionEnd(kind: WriteKind, leave: () => unknown) {
       return;
     }
     if (gone) return tell();
-    done?.();
+    if (done) done();
+    else announce(t('pending.deleted'));
     await leave();
   };
 }

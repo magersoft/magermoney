@@ -25,6 +25,7 @@ import { useTaken } from '@/shared/money/use-taken';
 import type { CreateTransferInput, TransferDto } from '@magermoney/contracts';
 import { Decimal, Money, deriveTransfer } from '@magermoney/domain';
 import {
+  announce,
   Button,
   InputRow,
   MoneyRow,
@@ -388,7 +389,7 @@ async function submit() {
   try {
     // A transfer made or corrected with no network is parked on the device rather than lost,
     // so the sheet closes and says so instead of waiting for a connection.
-    let tell = () => {};
+    let tell = () => announce(t('pending.saved'));
     if (props.transfer) {
       const seen = asSeen.value ?? props.transfer;
       const patch = {
@@ -481,6 +482,7 @@ async function del(transfer: TransferDto) {
     const outcome = await remove(transfer);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
+    else announce(t('pending.deleted'));
   } catch (e) {
     if (props.open && here() && question.askAgain(e)) {
       const typed =

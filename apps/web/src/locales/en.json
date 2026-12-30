@@ -1983,6 +1983,7 @@
     "updating": "Updating…",
     "finishing": "Finishing…",
     "linking": "Linking…",
+    "deleted": "Deleted",
     "saved": "Saved",
     "slow": "The server is taking longer than usual"
   }

@@ -33,7 +33,7 @@ import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef, watch }
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import { useElementSize } from '@vueuse/core';
-import { askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
+import { announce, askUnfinished, focusFirstInvalid, revealFirst, Skeleton } from '@magermoney/ui';
 import type { RecordChangedError } from '@/shared/api/edits';
 import { useOnline } from '@/shared/api/online';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
@@ -62,6 +62,8 @@ const props = withDefaults(
     pendingLabel: string;
     /** From `useDraft`: whether there is something here to lose, and whether its save is done with the form. */
     draft?: FormDraft | undefined;
+    /** The form says itself that it was saved, in a toast. Else it is said to a screen reader alone. */
+    tellsSaved?: boolean;
     /**
      * Whether the save sends an amount or a note. While they are hidden it then
      * starts by showing them; only a form that leaves them out says otherwise.
@@ -95,6 +97,7 @@ const props = withDefaults(
   }>(),
   {
     draft: undefined,
+    tellsSaved: false,
     sendsHidden: true,
     keptOffline: false,
     busy: false,
@@ -222,6 +225,10 @@ watch(
   { flush: 'post' },
 );
 onScopeDispose(() => root.style.removeProperty('--form-word'));
+/* The next screen says nothing of it, and whoever does not see it has only heard that it began. */
+onScopeDispose(() => {
+  if (!props.tellsSaved && props.draft?.taken()) announce(t('pending.saved'));
+});
 
 /** A date half written is known only to its control, so the fields are asked first. */
 function somethingToLose(): boolean {

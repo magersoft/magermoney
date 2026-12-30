@@ -55,6 +55,7 @@ import { useI18n } from 'vue-i18n';
 import { onlineManager } from '@tanstack/vue-query';
 import type { BalanceEntryDto, RecordBalanceInput } from '@magermoney/contracts';
 import {
+  announce,
   amountsHidden,
   Button,
   FieldRow,
@@ -438,6 +439,7 @@ async function submit() {
         Object.keys(patch).length > 0 && (await edit(accountId.value, seen.id, patch, seen));
       tell = () => {
         if (outcome === 'parked') untilNextSheet(toast(t('offline.saved')));
+        else announce(t('pending.saved'));
       };
     } else {
       const made = await record(id, activeAt ? { ...input, activeAt } : input);
@@ -550,6 +552,7 @@ async function del(entry: BalanceEntryDto) {
     const outcome = await remove(entry);
     if (here()) emit('update:open', false);
     if (outcome === 'parked') untilNextSheet(toast(t('offline.deleted')));
+    else announce(t('pending.deleted'));
   } catch (e) {
     if (props.open && here() && question.askAgain(e)) {
       const seen = asSeen.value;

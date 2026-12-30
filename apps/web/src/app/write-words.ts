@@ -7,7 +7,7 @@ import { DeletionUnknownError } from '@/shared/api/deletion';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { lateAnswers, type LateAnswer } from '@/shared/api/late-answers';
-import { waitedLong } from '@/shared/api/use-write-wait';
+import { waitedLong, waitedSome } from '@/shared/api/use-write-wait';
 import { formatMonth, type DateLocale } from '@/shared/dates/format';
 import { usePrivacy } from '@/shared/privacy';
 
@@ -52,8 +52,8 @@ function wordsOf({ deletes, overtook, closedMonth, failure }: LateAnswer): Words
 /**
  * What is said of a write the server is slow about, from one place for every form.
  *
- * While somebody waits: that it is waited for, and to neither close the app nor
- * press again. After a form was let go of (`write-time.ts`) or left: what was being
+ * While somebody waits: that it takes longer than usual, and then that there is no
+ * answer yet, and to neither close the app nor press again. After a form was let go of (`write-time.ts`) or left: what was being
  * written, how it ended, and everything is read again, for whose lists it changed is
  * known to the form alone.
  *
@@ -68,15 +68,23 @@ export function useWriteWords(): void {
   const qc = useQueryClient();
 
   watch(
-    () => waitedLong.value && !closed.value,
-    (now) => {
-      if (!now) return void toast.dismiss(waitId());
-      waits++;
-      toast(() => t('write.waitTitle'), {
-        id: waitId(),
-        description: () => t('write.waitBody'),
-        duration: Number.POSITIVE_INFINITY,
-      });
+    () => (closed.value ? undefined : waitedLong.value ? 'silent' : waitedSome.value && 'slow'),
+    (now, was) => {
+      if (!now) return void (was && toast.dismiss(waitId()));
+      if (!was) waits++;
+      /* One notice whose words change: it does not go and come back in between. */
+      if (now === 'slow')
+        toast(() => t('pending.slow'), {
+          id: waitId(),
+          description: undefined,
+          duration: Number.POSITIVE_INFINITY,
+        });
+      else
+        toast(() => t('write.waitTitle'), {
+          id: waitId(),
+          description: () => t('write.waitBody'),
+          duration: Number.POSITIVE_INFINITY,
+        });
     },
   );
   onScopeDispose(() => toast.dismiss(waitId()));

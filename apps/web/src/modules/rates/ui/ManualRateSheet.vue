@@ -2,7 +2,14 @@
 /** One override: a currency, a date, its USD price. The dated quote keeps a typo from becoming a rate. */
 import { ref, computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { InputRow, QuickActionSheet, amountsHidden, useSheetStart, useToast } from '@magermoney/ui';
+import {
+  announce,
+  InputRow,
+  QuickActionSheet,
+  amountsHidden,
+  useSheetStart,
+  useToast,
+} from '@magermoney/ui';
 import type { RateDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { AppCurrencySelect } from '@/modules/currencies';
@@ -127,6 +134,7 @@ async function submit() {
   try {
     await set({ base: base.value, date: date.value, value: value.value }, seen);
     hold.done();
+    announce(t('pending.saved'));
     emit('update:open', false);
   } catch (e) {
     letGo();

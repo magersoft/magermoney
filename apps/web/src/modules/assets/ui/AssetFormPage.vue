@@ -118,6 +118,7 @@ async function submit() {
     :submit-label="editingId ? t('assets.form.save') : t('assets.form.create')"
     :pending-label="t(editingId ? 'pending.saving' : 'pending.creating')"
     :draft="draft"
+    tells-saved
     :busy="isPending"
     :error="failure ? t(errorKeyFor(failure, 'assets.form.saveFailed')) : undefined"
     :failure="failure"

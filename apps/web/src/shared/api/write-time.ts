@@ -10,6 +10,11 @@
  * would be sent again and waited for anew.
  */
 export const LET_GO_AFTER = 45_000;
+/**
+ * The wait is longer than usual by now, and nothing is wrong yet: the person is told
+ * that much and no more. That there is no answer is said at `TELL_AFTER`.
+ */
+export const SLOW_AFTER = 5_000;
 const TICK = 500;
 
 /**

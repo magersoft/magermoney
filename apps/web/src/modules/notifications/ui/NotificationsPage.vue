@@ -14,6 +14,7 @@ import {
   SelectContent,
 } from '@magermoney/ui';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
+import { useWriteWait } from '@/shared/api/use-write-wait';
 import { usePageTitle } from '@/shared/layout/page-bar';
 import {
   connection,
@@ -52,15 +53,20 @@ const rows = computed<Row[]>(() =>
 const row =
   'flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm font-medium @max-[14rem]:flex-col @max-[14rem]:items-start @max-[14rem]:gap-1 @max-[14rem]:px-2';
 const hourLabel = (hour: number) => String(hour).padStart(2, '0') + ':00';
+const wait = useWriteWait();
 async function act(what: NonNullable<typeof doing.value>, work: () => Promise<void>) {
   if (busy.value) return;
   doing.value = what;
   testResult.value = undefined;
+  /* Turning them on waits for the person too, who is asked by the device; a read says it by its own rule. */
+  const asks = what === 'check' || (what === 'enabled' && !current.value);
+  const answered = asks ? () => {} : wait.begin();
   try {
     await work();
   } catch (error) {
     issue.value = error instanceof PushUnavailable ? 'unavailable' : (problem() ?? 'failed');
   } finally {
+    answered();
     doing.value = undefined;
   }
 }

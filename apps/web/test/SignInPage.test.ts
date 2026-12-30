@@ -359,3 +359,26 @@ describe('signing in for a forgotten PIN', () => {
     expect(w.find('[data-testid="pin-kept"]').exists()).toBe(false);
   });
 });
+
+describe('a sign-in that takes long', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    ['the link', 'sign-in-send', signInWithMagicLink],
+    ['Google', 'sign-in-google', signInWithGoogle],
+  ])('says so in the page, where no notice can: %s', async (_way, button, send) => {
+    vi.useFakeTimers();
+    send.mockReset();
+    send.mockReturnValue(new Promise(() => undefined));
+    const wrapper = await mountSignInPage('ru');
+    await wrapper.get('input[type=email]').setValue('a@example.test');
+    const line = () => wrapper.get('[data-testid="sign-in-slow"]').text();
+    if (button === 'sign-in-send') await wrapper.get('form').trigger('submit');
+    else await wrapper.get(`[data-testid="${button}"]`).trigger('click');
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(line()).toBe('');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(line()).toBe(ru.pending.slow);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
