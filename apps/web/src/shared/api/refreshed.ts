@@ -1,4 +1,5 @@
 import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/vue-query';
+import { kindOf, tellsUnlisted } from './late-answers';
 import { isReplayed } from './replayed';
 import { afterWaiting, LET_GO_AFTER } from './write-time';
 
@@ -66,32 +67,41 @@ export const refreshed = (client: QueryClient, ...keys: QueryKey[]): Promise<voi
  * - `unknown`, the lists the answer says nothing about: a screen opened before them
  *   would show what was there before;
  * - all of them after a refusal, which is about what the lists do not know yet;
- * - and after an answer that is not news (`replayed.ts`), which is in no list.
+ * - and after an answer that is not news (`replayed.ts`), which is in no list. Where the
+ *   list cannot be read, it stays as it was: the record may have been changed or deleted
+ *   since, and nobody here knows. The person is told that it is saved, or they would not
+ *   find it and write another.
  *
- * `answered` begins with the list of the record itself, and `order` is that list's own.
+ * `answered` begins with the list of the record itself.
  */
-export async function reread<T extends { id: string }>(
+export async function reread(
   client: QueryClient,
-  answer: T | undefined,
+  answer: unknown,
   failure: unknown,
-  {
-    answered,
-    unknown = [],
-    order,
-  }: {
-    answered: readonly QueryKey[];
-    unknown?: readonly QueryKey[];
-    order?: (a: T, b: T) => number;
-  },
+  { answered, unknown = [] }: { answered: readonly QueryKey[]; unknown?: readonly QueryKey[] },
 ): Promise<void> {
   if (failure) return refreshed(client, ...answered, ...unknown);
-  if (answer && isReplayed(answer)) {
+  if (isReplayed(answer)) {
+    const own = answered[0]!;
+    const tell = tellsUnlisted(kindOf(`/${own.join('/')}`));
     await readFirst(client, [...answered, ...unknown]);
-    return keepSight(client, answered[0]!, answer, order);
+    if (!isRead(client, own)) tell();
+    return;
   }
   void refreshed(client, ...answered);
   return unknown.length ? refreshed(client, ...unknown) : undefined;
 }
+
+/** The same where the lists are waited for after any answer: it says nothing of what they show. */
+export const rereadAll = (
+  client: QueryClient,
+  answer: unknown,
+  failure: unknown,
+  ...keys: QueryKey[]
+): Promise<void> =>
+  isReplayed(answer)
+    ? reread(client, answer, failure, { answered: keys })
+    : refreshed(client, ...keys);
 
 /** Whether anybody looks at them or not, and no longer than a write itself is waited for. */
 function readFirst(client: QueryClient, keys: readonly QueryKey[]): Promise<void> {
@@ -102,20 +112,9 @@ function readFirst(client: QueryClient, keys: readonly QueryKey[]): Promise<void
   });
 }
 
-/**
- * The list did not come through. The record is saved, and without it here the person
- * would write another: it is shown as it was first saved, in a list that goes on being
- * known as an old one.
- */
-function keepSight<T extends { id: string }>(
-  client: QueryClient,
-  queryKey: QueryKey,
-  answer: T,
-  order?: (a: T, b: T) => number,
-): void {
-  for (const query of client.getQueryCache().findAll({ queryKey, exact: true })) {
-    const list = query.state.data as T[] | undefined;
-    if (!list || !query.state.isInvalidated || list.some(({ id }) => id === answer.id)) continue;
-    query.setState({ data: order ? [...list, answer].sort(order) : [...list, answer] });
-  }
-}
+/** Whether the list has been read since the write. One that nobody has asked for yet will be. */
+const isRead = (client: QueryClient, queryKey: QueryKey): boolean =>
+  client
+    .getQueryCache()
+    .findAll({ queryKey, exact: true })
+    .every(({ state }) => state.status === 'success' && !state.isInvalidated);

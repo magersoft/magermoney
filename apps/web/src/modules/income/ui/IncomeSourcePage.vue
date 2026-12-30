@@ -48,7 +48,10 @@ const { toast } = useToast();
 const id = computed(() => String(route.params.id));
 const { dtos } = useIncomeSources();
 const dto = computed(() => dtos.value.find((item) => item.id === id.value));
-const { state, retry, retrying } = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [INCOME_SOURCES_KEY],
+  has: () => dto.value !== undefined,
+});
 const registry = useCurrencyRegistry();
 const { accounts } = useAccounts();
 const inflowParams = () => ({ sourceId: id.value });

@@ -22,7 +22,8 @@ its own, only a moment at which it counts as one of these.
   neither close the app nor press again. It does not say that nothing is lost: until
   45 s the write is kept nowhere but in the request. It is a passing notice, not an
   error, and one for however many writes. It counts across the repeats of one press,
-  and goes with the answer or with the sheet.
+  and goes with the answer or with the sheet. Once the server has said yes and only the
+  lists are being read, it says that instead: the write has its answer (TASK-204).
 - **At 45 s of silence nobody waits for the request any more, and it goes on.**
   `answerInTime` ends the wait with `SilentWriteError`, which is a lost answer by
   every existing rule. It aborts nothing.

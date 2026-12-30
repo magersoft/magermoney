@@ -7,7 +7,7 @@ import { DeletionUnknownError } from '@/shared/api/deletion';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { lateAnswers, type LateAnswer } from '@/shared/api/late-answers';
-import { waitedLong, waitedSome } from '@/shared/api/use-write-wait';
+import { waitedLong, waitedRead, waitedSome } from '@/shared/api/use-write-wait';
 import { formatMonth, type DateLocale } from '@/shared/dates/format';
 import { usePrivacy } from '@/shared/privacy';
 
@@ -27,7 +27,8 @@ interface Words {
  * There may be no form to press «Save» on any more: it says what to look at or to
  * enter anew, and never to try again.
  */
-function wordsOf({ deletes, overtook, closedMonth, failure }: LateAnswer): Words {
+function wordsOf({ deletes, overtook, unlisted, closedMonth, failure }: LateAnswer): Words {
+  if (unlisted) return { title: 'write.unlisted', why: 'write.why.unlisted' };
   if (overtook) return { title: 'write.overtook', why: 'write.why.overtook' };
   const broke = failure instanceof ApiError && failure.status >= 500;
   if (deletes) {
@@ -53,7 +54,8 @@ function wordsOf({ deletes, overtook, closedMonth, failure }: LateAnswer): Words
  * What is said of a write the server is slow about, from one place for every form.
  *
  * While somebody waits: that it takes longer than usual, and then that there is no
- * answer yet, and to neither close the app nor press again. After a form was let go of (`write-time.ts`) or left: what was being
+ * answer yet, and to neither close the app nor press again. A write that has its answer is
+ * told as taken, and only its lists are waited for. After a form was let go of (`write-time.ts`) or left: what was being
  * written, how it ended, and everything is read again, for whose lists it changed is
  * known to the form alone.
  *
@@ -68,7 +70,14 @@ export function useWriteWords(): void {
   const qc = useQueryClient();
 
   watch(
-    () => (closed.value ? undefined : waitedLong.value ? 'silent' : waitedSome.value && 'slow'),
+    () =>
+      closed.value
+        ? undefined
+        : waitedLong.value
+          ? 'silent'
+          : waitedRead.value
+            ? 'read'
+            : waitedSome.value && 'slow',
     (now, was) => {
       if (!now) return void (was && toast.dismiss(waitId()));
       if (!was) waits++;
@@ -80,9 +89,9 @@ export function useWriteWords(): void {
           duration: Number.POSITIVE_INFINITY,
         });
       else
-        toast(() => t('write.waitTitle'), {
+        toast(() => t(now === 'read' ? 'write.readTitle' : 'write.waitTitle'), {
           id: waitId(),
-          description: () => t('write.waitBody'),
+          description: () => t(now === 'read' ? 'write.readBody' : 'write.waitBody'),
           duration: Number.POSITIVE_INFINITY,
         });
     },
@@ -109,6 +118,11 @@ export function useWriteWords(): void {
     one.record !== undefined &&
     all.findIndex((other) => other.overtook && other.record === one.record) < i;
 
+  /* The form of a record that is not in its list yet may tell of the same save. */
+  const twice = (one: LateAnswer, all: readonly LateAnswer[]) =>
+    wordsOf(one).title === 'write.saved' &&
+    all.some((other) => other.unlisted && other.kind === one.kind);
+
   /* What the reason is depends on the mask, so it is asked for where it is drawn. */
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });
   const why = (one: LateAnswer) => {
@@ -124,9 +138,9 @@ export function useWriteWords(): void {
     (now) => {
       if (now.length === 0) return;
       lateAnswers.value = [];
-      void qc.invalidateQueries();
+      if (!now.every((one) => one.unlisted)) void qc.invalidateQueries();
       const all = [...told.filter((one) => !outdated(one, now)), ...now].filter(
-        (one, i, both) => !again(one, i, both),
+        (one, i, both) => !again(one, i, both) && !twice(one, both),
       );
       if (id !== undefined) toast.dismiss(id);
       told = all;
@@ -150,7 +164,8 @@ export function useWriteWords(): void {
         if (id === mine) over();
       }
       id = mine;
-      if (all.every((one) => one.failure === undefined && !one.overtook)) untilNextSheet(mine);
+      if (all.every((one) => one.failure === undefined && !one.overtook && !one.unlisted))
+        untilNextSheet(mine);
     },
     { immediate: true },
   );

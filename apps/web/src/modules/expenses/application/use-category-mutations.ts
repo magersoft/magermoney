@@ -9,7 +9,7 @@ import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit } from '@/shared/api/edits';
 import { newIdempotencyKey } from '@/shared/api/idempotency';
-import { refreshed } from '@/shared/api/refreshed';
+import { refreshed, rereadAll } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { expensesApi } from '../infrastructure/expenses-api';
 import { EXPENSE_CATEGORIES_KEY as categories } from './use-expense-categories';
@@ -26,7 +26,7 @@ export function useCategoryMutations() {
     mutationFn: ({ input, key }: { input: ExpenseCategoryInput; key: string }) =>
       api.createCategory(input, key),
     onSuccess: (row) => putInList(qc, categories, row),
-    onSettled: refresh,
+    onSettled: (row, failure) => rereadAll(qc, row, failure, categories),
   });
   const update = useMutation({
     mutationFn: ({

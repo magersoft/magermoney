@@ -5,8 +5,10 @@ import {
   type NetworkMode,
 } from '@tanstack/vue-query';
 import { PARKED_OFFLINE } from './offline-write';
+import { writeMade, writeOver, writeTaken } from './use-write-wait';
 import { inOrder, madeBefore } from './write-order';
 
+type MutationCacheConfig = NonNullable<ConstructorParameters<typeof MutationCache>[0]>;
 type AnyMutation = Mutation<unknown, unknown, unknown, unknown>;
 
 /**
@@ -46,6 +48,17 @@ export type TurnGate = (mutation: AnyMutation) => boolean;
  * gone to sign-in by then (ADR 0015).
  */
 export class SessionMutationCache extends MutationCache {
+  constructor(config: MutationCacheConfig = {}) {
+    super({
+      ...config,
+      /* The first to hear of an answer: what the write does with it, reading its lists again too, comes after. */
+      onSuccess: (...answer) => {
+        writeTaken(answer[3]);
+        return config.onSuccess?.(...answer);
+      },
+    });
+  }
+
   #isSignedIn: () => boolean = () => true;
   #turn: TurnGate | undefined;
 
@@ -89,6 +102,13 @@ export class SessionMutationCache extends MutationCache {
    */
   override notify(event: MutationCacheNotifyEvent): void {
     const { mutation } = event;
+    if (mutation && event.type === 'added') writeMade(mutation);
+    if (
+      mutation &&
+      (event.type === 'removed' ||
+        (event.type === 'updated' && ['success', 'error'].includes(event.action.type)))
+    )
+      writeOver(mutation);
     if (mutation && mayWait(mutation)) {
       if (event.type === 'added') {
         const { submittedAt, variables } = mutation.state;

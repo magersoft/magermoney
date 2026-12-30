@@ -49,7 +49,10 @@ const uiLocale = computed(() => locale.value as DateLocale);
 
 const id = computed(() => String(route.params.id));
 const { assets, dtos } = useAssets();
-const { state, retry, retrying } = useReadRegion({ keys: () => [ASSETS_KEY] });
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [ASSETS_KEY],
+  has: () => asset.value !== undefined,
+});
 const asset = computed(() => assets.value.find((a) => a.id === id.value));
 // Before the first valuation even the purchase price may be absent.
 const currencies = useCurrencies();

@@ -43,6 +43,7 @@ import {
 import { useDisplayCurrency } from '@/modules/rates';
 import {
   capitalTint,
+  SNAPSHOTS_KEY,
   useCapitalHistory,
   useCapitalRelief,
   useMonthResults,
@@ -76,7 +77,12 @@ const snapshots = useSnapshots();
 const { results, isReady, isError, savedAt, unpriced, left } = useMonthResults();
 const { current: displayCode } = useDisplayCurrency();
 /* Offline the months may be saved and their receipts not: that waits, it did not fail. */
-const { state, retry, retrying, refreshFailed } = useReadRegion({
+const {
+  state: read,
+  retry,
+  retrying,
+  refreshFailed,
+} = useReadRegion({
   ready: () => isReady.value,
   failed: () => isError.value,
 });
@@ -86,6 +92,12 @@ const index = computed(() => {
   return m ? results.value.findIndex((r) => compareMonths(r.month, m) === 0) : -1;
 });
 const result = computed(() => results.value[index.value] ?? null);
+/* A month that was closed a moment ago may not be in the list yet. */
+const { state: closes } = useReadRegion({
+  keys: () => [SNAPSHOTS_KEY],
+  has: () => result.value !== null,
+});
+const state = computed(() => (read.value === 'ready' ? closes.value : read.value));
 const snapshot = computed(() => {
   const m = month.value;
   return m

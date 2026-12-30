@@ -149,7 +149,10 @@ const goalNames = computed(() => {
   const ids = row.goalIds ?? (row.goalId ? [row.goalId] : []);
   return goals.value.filter((g) => !g.archivedAt && ids.includes(g.id)).sort(goalPriority);
 });
-const { state, retry, retrying } = useReadRegion({ keys: () => [ACCOUNTS_KEY] });
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [ACCOUNTS_KEY],
+  has: () => account.value !== undefined,
+});
 
 useRecordTitle(
   () => (leads ? account.value?.name : null),

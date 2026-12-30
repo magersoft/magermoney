@@ -19,8 +19,7 @@ const byMonth = (a: SnapshotDto, b: SnapshotDto) => a.month.localeCompare(b.mont
 export function afterAnswer(qc: QueryClient) {
   return (dto: SnapshotDto | undefined, error: unknown): Promise<void> | undefined => {
     if (error && !(error instanceof ApiError)) return undefined;
-    if (isReplayed(dto))
-      return reread(qc, dto, error, { answered: [SNAPSHOTS_KEY], order: byMonth });
+    if (isReplayed(dto)) return reread(qc, dto, error, { answered: [SNAPSHOTS_KEY] });
     if (dto)
       qc.setQueryData<SnapshotDto[]>(SNAPSHOTS_KEY, (old) =>
         [...(old ?? []).filter((s) => s.id !== dto.id && s.month !== dto.month), dto].sort(byMonth),

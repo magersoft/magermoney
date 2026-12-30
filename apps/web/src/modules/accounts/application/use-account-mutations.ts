@@ -32,8 +32,7 @@ export function useCreateAccount() {
       idempotencyKey: string;
     }) => api.create(input, idempotencyKey),
     onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account, byPlaceThenName),
-    onSettled: (account, failure) =>
-      reread(qc, account, failure, { answered: [ACCOUNTS_KEY], order: byPlaceThenName }),
+    onSettled: (account, failure) => reread(qc, account, failure, { answered: [ACCOUNTS_KEY] }),
   });
   const intent = useIntent<CreateAccountInput>('account');
   return {

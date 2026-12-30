@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
+import { pageClock } from './support/page-clock';
 
 /**
  * What the critic of TASK-204 has shown: which answer is the newest, that one record is
@@ -122,6 +123,105 @@ test('a repeat that is answered as the first try was shows what the record is no
   await expect(page.locator('main')).toContainText('900');
   expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([]);
   expect(tries).toBe(2);
+});
+
+/** The first try is written and its answer lost; what `meanwhile` does comes before the repeat. */
+async function loseFirst(page: Page, url: string, meanwhile: (id: string) => Promise<unknown>) {
+  const replayed: string[] = [];
+  let tries = 0;
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    tries += 1;
+    const answer = await route.fetch();
+    if (tries > 1) {
+      replayed.push(answer.headers()['idempotent-replayed'] ?? 'false');
+      return route.fulfill({ response: answer });
+    }
+    await meanwhile(((await answer.json()) as { id: string }).id);
+    await route.abort('failed');
+  });
+  return { replayed, tries: () => tries };
+}
+/** The list with one limit in it is on the device, and the form is opened over it. */
+const overList = async (page: Page, person: Person) => {
+  await person.api('POST', '/budgets', {
+    name: 'Other',
+    monthlyLimit: '100',
+    currency: 'EUR',
+    activeFrom: '2026-01-01',
+  });
+  await enter(page, person, '/plan?tab=budgets');
+  await expect(page.locator('main')).toContainText('Other');
+  const total = (await page.getByTestId('budgets-total').textContent())!;
+  expect(total).toContain('100');
+  await page.getByTestId('plan-add').click();
+  await fillBudget(page);
+  /* «Создать» stands where «Добавить» was, and a tap right after the change is let go. */
+  await page.waitForTimeout(700);
+  return total;
+};
+
+test('a repeat is in no list and in no total while the list cannot be read', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const total = await overList(page, person);
+  const url = `${environment.api}/budgets`;
+  let broken = true;
+  await page.route(url, (route) =>
+    broken && route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } })
+      : route.fallback(),
+  );
+  /* Another device deletes the record before the repeat is answered. */
+  const post = await loseFirst(page, url, async (id) => {
+    expect((await person.api('DELETE', `/budgets/${id}`)).ok).toBe(true);
+  });
+  await page.getByTestId('form-submit').click();
+  await expect(page).toHaveURL(/\/plan\?tab=budgets$/, { timeout: 30_000 });
+  expect(post.replayed).toEqual(['true']);
+  await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
+  await expect(page.getByText('Список обновится, когда ответит сервер.')).toBeVisible();
+  await expect(page.getByTestId('budgets-total')).toHaveText(total);
+  await expect(page.locator('main')).toContainText('Other');
+  await expect(page.locator('main')).not.toContainText('Before');
+  /* The server is back, and there is no such record. */
+  broken = false;
+  await page.reload();
+  await expect(page.locator('main')).toContainText('Other');
+  await expect(page.locator('main')).not.toContainText('Before');
+  expect(post.tries()).toBe(2);
+});
+
+test('a saved record whose list is silent is told as saved, and never as not answered', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await pageClock(page);
+  const total = await overList(page, person);
+  const url = `${environment.api}/budgets`;
+  const lists = await hold(page, url, 'GET');
+  const post = await loseFirst(page, url, () => Promise.resolve());
+  const save = page.getByTestId('form-submit');
+  await save.click();
+  await expect.poll(() => post.replayed, { timeout: 20_000 }).toEqual(['true']);
+  await expect.poll(() => lists.waiting()).toBeGreaterThan(0);
+  await page.evaluate(() => window.passTime(13_000));
+  await expect(page.getByText('Сервер принял изменения')).toBeVisible();
+  await expect(page.getByText('Сервер пока не ответил')).toHaveCount(0);
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  /* Nobody waits for the list any longer than for a write. */
+  await page.evaluate(() => window.passTime(34_000));
+  await expect(page).toHaveURL(/\/plan\?tab=budgets$/);
+  await expect(page.getByText('Бюджет: запись сохранена')).toBeVisible();
+  await expect(page.getByTestId('budgets-total')).toHaveText(total);
+  await expect(page.locator('main')).not.toContainText('Before');
+  await lists.free();
+  await expect(page.locator('main')).toContainText('Before');
+  await expect(page.getByTestId('budgets-total')).not.toHaveText(total);
+  expect(post.tries()).toBe(2);
 });
 
 test('a list that was asked for before the record was made does not hide it', async ({
@@ -257,4 +357,32 @@ test('the link by mail and Google do not go out together', async ({ page, enviro
   expect([letters.sent(), google]).toEqual([1, 0]);
   await letters.next({ status: 500, json: { code: 500, msg: 'no' } });
   await expect(page.getByTestId('sign-in-google')).toBeEnabled();
+});
+
+test('a silent link, a Google that went nowhere and a refusal leave both ways open', async ({
+  page,
+  environment,
+}) => {
+  await pageClock(page);
+  await page.goto('/sign-in');
+  const letters = await hold(page, `${environment.auth}/auth/v1/otp*`, 'POST');
+  /* The way out is called off, and the tab stays where it is. */
+  await page.route(`${environment.auth}/auth/v1/authorize*`, (route) => route.abort('aborted'));
+  const link = page.getByTestId('sign-in-send');
+  const google = page.getByTestId('sign-in-google');
+  await page.locator('#email').fill('somebody@example.test');
+  await page.locator('#email').press('Enter');
+  await expect(google).toBeDisabled();
+  await page.evaluate(() => window.passTime(13_500));
+  await google.click({ noWaitAfter: true });
+  await expect(google).toHaveAttribute('aria-busy', 'true');
+  await letters.next({ status: 400, json: { code: 400, msg: 'no' } });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(link).toBeDisabled();
+  await page.evaluate(() => window.passTime(13_000));
+  await expect(google).toBeEnabled();
+  await expect(google).not.toHaveAttribute('aria-busy', 'true');
+  await expect(link).toBeEnabled();
+  await link.click();
+  await expect.poll(() => letters.sent()).toBe(2);
 });

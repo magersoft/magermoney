@@ -1597,6 +1597,9 @@
   "write": {
     "waitTitle": "The server hasn’t answered yet",
     "waitBody": "We’re waiting for it. Don’t close the app, and don’t press again.",
+    "readTitle": "The server has your changes",
+    "readBody": "We’re waiting for the updated list. No need to press again.",
+    "unlisted": "{what}: saved",
     "many": "The server answered about earlier entries",
     "saved": "{what}: changes saved",
     "notSaved": "{what}: changes not saved",
@@ -1612,6 +1615,7 @@
       "failed": "Something went wrong on the server. Enter your changes again a bit later.",
       "notSent": "There was no connection. Enter your changes again when you’re back online.",
       "unknown": "Your changes may have been saved. Check before you enter them again.",
+      "unlisted": "The list will update when the server answers. No need to enter it twice.",
       "overtook": "The server has only now answered about an earlier edit. It may have arrived after the newer one and replaced it. Check the amount and the other details.",
       "deleteRefused": "The server refused to delete it.",
       "deleteFailed": "Something went wrong on the server. Delete it a bit later."

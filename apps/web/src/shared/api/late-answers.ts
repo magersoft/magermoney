@@ -48,6 +48,8 @@ export interface LateAnswer {
   deletes?: boolean;
   /** It is written, but newer values were sent since, and it may lie over them. */
   overtook?: boolean;
+  /** It is saved, and its list could not be read since: nobody here can show it yet. */
+  unlisted?: boolean;
   /** The address of what was written over, for one record to be told of once. Never shown. */
   record?: string;
   /** It is written into a month that was closed, and has changed its result: `YYYY-MM`. */
@@ -74,6 +76,14 @@ export function tellsLate(kind: WriteKind, deletes = false): (failure?: unknown)
   const from = account;
   return (failure) => {
     if (from === account) tellLate({ kind, deletes, failure });
+  };
+}
+
+/** The same for a record that is saved and that its list does not show yet (`reread`). */
+export function tellsUnlisted(kind: WriteKind): () => void {
+  const from = account;
+  return () => {
+    if (from === account) tellLate({ kind, unlisted: true });
   };
 }
 

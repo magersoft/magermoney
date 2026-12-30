@@ -10,7 +10,7 @@ import { archiveInList, dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
-import { refreshed, reread } from '@/shared/api/refreshed';
+import { reread, rereadAll } from '@/shared/api/refreshed';
 import { useApi } from '@/shared/api/use-api';
 import { assetsApi } from '../infrastructure/assets-api';
 import { ASSETS_KEY, valuationsKey } from './use-assets';
@@ -25,8 +25,7 @@ export function useCreateAsset() {
     mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
-    onSettled: (asset, failure) =>
-      reread(qc, asset, failure, { answered: [ASSETS_KEY], order: byName }),
+    onSettled: (asset, failure) => reread(qc, asset, failure, { answered: [ASSETS_KEY] }),
   });
   const intent = useIntent<AssetInput>('asset');
   return {
@@ -50,8 +49,7 @@ export function useUpdateAsset() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
-    onSettled: (asset, failure) =>
-      reread(qc, asset, failure, { answered: [ASSETS_KEY], order: byName }),
+    onSettled: (asset, failure) => reread(qc, asset, failure, { answered: [ASSETS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateAssetInput, seen: SeenRecord) =>
@@ -84,7 +82,8 @@ export function useArchiveAsset() {
  * of what the asset is worth now, so both are waited for.
  */
 function invalidateBoth(qc: ReturnType<typeof useQueryClient>, assetId: string) {
-  return () => refreshed(qc, valuationsKey(assetId), ASSETS_KEY);
+  return (answer: unknown, failure: unknown) =>
+    rereadAll(qc, answer, failure, valuationsKey(assetId), ASSETS_KEY);
 }
 
 export function useAddValuation(assetId: string) {

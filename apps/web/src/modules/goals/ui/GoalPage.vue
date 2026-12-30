@@ -56,7 +56,10 @@ const amountLocale = computed(() => locale.value as AmountLocale);
 const id = computed(() => String(route.params.id));
 const { goals, dtos } = useGoals();
 const { shares } = useShares();
-const { state, retry, retrying } = useReadRegion({ keys: () => [GOALS_KEY] });
+const { state, retry, retrying } = useReadRegion({
+  keys: () => [GOALS_KEY],
+  has: () => goal.value !== undefined,
+});
 const goal = computed(() => goals.value.find((g) => g.id === id.value));
 const dto = computed(() => dtos.value.find((g) => g.id === id.value));
 const { progress, blocked } = useGoalProgress(goal);

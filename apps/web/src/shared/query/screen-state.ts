@@ -63,6 +63,11 @@ export function useReadRegion(options: {
   keys?: () => readonly QueryKey[];
   ready?: () => boolean;
   failed?: () => boolean;
+  /**
+   * For the screen of one record: whether the list has it. One it lacks may have been
+   * written since, so «no such record» is said only by a list that has been read.
+   */
+  has?: () => boolean;
 }) {
   const client = useQueryClient();
   const cache = client.getQueryCache();
@@ -88,11 +93,21 @@ export function useReadRegion(options: {
     void version.value;
     return cache.findAll(filters());
   });
+  /** What there is to say of a record that the lists here lack: nothing, while they are old. */
+  const lacking = (queries: readonly Query[]): ScreenState | undefined => {
+    const old = queries.filter((q) => q.state.isInvalidated || q.state.status === 'error');
+    if (options.has?.() !== false || old.length === 0) return undefined;
+    if (old.some((q) => q.state.fetchStatus === 'paused' || isLate(client, q))) return 'offline';
+    if (old.some((q) => q.state.fetchStatus === 'fetching')) return 'loading';
+    return old.some((q) => q.state.error && !isNetworkFailure(q.state.error))
+      ? 'failed'
+      : 'offline';
+  };
   const result = computed(() => {
     const queries = reads.value;
     const pending = queries.filter((q) => q.state.data === undefined);
     const error = worstError(pending);
-    return screenState({
+    const state = screenState({
       ready:
         options.ready?.() ??
         (queries.length > 0 && queries.length === options.keys?.().length && pending.length === 0),
@@ -104,6 +119,7 @@ export function useReadRegion(options: {
       paused: pending.some((q) => q.state.fetchStatus === 'paused'),
       error,
     });
+    return (state === 'ready' && lacking(queries)) || state;
   });
   const retryState = shallowRef<ScreenState>();
   const retrying = computed(() => retryState.value !== undefined);

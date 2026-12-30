@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
-import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/vue-query';
+import { onlineManager, QueryClient, QueryObserver, type QueryKey } from '@tanstack/vue-query';
 import { defineComponent, h } from 'vue';
 import { ACCOUNTS_KEY, useCreateAccount } from '../src/modules/accounts/index.js';
 import { ASSETS_KEY, useCreateAsset } from '../src/modules/assets/index.js';
 import { BUDGETS_KEY, useCreateBudget } from '../src/modules/budgets/index.js';
+import BudgetsSegment from '../src/modules/budgets/ui/BudgetsSegment.vue';
 import { EXPENSES_KEY, useCreateExpense } from '../src/modules/expenses/index.js';
 import { useCategoryMutations } from '../src/modules/expenses/application/use-category-mutations.js';
 import { EXPENSE_CATEGORIES_KEY } from '../src/modules/expenses/application/use-expense-categories.js';
@@ -17,6 +18,8 @@ import {
 } from '../src/modules/income/index.js';
 import { SNAPSHOTS_KEY, useCloseMonth } from '../src/modules/snapshots/index.js';
 import { TRANSFERS_KEY, useCreateTransfer } from '../src/modules/transfers/index.js';
+import { lateAnswers, type WriteKind } from '../src/shared/api/late-answers.js';
+import { LET_GO_AFTER } from '../src/shared/api/write-time.js';
 import { acc, apiOf, json, mountAt } from './fixtures/income-mount.js';
 import { inflowDto, sourceDto } from './fixtures/income.js';
 
@@ -32,6 +35,8 @@ const amount = { amount: '500', currency: 'EUR' };
 
 const KINDS: {
   kind: string;
+  /** As the app names it to the person. */
+  late?: WriteKind;
   path: string;
   key: QueryKey;
   use: () => () => unknown;
@@ -39,6 +44,7 @@ const KINDS: {
 }[] = [
   {
     kind: 'budget',
+    late: 'budget',
     path: '/budgets',
     key: BUDGETS_KEY,
     use: () => {
@@ -49,6 +55,7 @@ const KINDS: {
   },
   {
     kind: 'goal',
+    late: 'goal',
     path: '/goals',
     key: GOALS_KEY,
     use: () => {
@@ -67,6 +74,7 @@ const KINDS: {
   },
   {
     kind: 'expense',
+    late: 'expense',
     path: '/expenses',
     key: EXPENSES_KEY,
     use: () => {
@@ -86,6 +94,7 @@ const KINDS: {
   },
   {
     kind: 'income source',
+    late: 'source',
     path: '/income-sources',
     key: INCOME_SOURCES_KEY,
     use: () => {
@@ -96,6 +105,7 @@ const KINDS: {
   },
   {
     kind: 'asset',
+    late: 'asset',
     path: '/assets',
     key: ASSETS_KEY,
     use: () => {
@@ -115,6 +125,7 @@ const KINDS: {
   },
   {
     kind: 'account',
+    late: 'account',
     path: '/accounts',
     key: ACCOUNTS_KEY,
     use: () => {
@@ -125,6 +136,7 @@ const KINDS: {
   },
   {
     kind: 'closed month',
+    late: 'month',
     path: '/snapshots',
     key: SNAPSHOTS_KEY,
     use: () => {
@@ -147,6 +159,7 @@ const KINDS: {
 const WAITING: typeof KINDS = [
   {
     kind: 'category',
+    late: 'record',
     path: '/expense-categories',
     key: EXPENSE_CATEGORIES_KEY,
     use: () => {
@@ -191,6 +204,9 @@ let stop: () => void;
 afterEach(() => {
   stop();
   wrapper.unmount();
+  vi.useRealTimers();
+  onlineManager.setOnline(true);
+  lateAnswers.value = [];
 });
 
 /** A create of this kind over a list on the screen, whose every reading is answered by hand. */
@@ -235,6 +251,7 @@ async function over(
     reads,
     done,
     state: () => observer.getCurrentResult(),
+    list: () => client.getQueryData(key),
     names: () => client.getQueryData<{ id: string }[]>(key)?.map((one) => JSON.stringify(one)),
   };
 }
@@ -252,13 +269,89 @@ describe('the answer to a repeated create', () => {
     expect(names()).toEqual([JSON.stringify(after)]);
   });
 
-  it('is what there is when its list cannot be read, and it is known to be old', async () => {
-    const { reads, done, names, state } = await over(KINDS[0]!, { replayed: true, list: [] });
-    reads.at(-1)!.fail();
+  const UNREAD: Record<string, (reads: { fail: () => void }[]) => void> = {
+    fails: (reads) => reads.at(-1)!.fail(),
+    'breaks off with the connection': () => onlineManager.setOnline(false),
+  };
+  it.each(
+    [...KINDS, ...WAITING.slice(0, 1)].flatMap((kind) =>
+      Object.keys(UNREAD).map((how) => ({ ...kind, how })),
+    ),
+  )(
+    'of $kind is not shown either when the reading $how, and the person is told that it is saved',
+    async ({ how, ...kind }) => {
+      const other = { id: OTHER, ...kind.dto, name: 'Other' };
+      const { reads, done, list, state } = await over(kind, { replayed: true, list: [other] });
+      expect(lateAnswers.value).toEqual([]);
+      UNREAD[how]!(reads);
+      await flushPromises();
+      expect(done).toHaveBeenCalledOnce();
+      expect(list()).toEqual([other]);
+      expect(state().isStale).toBe(true);
+      expect(lateAnswers.value).toEqual([{ kind: kind.late, unlisted: true }]);
+    },
+  );
+
+  it('is not shown when the reading takes too long, and what comes after all is', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const { reads, done, list } = await over(KINDS[0]!, { replayed: true, list: [] });
+    await vi.advanceTimersByTimeAsync(LET_GO_AFTER - 1000);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
     await flushPromises();
     expect(done).toHaveBeenCalledOnce();
-    expect(names()).toEqual([expect.stringContaining('Before')]);
-    expect(state()).toMatchObject({ isStale: true, isError: true });
+    expect(list()).toEqual([]);
+    expect(lateAnswers.value).toHaveLength(1);
+    const after = { id: ID, name: 'After' };
+    reads.at(-1)!.answer([after]);
+    await flushPromises();
+    expect(list()).toEqual([after]);
+  });
+
+  it('says nothing more once the list has been read, without the record as well', async () => {
+    /* Another device has deleted it by then. */
+    const { reads, done, list } = await over(KINDS[0]!, { replayed: true, list: [] });
+    reads.at(-1)!.answer([]);
+    await flushPromises();
+    expect(done).toHaveBeenCalledOnce();
+    expect(list()).toEqual([]);
+    expect(lateAnswers.value).toEqual([]);
+  });
+
+  it('is not counted in the total of a list that could not be read again', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { dto } = KINDS[0]!;
+    let written = false;
+    const api = apiOf((path, init) => {
+      if (path !== '/budgets') return undefined;
+      if (init?.method !== 'POST')
+        return written
+          ? json({ code: 'internal', message: 'no' }, 500)
+          : json([{ id: OTHER, ...dto, name: 'Other', monthlyLimit: '100' }]);
+      /* Deleted by another device between the two tries: the answer is what it was. */
+      written = true;
+      const answer = json({ id: ID, ...dto, name: 'Before' }, 201);
+      answer.headers.set('Idempotent-Replayed', 'true');
+      return answer;
+    });
+    let create!: () => unknown;
+    const Both = defineComponent({
+      setup() {
+        create = KINDS[0]!.use();
+        return () => h(BudgetsSegment);
+      },
+    });
+    ({ wrapper } = (await mountAt(Both, '/plan', api, {}, false, qc)) as never);
+    stop = () => undefined;
+    await flushPromises();
+    const total = () => wrapper.get('[data-testid="budgets-total"]').text();
+    expect(total()).toContain('100');
+    const before = total();
+    await create();
+    await flushPromises();
+    expect(total()).toBe(before);
+    expect(wrapper.text()).not.toContain('Before');
+    expect(lateAnswers.value).toHaveLength(1);
   });
 
   it.each(KINDS)('of $kind, given for the first time, is shown at once', async (kind) => {

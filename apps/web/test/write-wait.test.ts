@@ -1,6 +1,12 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
-import { QueryClient, QueryObserver, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import {
+  QueryClient,
+  QueryObserver,
+  VueQueryPlugin,
+  onlineManager,
+  useMutation,
+} from '@tanstack/vue-query';
 import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import en from '../src/locales/en.json' with { type: 'json' };
@@ -9,6 +15,7 @@ import { useWriteWords } from '../src/app/write-words.js';
 import { ApiError, NotSentError } from '../src/shared/api/client.js';
 import { DeletionUnknownError, REREAD_FOR, useDeletion } from '../src/shared/api/deletion.js';
 import { SavedBeforeError } from '../src/shared/api/idempotency.js';
+import { SessionMutationCache } from '../src/shared/api/session-hold.js';
 import { lateAnswers, tellLate } from '../src/shared/api/late-answers.js';
 import { retryWhileOnline } from '../src/shared/api/offline-write.js';
 import { TELL_AFTER } from '../src/shared/api/read-time.js';
@@ -178,6 +185,56 @@ describe('words for a long write', () => {
     },
   );
 
+  /** A write that has its answer while the lists it changed are still being read. */
+  async function answered(before: number, way: 'press' | 'delete' = 'press') {
+    qc = new QueryClient({ mutationCache: new SessionMutationCache() });
+    inScope(useWriteWords);
+    let answer!: () => void;
+    let read!: () => void;
+    const { wait, m } = inScope(() => ({
+      wait: useWriteWait(),
+      m: useMutation({
+        mutationFn: () => new Promise<void>((resolve) => (answer = resolve)),
+        onSettled: () => new Promise<void>((resolve) => (read = resolve)),
+      }),
+    }));
+    /* A form begins its wait before the request, and a deletion right after it. */
+    if (way === 'press') {
+      const end = wait.begin();
+      void m.mutateAsync().finally(end);
+    } else void m.mutateAsync().finally(wait.begin());
+    await pass(before);
+    answer();
+    await pass(0);
+    return { wait, read: () => read() };
+  }
+
+  it.each(['press', 'delete'] as const)(
+    'never say that the server has not answered a write it has: %s',
+    async (way) => {
+      const { read } = await answered(1000, way);
+      await pass(TELL_AFTER + 1000);
+      const said = toast.mock.calls.map(([title]) => title());
+      expect(said).toEqual([ru.pending.slow, ru.write.readTitle]);
+      expect(toast.mock.calls[1]![1].description()).toBe(ru.write.readBody);
+      read();
+      await pass(0);
+      expect(toast.dismiss).toHaveBeenCalled();
+    },
+  );
+
+  it('change as the answer comes, and speak of another write that has none', async () => {
+    const { wait } = await answered(TELL_AFTER + 1000);
+    const said = () => toast.mock.calls.map(([title]) => title()).slice(1);
+    expect(said()).toEqual([ru.write.waitTitle, ru.write.readTitle]);
+    const end = wait.begin();
+    await pass(TELL_AFTER + 1000);
+    expect(said()).toEqual([ru.write.waitTitle, ru.write.readTitle, ru.write.waitTitle]);
+    end();
+    await nextTick();
+    expect(said().at(-1)).toBe(ru.write.readTitle);
+  });
+
   it('are one for two writes, until neither is waited for', async () => {
     inScope(useWriteWords);
     const wait = inScope(() => useWriteWait());
@@ -310,6 +367,20 @@ describe('how a write ended after its form was let go of', () => {
     tellLate({ kind: 'goal', ...answer });
     await nextTick();
     expect(words()).toEqual([title, description]);
+  });
+
+  it('says of a record its list does not have yet that it is saved, and once', async () => {
+    const read = vi.spyOn(qc, 'invalidateQueries');
+    inScope(useWriteWords);
+    tellLate({ kind: 'budget', unlisted: true });
+    await nextTick();
+    expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
+    /* The list is being asked for already, or has just refused. */
+    expect(read).not.toHaveBeenCalled();
+    /* The form was left meanwhile, and tells how its save has ended. */
+    tellLate({ kind: 'budget' });
+    await nextTick();
+    expect(words(toast.mock.calls.length - 1)).toEqual(['Бюджет: запись сохранена', why.unlisted]);
   });
 
   it('names the closed month an inflow has gone into, for its result is another one now', async () => {
