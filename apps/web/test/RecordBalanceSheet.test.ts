@@ -100,6 +100,7 @@ const deletes = (fetch: Fetch) =>
 /** "Удалить запись", then the dialog's own "Удалить": the one way an entry goes. */
 async function deleteConfirmed() {
   await body().get('[data-testid="balance-delete"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   await body().get('[data-testid="balance-delete-confirm"]').trigger('click');
   await flushPromises();
@@ -266,6 +267,7 @@ describe('RecordBalanceSheet', () => {
     expect(dialog().exists()).toBe(false);
 
     await body().get('[data-testid="balance-delete"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
 
     expect(dialog().exists()).toBe(true);
@@ -287,6 +289,7 @@ describe('RecordBalanceSheet', () => {
     await flushPromises();
     await vi.waitFor(() => expect(drawn()).toEqual(settled));
     await body().get('[data-testid="balance-delete"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     // The cancel is only proof of anything if the question was actually asked.
     expect(dialog().exists()).toBe(true);
@@ -626,6 +629,7 @@ describe('RecordBalanceSheet while amounts are hidden', () => {
     const w = mountSheet(fetch);
     await flushPromises();
     await body().get('[data-testid="balance-delete"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     expect(ask).toHaveBeenCalledOnce();
     expect(dialog().exists()).toBe(false);
