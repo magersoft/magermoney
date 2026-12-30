@@ -66,6 +66,18 @@ async function read(file: string | Request) {
   return complete(response);
 }
 
+// A newer release can rewrite a missing asset to index.html with status 200.
+// Preloads and explicit fetches may have no destination, so check the path too.
+function expectedType(file: string | Request) {
+  const destination = typeof file === 'string' ? '' : file.destination;
+  const path = new URL(typeof file === 'string' ? file : file.url, self.location.href).pathname;
+  if (destination === 'style' || path.endsWith('.css')) return /^text\/css$/;
+  if (destination === 'script' || /\.m?js$/.test(path)) {
+    // https://mimesniff.spec.whatwg.org/#javascript-mime-type
+    return /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
+  }
+}
+
 async function load(file: string | Request, network: AbortController) {
   const first = read(file);
   const local = await within(first, 1500);
@@ -77,8 +89,15 @@ async function load(file: string | Request, network: AbortController) {
 
   const timer = setTimeout(() => network.abort(), 5000);
   try {
-    const online = fetch(file, { signal: network.signal }).then((response) => {
-      if (!response.ok) throw new Error('Shell request failed');
+    const expected = expectedType(file);
+    // The browser's HTTP cache could otherwise keep the rewrite even if we reject it.
+    const online = fetch(file, {
+      signal: network.signal,
+      cache: expected ? 'no-store' : undefined,
+    }).then((response) => {
+      const type = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+      if (!response.ok || (expected && !expected.test(type ?? '')))
+        throw new Error('Shell request failed');
       return complete(response);
     });
     return await Promise.any([cached, online]);
