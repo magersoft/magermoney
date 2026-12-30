@@ -35,7 +35,7 @@ const WAYS: readonly Way[] = ['counted', 'debit'];
     <label
       v-for="way in WAYS"
       :key="way"
-      class="flex min-h-11 cursor-pointer items-center gap-3 text-base font-medium"
+      class="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 text-base font-medium"
     >
       <input
         v-model="model"

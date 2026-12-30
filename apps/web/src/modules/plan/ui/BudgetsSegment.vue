@@ -242,7 +242,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
               <Button
                 variant="ghost"
                 size="sm"
-                class="h-auto min-h-11 max-w-full px-2 whitespace-normal text-muted-foreground"
+                class="h-auto min-h-11 max-w-full px-2 py-2 whitespace-normal text-muted-foreground"
                 :aria-expanded="whyOpen"
                 :aria-controls="whyId"
                 data-testid="budgets-why"
