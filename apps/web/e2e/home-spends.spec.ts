@@ -1,5 +1,6 @@
 import { expect, test, type Person } from './fixtures/local';
 import { closedAt, inDays, otherPhone } from './support/spends';
+import { DOUBLE_TAP_MS } from './support/double-tap';
 
 /**
  * F4 and F4а of docs/design/budget-spending.md, from the first Spend to «free»: a Spend
@@ -97,6 +98,67 @@ test.describe('while the list of Spends is not coming', () => {
   /* What is taken away here must not be answered by a worker instead. */
   test.use({ serviceWorkers: 'block' });
 
+  test('a confirmed purchase survives both failed reads and a restart without freeing money', async ({
+    page,
+    person,
+    environment,
+    whileOffline,
+  }) => {
+    const ledger = await closed(person, environment.api);
+    const first = await ledger.spend('100');
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/');
+    const free = page.getByTestId('vessel-headline');
+    await expect(free).toContainText('860');
+    await page.getByTestId('quick-add').click();
+    await page.getByTestId('segment-spend').click();
+    await expect(page.getByTestId('spend-account').locator('select')).toHaveValue(first.accountId);
+    await page.locator('[data-slot=quick-action-amount] input').fill('18');
+    await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+    const reads = /\/(accounts$|spends\?)/;
+    const failed = new Set<string>();
+    const failReads = () =>
+      page.route(reads, (route) => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.get('limit') === '1') return route.continue();
+        failed.add(url.pathname);
+        return route.fulfill({ status: 503, json: { code: 'test', message: 'Unavailable' } });
+      });
+    const check = () =>
+      page.evaluate(() => {
+        const watch = () => {
+          if (document.querySelector('[data-testid=vessel-headline]')?.textContent?.includes('860'))
+            document.documentElement.dataset.tooMuch = 'yes';
+        };
+        new MutationObserver(watch).observe(document.documentElement, {
+          subtree: true,
+          characterData: true,
+          childList: true,
+        });
+        watch();
+      });
+    await whileOffline(async () => {
+      await page.locator('[data-slot=quick-action-confirm]').click();
+      await expect(page.getByTestId('spend-form')).toBeHidden();
+      await expect(free).toContainText('842');
+      await check();
+      await failReads();
+    });
+    await expect.poll(() => failed.size, { timeout: 15000 }).toBe(2);
+    await expect.poll(() => ledger.balance()).toBe(1882);
+    await expect(page.locator('html')).not.toHaveAttribute('data-too-much', 'yes');
+    failed.clear();
+    await page.reload();
+    await check();
+    await expect.poll(() => failed.size, { timeout: 15000 }).toBe(2);
+    await expect(page.locator('html')).not.toHaveAttribute('data-too-much', 'yes');
+    await page.unroute(reads);
+    await page.reload();
+    await expect(free).toContainText('842');
+    await expect(page.getByTestId('vessel-gone')).toContainText('118');
+    expect((await (await person.api('GET', '/spends')).json()).items).toHaveLength(2);
+  });
   test('says that the numbers are read anew, and gives none by a list the server refuses', async ({
     page,
     person,
