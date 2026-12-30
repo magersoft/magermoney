@@ -160,7 +160,10 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       (w) => isTheirs(w) && (around && canSend() ? mayTake(w, around) : leftBehind(w)),
       ours(),
     );
-    if (stopped || signedIn() !== me) return;
+    // Already ours on disk. A lapsed session holds the writes for their
+    // owner. Dropping them here would erase them on the next save.
+    const current = signedIn();
+    if (stopped || (current !== null && current !== me)) return;
     // A correction may name its row by a pending id another tab saw answered.
     if (owner === me && sentIds)
       qc.setQueryData<object>(PENDING_IDS_KEY, (ids) => ({ ...sentIds, ...ids }));

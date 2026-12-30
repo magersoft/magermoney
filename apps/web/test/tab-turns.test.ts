@@ -277,6 +277,7 @@ async function openTab(
   owner: string | null = OWNER,
   release = __APP_VERSION__,
   api = apiFor(name),
+  expireOnTake = false,
 ): Promise<Tab> {
   let shown = true;
   const watchers = new Set<() => void>();
@@ -301,6 +302,15 @@ async function openTab(
   qc.mount();
   registerOfflineWrites(qc, api, () => owner);
   const persister = createPersister(tab);
+  if (expireOnTake) {
+    const look = persister.shared.look;
+    persister.shared.look = async (...args) => {
+      const result = await look(...args);
+      // The session expires between committing the takeover and hydration.
+      if (result.taken.length) owner = null;
+      return result;
+    };
+  }
   const stopTurns = sendInTurns(qc, persister, tab, () => owner);
   const [stop, restoring] = persistQueryClient({
     ...persistOptions(qc, persister),
@@ -401,6 +411,43 @@ afterEach(async () => {
 });
 
 describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it.each(['last startup read', 'peer closing'])(
+    'keeps a write if the session expires during takeover after %s',
+    async (when) => {
+      const source = await openTab('source');
+      const vars = balance('120', RECEIPT_KEY);
+      void write(source.qc, RECORD_BALANCE_KEY, vars);
+      await settle();
+      const read = vi.spyOn(idb.data, 'get');
+      try {
+        if (when === 'last startup read') {
+          source.close();
+          const timeout = () => {
+            throw new StorageTimeoutError();
+          };
+          read.mockImplementationOnce(timeout).mockImplementationOnce(timeout);
+        }
+        const next = await openTab('next', OWNER, __APP_VERSION__, apiFor('next'), true);
+        expect(next.restored).toBe(0);
+        if (when === 'peer closing') source.close();
+        await settle();
+        next.qc.setQueryData(ACCOUNTS_KEY, []);
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(storedWrites()).toEqual([vars]);
+        expect(parkedIn(next.qc)).toEqual([vars]);
+        await goOnline();
+        expect(sent).toHaveLength(0);
+        await next.becomes(OWNER);
+        await replayOfflineMutations(next.qc);
+        await settle();
+        expect(sent.map((s) => s.tab)).toEqual(['next']);
+        expect(storedWrites()).toEqual([]);
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
+
   it.each([1, 2])(
     'recovers a closed tab’s write offline after %i timed-out reads',
     async (timeouts) => {
