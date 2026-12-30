@@ -36,6 +36,8 @@ export interface BalanceRepository {
   ): Promise<BalanceEntryRow[]>;
   latest(userId: string, accountId: string): Promise<BalanceEntryRow | null>;
   findById(userId: string, id: string): Promise<BalanceEntryRow | null>;
+  /** The create key can only cover the original debit, never a later correction. */
+  firstSpendEntry(userId: string, spendId: string): Promise<string | null>;
   findByTransfer(userId: string, transferId: string): Promise<BalanceEntryRow[]>;
   /** A credited inflow has exactly one entry. */
   findByInflow(userId: string, inflowId: string): Promise<BalanceEntryRow | null>;

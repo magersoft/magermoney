@@ -42,6 +42,11 @@ export class PgBalanceRepository implements BalanceRepository {
     >`select ${this.sql.unsafe(COLS)} from balance_entries where user_id = ${userId} and id = ${id}`;
     return row ? fromRaw(row) : null;
   }
+  async firstSpendEntry(userId: string, spendId: string) {
+    const [row] = await this.sql<{ id: string }[]>`select id from balance_entries
+      where user_id = ${userId} and spend_id = ${spendId} order by created_at, id limit 1`;
+    return row?.id ?? null;
+  }
   async findByTransfer(userId: string, transferId: string) {
     const rows = await this.sql<
       Raw[]

@@ -59,6 +59,14 @@ export class MemoryBalanceRepository implements BalanceRepository {
   async findById(userId: string, id: string) {
     return this.mine(userId).find((r) => r.id === id) ?? null;
   }
+  async firstSpendEntry(userId: string, spendId: string) {
+    return (
+      this.mine(userId)
+        .filter((r) => r.spendId === spendId)
+        .sort(newestFirst)
+        .at(-1)?.id ?? null
+    );
+  }
   async findByTransfer(userId: string, transferId: string) {
     return this.mine(userId).filter((r) => r.transferId === transferId);
   }

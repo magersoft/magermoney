@@ -129,13 +129,21 @@ async function madeBy(repos: Pick<Repos, 'idempotency'>, userId: string, keys: r
  * they knew.
  */
 async function notTheirOwn(
-  repos: Pick<Repos, 'idempotency'>,
+  repos: Pick<Repos, 'idempotency' | 'balances'>,
   userId: string,
   since: Unseen[],
   { after, edits }: WrittenAt,
 ): Promise<Unseen[]> {
   if (!since.length) return since;
   const made = await madeBy(repos, userId, after);
+  // A spend appends corrections. Even an identical delta is a separate movement.
+  const first = new Map<string, string | null>();
+  for (const {
+    entry: { spendId },
+  } of since) {
+    if (spendId && made.has(spendId) && !first.has(spendId))
+      first.set(spendId, await repos.balances.firstSpendEntry(userId, spendId));
+  }
   return since.flatMap((unseen) => {
     const { entry, moves } = unseen;
     if (made.has(entry.id)) return [];
@@ -145,7 +153,9 @@ async function notTheirOwn(
     const changes = edits.filter((edit) => edit.id === id);
     if (!answer && !changes.length) return [unseen];
     const left = [
-      answer && putOn(entry.accountId, answer),
+      answer && (!entry.spendId || first.get(entry.spendId) === entry.id)
+        ? putOn(entry.accountId, answer)
+        : null,
       ...changes.map((edit) => edit.moves?.[entry.accountId]),
     ];
     const same = left.some((l) => l != null && moves !== null && new Decimal(l).eq(moves));

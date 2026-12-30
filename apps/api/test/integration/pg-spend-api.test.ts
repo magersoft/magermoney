@@ -395,10 +395,11 @@ it('tells an old client about an unseen spend as a balance, skipping its own key
     spendId: s.id,
   });
   expect((await p.account()).balanceDeclaredAt).toBe(p.a.balanceDeclaredAt);
-  await p.edit(s, { amount: '26' });
+  // Same delta as the initial debit: the key covers only the first entry.
+  await p.edit(s, { amount: '36' });
   expect(
     await result(p.api('POST', path, { amount: '100', written: own }, key()), 409),
-  ).toMatchObject({ moved: [{ since: [{ spent: '8', kind: 'balance' }] }] });
+  ).toMatchObject({ moved: [{ since: [{ spent: '18', kind: 'balance', edited: true }] }] });
   const q = await fixture();
   const h = key();
   await result(q.api('POST', '/spends', await q.quick(), h));
