@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import {
   BalanceEntryDtoSchema,
+  AccountDtoSchema,
+  SpendsPageSchema,
+  SpendsQuerySchema,
   CreateSpendInputSchema,
   SpendsFromBalanceInputSchema,
   UpdateSpendInputSchema,
@@ -71,4 +74,16 @@ it('reads old balance answers and keeps spend details without changing the old k
       receivedOn: null,
     }),
   ).toMatchObject(movement);
+});
+
+it('accepts cached accounts without a spend flag and opaque page cursors', () => {
+  const hints = AccountDtoSchema.pick({ hasSpends: true });
+  expect(hints.parse({})).toEqual({});
+  expect(hints.parse({ hasSpends: false })).toEqual({ hasSpends: false });
+  const page = { items: [], next: 'c3BlbmQx' };
+  expect(SpendsPageSchema.parse(page)).toEqual(page);
+  expect(SpendsQuerySchema.parse({ before: page.next })).toMatchObject({ before: page.next });
+  expect(SpendsPageSchema.parse({ ...page, next: null }).next).toBeNull();
+  expect(SpendsPageSchema.safeParse({ items: [] }).success).toBe(false);
+  expect(SpendsQuerySchema.safeParse({ before: '' }).success).toBe(false);
 });

@@ -71,11 +71,21 @@ export const SpendsFromBalanceInputSchema = z
   .openapi('SpendsFromBalanceInput');
 export type SpendsFromBalanceInput = z.infer<typeof SpendsFromBalanceInputSchema>;
 
+// Pass next back as before without interpreting it. Only the server knows the sort key.
+const cursor = z.string().min(1).max(256);
+export const SpendsPageSchema = z
+  .object({
+    items: z.array(SpendDtoSchema),
+    next: cursor.nullable(),
+  })
+  .openapi('SpendsPage');
+export type SpendsPage = z.infer<typeof SpendsPageSchema>;
+
 export const SpendsQuerySchema = z.object({
   budgetId: z.union([z.uuid(), z.literal('none')]).optional(),
   from: z.iso.date().optional(),
   knownAfter: z.iso.datetime().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  before: z.uuid().optional(),
+  before: cursor.optional(),
 });
 export type SpendsQuery = z.infer<typeof SpendsQuerySchema>;

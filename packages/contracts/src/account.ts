@@ -31,6 +31,7 @@ export const AccountDtoSchema = z
     sortOrder: z.number().int(),
     archivedAt: z.iso.datetime().nullable(),
     balance: DecimalString.nullable(),
+    hasSpends: z.boolean().optional(),
     current: EntryRefSchema.nullable().optional(),
     stated: StatedBalanceSchema.nullable().optional(),
     balanceRecordedAt: z.iso.datetime().nullable(),
