@@ -542,6 +542,16 @@ test('daily spending follows the account switch, a fresh balance and the selecte
     payDays: [inDays(1).getDate(), inDays(4).getDate()].sort((a, b) => a - b),
     activeFrom: today(),
   });
+  await person.api('POST', '/expenses', {
+    name: 'Gym',
+    categoryName: 'Fitness',
+    amount: '100',
+    currency: 'USD',
+    period: 'monthly',
+    billingDay: inDays(2).getDate(),
+    activeFrom: today(inDays(2)),
+    isEssential: true,
+  });
   await open(page, person);
   const daily = page.getByTestId('dash-daily');
   const details = page.getByTestId('dash-spending');
@@ -554,6 +564,9 @@ test('daily spending follows the account switch, a fresh balance and the selecte
   await page.goto('/');
   const visible = daily.locator('[data-amount] > [aria-hidden=true]');
   await expect(visible).toHaveText('$734,29');
+  await expect(details).not.toContainText('без вычета списаний');
+  await page.getByTestId('payday-settings').press('Tab');
+  await expect(details).toBeFocused();
   await expect(details).toHaveAccessibleName(/734,29.*1 счёт для трат.*Самый давний остаток на/);
   await expect(details).toHaveAttribute('href', '/accounts/' + account.id);
   await page.getByTestId('quick-add').click();
@@ -568,7 +581,11 @@ test('daily spending follows the account switch, a fresh balance and the selecte
   await expect(page.getByTestId('dash-days')).toHaveText('До зарплаты 4 дня');
   await expect(visible).toHaveText('$225,00');
   await expect(daily.locator('.sr-only')).toHaveText(/225,00/);
-  await expect(details).toHaveAccessibleName(/900,00.*1 счёт для трат/);
+  await expect(details).toHaveAccessibleName(/900,00.*1 счёт для трат.*без вычета списаний/);
+  await page.evaluate(() => document.fonts.ready);
+  const height = (await details.boundingBox())!.height;
+  expect(height).toBeGreaterThanOrEqual(43.9);
+  expect(height).toBeLessThanOrEqual(44.1);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
