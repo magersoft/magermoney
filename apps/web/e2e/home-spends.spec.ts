@@ -166,3 +166,59 @@ for (const { how, between, after, card, gone, free } of [
     await expect(vessel.getByTestId('vessel-gone')).toContainText(gone);
     await expect(vessel).not.toHaveAttribute('data-reason');
   });
+
+test.describe('while the list of Spends is not coming', () => {
+  /* What is taken away here must not be answered by a worker instead. */
+  test.use({ serviceWorkers: 'block' });
+
+  test('says that the numbers are read anew, and gives none by a list the server refuses', async ({
+    page,
+    person,
+    environment,
+  }) => {
+    const account = await closed(person, environment.api);
+    const first = await account.spend('100');
+    await account.write('1260');
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    await page.goto('/');
+    const vessel = page.getByTestId('dash-vessel');
+    const free = vessel.getByTestId('vessel-headline');
+    const retry = vessel.getByRole('button', { name: 'Повторить' });
+    await expect(free).toContainText('860');
+
+    /* In the balance already: nothing of the Account is new, only the list is. */
+    await account.correct(first, '740');
+    expect(await account.balance()).toBe(1260);
+    const lists = /\/spends\?/;
+    await page.route(lists, (route) => route.fulfill({ status: 500, body: '{}' }));
+    await page.reload();
+    await expect(vessel).toHaveAttribute('data-reason', 'spends-not-loaded');
+    await expect(free).not.toContainText('860');
+    await page.unroute(lists);
+    await retry.click();
+    await expect(free).toContainText('220');
+
+    /* A newer balance, and its list hangs: at once a word of it, and after 12 s a way out. */
+    await account.write('1200');
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(lists, async (route) => {
+      await held;
+      await route.continue();
+    });
+    /* After the first frame, as over a network: before it Home has nothing old to show. */
+    await page.route(/\/accounts$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await page.waitForTimeout(1500); // The device keeps the answers of the last second a second later.
+    await page.reload();
+    await expect(page.getByTestId('connection')).toContainText('Обновляем…', { timeout: 3000 });
+    await expect(vessel.getByTestId('vessel-gone')).toContainText('740');
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    answer();
+    await expect(vessel).not.toHaveAttribute('data-reason');
+    await expect(vessel.getByTestId('vessel-gone')).toContainText('800');
+  });
+});
