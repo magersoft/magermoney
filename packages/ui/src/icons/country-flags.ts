@@ -11,7 +11,7 @@
  */
 import { ref, type Ref } from 'vue';
 import type { IconifyJSON } from '@iconify/types';
-import { addCollection } from '@iconify/vue';
+import { addCollection } from './registry';
 
 const ready = ref(false);
 let pending: Promise<void> | null = null;

@@ -1,8 +1,9 @@
 <script lang="ts" setup>
 import { computed, onMounted, watch } from 'vue';
-import { Icon, iconLoaded } from '@iconify/vue';
+import { Icon } from '@iconify/vue/offline';
 import { countryFlagsReady, loadCountryFlags } from '../../icons/country-flags';
-import { EAGER_FLAGS, fiatFlag, resolveCurrencyIcon } from './resolve-icon';
+import { iconLoaded } from '../../icons/registry';
+import { EAGER_FLAGS, fiatFlag, initialsOf, resolveCurrencyIcon } from './resolve-icon';
 
 const props = withDefaults(
   defineProps<{
@@ -36,30 +37,21 @@ onMounted(() => {
 });
 
 /**
- * What to draw, and what to draw until the country's flag is here. Asking
- * Iconify for an unregistered name would send it to the Iconify API — a
- * request over the network, from an app that is meant to work without one — so
- * an unavailable flag is stepped back to the currency's, which is always
- * registered, and redraws when `countryFlagsReady` flips.
+ * What to draw, and what to draw until the country's flag is here. A name that
+ * is not registered is never fetched and would be an empty box, so the mark steps
+ * back to whatever is here already: the currency's own flag for an account abroad,
+ * the letters for a currency whose flag is in that chunk too, and for an explicit
+ * `icon` this app does not carry. It redraws when `countryFlagsReady` flips.
  */
 const resolved = computed(() => {
-  const withoutCountry = { code: props.code, kind: props.kind, icon: props.icon };
-  const wanted = resolveCurrencyIcon({ ...withoutCountry, country: props.country });
-  if (!wantsCountryFlag.value) return wanted;
   /* `iconLoaded` is a lookup, not a signal; the ready flag is what re-runs this. */
   void countryFlagsReady.value;
-  const available = wanted.kind === 'iconify' && iconLoaded(wanted.name);
-  if (available) return wanted;
-  /*
-   * Until the chunk lands, step back to whatever is registered already — the
-   * currency's own flag for an account abroad, initials for a currency whose
-   * flag is in that chunk too. Never the unregistered name: Iconify would go to
-   * its API for it, over a network this app is built to do without.
-   */
-  const fallback = resolveCurrencyIcon(withoutCountry);
-  return fallback.kind === 'iconify' && iconLoaded(fallback.name)
-    ? fallback
-    : { kind: 'initials' as const, text: props.code.slice(0, 2).toUpperCase() };
+  const own = { code: props.code, kind: props.kind, icon: props.icon };
+  const drawable = [
+    resolveCurrencyIcon({ ...own, country: props.country }),
+    resolveCurrencyIcon(own),
+  ].find((mark) => mark.kind === 'iconify' && iconLoaded(mark.name));
+  return drawable ?? { kind: 'initials' as const, text: initialsOf(props.code) };
 });
 
 /**

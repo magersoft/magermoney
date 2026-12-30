@@ -140,6 +140,24 @@ export default tseslint.config(
     rules: { 'magermoney/no-raw-amount': 'error' },
   },
   {
+    // The full Iconify asks its public API for every name it does not know. The
+    // marks are in the app, so only the offline half may be used.
+    files: ['packages/ui/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@iconify/vue',
+              message: "Take Icon from '@iconify/vue/offline' and the rest from icons/registry.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Prettier owns formatting; these `eslint-plugin-vue` rules only judge
     // layout (line breaks, indentation, attribute wrapping) and fight
     // `prettier --write` on every `lint-staged` run since it runs after

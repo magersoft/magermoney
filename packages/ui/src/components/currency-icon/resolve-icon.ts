@@ -138,6 +138,9 @@ export interface CurrencyIconInput {
   country?: string | null;
 }
 
+/** The last resort for any mark: it always reads, whatever the app carries. */
+export const initialsOf = (code: string): string => code.slice(0, 2).toUpperCase();
+
 /**
  * Picks how a currency should be drawn. Never throws and never returns nothing:
  * the last resort is the first two letters of the code, which always reads.
@@ -153,5 +156,5 @@ export function resolveCurrencyIcon(c: CurrencyIconInput): ResolvedIcon {
     if (CRYPTO_KNOWN.has(ticker))
       return { kind: 'iconify', name: `cryptocurrency-color:${ticker}` };
   }
-  return { kind: 'initials', text: c.code.slice(0, 2).toUpperCase() };
+  return { kind: 'initials', text: initialsOf(c.code) };
 }

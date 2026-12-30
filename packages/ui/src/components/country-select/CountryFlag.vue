@@ -7,8 +7,9 @@
  * land — the list must not reflow under a finger already moving toward a row.
  */
 import { computed, onMounted } from 'vue';
-import { Icon, iconLoaded } from '@iconify/vue';
+import { Icon } from '@iconify/vue/offline';
 import { countryFlagsReady, loadCountryFlags } from '../../icons/country-flags';
+import { iconLoaded } from '../../icons/registry';
 
 const props = withDefaults(defineProps<{ code: string; size?: number }>(), { size: 20 });
 

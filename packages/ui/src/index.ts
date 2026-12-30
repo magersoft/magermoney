@@ -7,7 +7,7 @@
  */
 
 import type { IconifyJSON } from '@iconify/types';
-import { addCollection } from '@iconify/vue';
+import { addCollection } from './icons/registry';
 import subset from './icons/subset.json';
 
 /*

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { iconLoaded } from '@iconify/vue';
 import {
   CORE_FIAT_FLAG,
   COUNTRY_CODES,
@@ -8,6 +7,7 @@ import {
   loadCountryFlags,
   resolveCurrencyIcon,
 } from '../src/index.js';
+import { iconLoaded } from '../src/icons/registry.js';
 
 /*
  * `src/index.ts` registers a subset of each Iconify collection rather than the

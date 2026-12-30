@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { loadCountryFlags } from '../src/icons/country-flags.js';
+import CountryFlag from '../src/components/country-select/CountryFlag.vue';
 import CurrencyIcon from '../src/components/currency-icon/CurrencyIcon.vue';
 // The side effect that registers the icon subsets; without it the icon branch
 // renders an empty placeholder.
@@ -59,5 +60,33 @@ describe('CurrencyIcon', () => {
     await flushPromises();
 
     expect(drawn(w)).toBe(await namedDrawing('circle-flags:european-union'));
+  });
+
+  /*
+   * Nothing is ever fetched for a name the app does not carry, so an unknown one
+   * would stay an empty box. The letters are what every other gap falls back to.
+   */
+  it('writes the letters of a currency whose named icon is not here', async () => {
+    for (const icon of ['no-such-set:coin', 'circle-flags:nowhere', 'not a name']) {
+      const w = mount(CurrencyIcon, { props: { code: 'ZZZ', kind: 'crypto', icon, size: 20 } });
+      await loadCountryFlags();
+      await flushPromises();
+
+      expect(w.find('svg').exists(), icon).toBe(false);
+      expect(w.text(), icon).toBe('ZZ');
+      expect(w.attributes('aria-label'), icon).toBe('ZZZ');
+    }
+  });
+});
+
+describe('CountryFlag', () => {
+  it('holds a plain disc for a country that has no flag here', async () => {
+    const w = mount(CountryFlag, { props: { code: 'ZZ', size: 20 } });
+    await loadCountryFlags();
+    await flushPromises();
+
+    expect(w.find('svg').exists()).toBe(false);
+    expect(w.classes()).toContain('bg-line');
+    expect((w.element as HTMLElement).style.width).toBe('20px');
   });
 });
