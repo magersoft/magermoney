@@ -106,9 +106,10 @@ describe('a write that has settled', () => {
     await flushPromises();
     const settled = async (failure: unknown, unknown?: string[][]) => {
       let done = false;
-      void reread(client, failure, { answered: [['own']], ...(unknown ? { unknown } : {}) }).then(
-        () => (done = true),
-      );
+      void reread(client, undefined, failure, {
+        answered: [['own']],
+        ...(unknown ? { unknown } : {}),
+      }).then(() => (done = true));
       await flushPromises();
       return done;
     };

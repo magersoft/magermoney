@@ -1,4 +1,5 @@
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/vue-query';
+import { readAgain } from './refreshed';
 
 /** What each queue still owes a refetch of, per client: the keys of the writes that settled while others waited. */
 const owed = new WeakMap<QueryClient, Map<string, QueryKey[]>>();
@@ -28,5 +29,5 @@ export function invalidateWhenDrained(
   }
   byScope.delete(scopeId);
   const unique = [...new Map(due.map((key) => [hashKey(key), key])).values()];
-  return Promise.all(unique.map((queryKey) => qc.invalidateQueries({ queryKey })));
+  return Promise.all(unique.map((queryKey) => readAgain(qc, queryKey)));
 }

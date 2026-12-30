@@ -20,6 +20,7 @@ import {
 } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { reread } from '@/shared/api/refreshed';
+import { isReplayed } from '@/shared/api/replayed';
 import { useApi } from '@/shared/api/use-api';
 import { goalsApi } from '../infrastructure/goals-api';
 import { links } from './funding';
@@ -33,6 +34,7 @@ export function useCreateGoal() {
       api.create(input, idempotencyKey),
     onSuccess: (goal, { input }) => {
       putInList(qc, GOALS_KEY, goal);
+      if (isReplayed(goal)) return;
       /* The goal's screen counts what its accounts hold, and it opens before a slow list does. */
       const mine = new Set(input.accountIds);
       qc.setQueryData<AccountDto[]>(ACCOUNTS_KEY, (list) =>
@@ -48,7 +50,8 @@ export function useCreateGoal() {
       );
     },
     /* After a refusal too: it is the accounts that are not what the form took them for. */
-    onSettled: (_goal, failure) => reread(qc, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
+    onSettled: (goal, failure) =>
+      reread(qc, goal, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
   });
   const intent = useIntent<GoalInput>('goal');
   return {
@@ -72,7 +75,8 @@ export function useUpdateGoal() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (goal) => putInList(qc, GOALS_KEY, goal),
-    onSettled: (_goal, failure) => reread(qc, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
+    onSettled: (goal, failure) =>
+      reread(qc, goal, failure, { answered: [GOALS_KEY, ACCOUNTS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateGoalInput, seen: SeenRecord) =>

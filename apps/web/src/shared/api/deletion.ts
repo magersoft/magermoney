@@ -108,7 +108,9 @@ export function useDeletion(
     onSuccess: (_answer, { id }) => drop(qc, id),
     /* The record's own list has lost it already; the others may have held on to it. */
     onSettled: (_answer, failure) =>
-      forAWhile(reread(qc, failure, { answered: lists.slice(0, 1), unknown: lists.slice(1) })),
+      forAWhile(
+        reread(qc, undefined, failure, { answered: lists.slice(0, 1), unknown: lists.slice(1) }),
+      ),
   });
   return {
     /** `seen` is the record as the question about it has named it. */

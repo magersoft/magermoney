@@ -1,4 +1,5 @@
 import type { QueryClient, QueryKey } from '@tanstack/vue-query';
+import { isReplayed } from './replayed';
 
 /**
  * What the server answered a write with, put into the list at once. The list is
@@ -7,7 +8,8 @@ import type { QueryClient, QueryKey } from '@tanstack/vue-query';
  * opened from there, would show what was there before the save.
  *
  * A list that has not been read yet is left alone: a list of one would pass for
- * all of them.
+ * all of them. So is one of an answer that is not news (`replayed.ts`): `reread` waits
+ * for the list then.
  *
  * `order` is the server's own, for a list that a screen shows as it comes: the
  * record stands in its place at once and does not move when the list is read.
@@ -18,6 +20,7 @@ export function putInList<T extends { id: string }>(
   answer: T,
   order?: (a: T, b: T) => number,
 ): void {
+  if (isReplayed(answer)) return;
   client.setQueryData<T[]>(key, (list) => {
     if (!list) return undefined;
     const next = list.some(({ id }) => id === answer.id)

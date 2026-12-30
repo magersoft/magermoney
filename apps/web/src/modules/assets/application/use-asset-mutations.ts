@@ -25,7 +25,8 @@ export function useCreateAsset() {
     mutationFn: ({ input, idempotencyKey }: { input: AssetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
-    onSettled: (_asset, failure) => reread(qc, failure, { answered: [ASSETS_KEY] }),
+    onSettled: (asset, failure) =>
+      reread(qc, asset, failure, { answered: [ASSETS_KEY], order: byName }),
   });
   const intent = useIntent<AssetInput>('asset');
   return {
@@ -49,7 +50,8 @@ export function useUpdateAsset() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (asset) => putInList(qc, ASSETS_KEY, asset, byName),
-    onSettled: (_asset, failure) => reread(qc, failure, { answered: [ASSETS_KEY] }),
+    onSettled: (asset, failure) =>
+      reread(qc, asset, failure, { answered: [ASSETS_KEY], order: byName }),
   });
   return {
     update: (id: string, input: UpdateAssetInput, seen: SeenRecord) =>

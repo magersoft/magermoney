@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/vue-query';
 import { readInTime, type ReadWatch } from './read-time';
+import { markReplayed } from './replayed';
 import { tokenClaims } from './token-claims';
 import { isDeletion, kindOf, tellLate, undoes } from './late-answers';
 import { answerInTime, SilentWriteError } from './write-time';
@@ -381,6 +382,7 @@ export async function parse<T>(res: Response, schema: ResponseSchema<T>): Promis
   const body: unknown = await res.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw new ApiError(res.status, 'MALFORMED_RESPONSE', parsed.error.message);
+  if (res.headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true') markReplayed(parsed.data);
   return parsed.data;
 }
 

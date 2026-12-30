@@ -16,7 +16,7 @@ export function useCreateBudget() {
     mutationFn: ({ input, idempotencyKey }: { input: BudgetInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
-    onSettled: (_budget, failure) => reread(qc, failure, { answered: [BUDGETS_KEY] }),
+    onSettled: (budget, failure) => reread(qc, budget, failure, { answered: [BUDGETS_KEY] }),
   });
   const intent = useIntent<BudgetInput>('budget');
   return {
@@ -40,7 +40,7 @@ export function useUpdateBudget() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (budget) => putInList(qc, BUDGETS_KEY, budget),
-    onSettled: (_budget, failure) => reread(qc, failure, { answered: [BUDGETS_KEY] }),
+    onSettled: (budget, failure) => reread(qc, budget, failure, { answered: [BUDGETS_KEY] }),
   });
   return {
     update: (id: string, input: UpdateBudgetInput, seen: SeenRecord) =>

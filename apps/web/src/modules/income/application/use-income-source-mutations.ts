@@ -9,6 +9,7 @@ import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { reread } from '@/shared/api/refreshed';
+import { isReplayed } from '@/shared/api/replayed';
 import { useApi } from '@/shared/api/use-api';
 import { incomeSourcesApi } from '../infrastructure/income-sources-api';
 import { INCOME_SOURCES_KEY } from './use-income-sources';
@@ -19,7 +20,7 @@ import { INCOME_SOURCES_KEY } from './use-income-sources';
  */
 function answered(qc: QueryClient, source: IncomeSourceDto) {
   putInList(qc, INCOME_SOURCES_KEY, source);
-  if (!source.isPrimary) return;
+  if (!source.isPrimary || isReplayed(source)) return;
   qc.setQueryData<IncomeSourceDto[]>(INCOME_SOURCES_KEY, (list) =>
     list?.map((one) =>
       one.isPrimary && one.id !== source.id ? { ...one, isPrimary: false } : one,
@@ -34,7 +35,7 @@ export function useCreateIncomeSource() {
     mutationFn: ({ input, idempotencyKey }: { input: IncomeSourceInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (source) => answered(qc, source),
-    onSettled: (_source, failure) => reread(qc, failure, { answered: [INCOME_SOURCES_KEY] }),
+    onSettled: (source, failure) => reread(qc, source, failure, { answered: [INCOME_SOURCES_KEY] }),
   });
   const intent = useIntent<IncomeSourceInput>('income-source');
   return {
@@ -59,7 +60,7 @@ export function useUpdateIncomeSource() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (source) => answered(qc, source),
-    onSettled: (_source, failure) => reread(qc, failure, { answered: [INCOME_SOURCES_KEY] }),
+    onSettled: (source, failure) => reread(qc, source, failure, { answered: [INCOME_SOURCES_KEY] }),
   });
   return {
     update: (id: string, input: UpdateIncomeSourceInput, seen: SeenRecord) =>

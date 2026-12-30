@@ -32,7 +32,8 @@ export function useCreateAccount() {
       idempotencyKey: string;
     }) => api.create(input, idempotencyKey),
     onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account, byPlaceThenName),
-    onSettled: (_account, failure) => reread(qc, failure, { answered: [ACCOUNTS_KEY] }),
+    onSettled: (account, failure) =>
+      reread(qc, account, failure, { answered: [ACCOUNTS_KEY], order: byPlaceThenName }),
   });
   const intent = useIntent<CreateAccountInput>('account');
   return {
@@ -81,7 +82,7 @@ export function useArchiveAccount() {
     mutationFn: ({ id, archived, edit }: { id: string; archived: boolean; edit?: EditStamp }) =>
       sendEdit(edit, archivedAs(archived), (_mine, version) => api.archive(id, archived, version)),
     onSuccess: (account) => putInList(qc, ACCOUNTS_KEY, account),
-    onSettled: (_account, failure) => reread(qc, failure, { answered: [ACCOUNTS_KEY] }),
+    onSettled: (account, failure) => reread(qc, account, failure, { answered: [ACCOUNTS_KEY] }),
   });
   return {
     setArchived: (account: AccountDto, archived: boolean) => {

@@ -1,5 +1,10 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/vue-query';
-import type { ExpenseCategoryDto, ExpenseInput, UpdateExpenseInput } from '@magermoney/contracts';
+import type {
+  ExpenseCategoryDto,
+  ExpenseDto,
+  ExpenseInput,
+  UpdateExpenseInput,
+} from '@magermoney/contracts';
 import { dropFromList, putInList } from '@/shared/api/answered';
 import { useDeletion } from '@/shared/api/deletion';
 import { editOver, sendEdit, type EditStamp, type SeenRecord } from '@/shared/api/edits';
@@ -15,8 +20,13 @@ import { EXPENSES_KEY } from './use-expenses';
  * the list of them the expense would stand in no group, so that one is waited for. After
  * a refusal it is read whatever was sent: the category picked may be there no more.
  */
-const settle = (qc: QueryClient, failure: unknown, { categoryName }: { categoryName?: string }) =>
-  reread(qc, failure, {
+const settle = (
+  qc: QueryClient,
+  expense: ExpenseDto | undefined,
+  failure: unknown,
+  { categoryName }: { categoryName?: string },
+) =>
+  reread(qc, expense, failure, {
     answered: [EXPENSES_KEY],
     unknown: failure || categoryName !== undefined ? [EXPENSE_CATEGORIES_KEY] : [],
   });
@@ -28,7 +38,7 @@ export function useCreateExpense() {
     mutationFn: ({ input, idempotencyKey }: { input: ExpenseInput; idempotencyKey: string }) =>
       api.create(input, idempotencyKey),
     onSuccess: (expense) => putInList(qc, EXPENSES_KEY, expense),
-    onSettled: (_expense, failure, { input }) => settle(qc, failure, input),
+    onSettled: (expense, failure, { input }) => settle(qc, expense, failure, input),
   });
   /* A new category goes by its name until the list has it, and by its id from then on. */
   const intent = useIntent<ExpenseInput>('expense', ({ categoryId, categoryName, ...rest }) => {
@@ -57,7 +67,7 @@ export function useUpdateExpense() {
       edit: EditStamp | undefined;
     }) => sendEdit(edit, input, (mine, version) => api.update(id, mine, version)),
     onSuccess: (expense) => putInList(qc, EXPENSES_KEY, expense),
-    onSettled: (_expense, failure, { input }) => settle(qc, failure, input),
+    onSettled: (expense, failure, { input }) => settle(qc, expense, failure, input),
   });
   return {
     update: (id: string, input: UpdateExpenseInput, seen: SeenRecord) =>

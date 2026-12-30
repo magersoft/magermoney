@@ -160,8 +160,8 @@ export function registerAccountMutations(
         (list ?? []).map((a) => (a.id === dto.id ? dto : a)),
       );
     },
-    onSettled: (_saved: AccountDto | undefined, failure: unknown): Promise<void> =>
-      reread(queryClient, failure, { answered: [ACCOUNTS_KEY] }),
+    onSettled: (saved: AccountDto | undefined, failure: unknown): Promise<void> =>
+      reread(queryClient, saved, failure, { answered: [ACCOUNTS_KEY] }),
   });
 
   /** Everything a write to this account's journal changes, refetched once the queue has drained. */
