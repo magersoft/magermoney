@@ -132,6 +132,12 @@ const whyText = computed(() => {
       return say('notLoaded');
   }
 });
+/** Whatever holds the fact back, a month that cannot be closed yet has its day. Once: `no-close` has it in its own words. */
+const opens = computed(() =>
+  why.value && why.value.code !== 'no-close' && progress.kind === 'plan' && progress.upcoming
+    ? t('close.opens', upcomingWords(progress.upcoming, dateLocale.value))
+    : '',
+);
 
 /** The sheet for money that arrived; the source is known when it is its pay day that has passed. */
 const inflowOpen = ref(false);
@@ -296,6 +302,10 @@ const paceAmount = computed(() => {
       <template v-else>
         {{ t('dashboard.vessel.asOfUnknown') }}
       </template>
+    </p>
+
+    <p v-if="opens" class="text-sm text-muted-foreground" data-testid="vessel-opens">
+      {{ opens }}
     </p>
 
     <p v-if="view.dueToday" class="text-sm text-muted-foreground" data-testid="vessel-due-today">

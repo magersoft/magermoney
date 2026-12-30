@@ -11,6 +11,7 @@ import {
   payoutsBetween,
   planPeriod,
   planProgress,
+  upcomingClose,
   upcomingEvents,
   PAYDAY_LOOKAHEAD_DAYS,
   type Account,
@@ -244,7 +245,12 @@ function progressOf(
   if (snapshots && transfers) return planProgress({ ...plan, snapshots, transfers });
   const alone = planProgress({ ...plan, snapshots: [], transfers: [] });
   return alone.kind === 'plan'
-    ? { ...alone, why: { code: 'not-loaded' }, closable: null, upcoming: null }
+    ? {
+        ...alone,
+        why: { code: 'not-loaded' },
+        closable: null,
+        upcoming: snapshots && upcomingClose(snapshots, plan.today),
+      }
     : alone;
 }
 

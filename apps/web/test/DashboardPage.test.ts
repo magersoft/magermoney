@@ -775,6 +775,58 @@ describe('DashboardPage', () => {
       }
     });
 
+    const OPENS = 'Сентябрь можно закрыть с 1 октября.';
+    const opens = '[data-testid="vessel-opens"]';
+    it.each([
+      [
+        'old-balances',
+        { accounts: [{ ...account, balanceRecordedAt: '2026-08-18T08:00:00.000Z' }] },
+      ],
+      ['missing-inflow', { sources: [{ ...sourceDto, payDays: [15] }] }],
+      ['more-money', { accounts: [{ ...account, balance: '5000' }] }],
+    ])('names that day beside any other reason too: %s', async (code, over) => {
+      const w = await open({ ...month, ...over });
+      expect(reason(w)).toBe(code);
+      /* The reason stays, with what to do about it, and the day comes after it. */
+      expect(why(w)).not.toContain('можно закрыть');
+      expect(at(w, 'vessel-opens')).toBe(OPENS);
+      expect(at(w, 'dash-vessel').split(OPENS)).toHaveLength(2);
+    });
+
+    it('names it once where the reason itself is about it, and not at all where a month waits', async () => {
+      const w = await open({ ...month, snapshots: sheet });
+      expect(w.find(opens).exists()).toBe(false);
+      for (const over of [{}, { snapshots: [] }]) {
+        const other = await open({ ...month, ...over });
+        expect(other.find(opens).exists()).toBe(false);
+      }
+    });
+
+    it('says it when the transfers did not come, and not when the months did not', async () => {
+      for (const [path, said] of [
+        ['/transfers', true],
+        ['/snapshots', false],
+      ] as const) {
+        const w = mountPage({ ...kept }, path);
+        await settle();
+        expect(reason(w)).toBe('not-loaded');
+        expect(w.find(opens).exists(), path).toBe(said);
+        failing = undefined;
+      }
+    });
+
+    it('tells nothing by it while the amounts are hidden: a reason of theirs is not there, and neither is it', async () => {
+      const hidden = amountsSwitch(true);
+      const more = await open({ ...month, accounts: [{ ...account, balance: '5000' }] });
+      expect(more.find(opens).exists()).toBe(false);
+      const old = await open({
+        ...month,
+        accounts: [{ ...account, balanceRecordedAt: '2026-08-18T08:00:00.000Z' }],
+      });
+      expect(at(old, 'vessel-opens')).toBe(OPENS);
+      hidden.value = false;
+    });
+
     it('goes by the day where the person is: the last of the month in one place, the first in another', async () => {
       const zone = process.env.TZ;
       const at = new Date();
