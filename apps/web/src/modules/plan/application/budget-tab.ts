@@ -39,7 +39,7 @@ export interface BudgetLine {
 export interface BudgetTab {
   pending: Set<string | null>;
   /** Null while the closes are not known: then no sum and no day is told. */
-  period: BudgetPeriod | null;
+  period: (BudgetPeriod & { recordedFrom: IsoDate; looseFrom: IsoDate }) | null;
   /** How long the period has run, today included. */
   days: number;
   /** Whether anybody knows what was recorded. Without it only the limits are told. */
@@ -136,17 +136,34 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
     return [];
   });
 
+  const recordedTotal = known && !unknown.size ? (sum(recorded) ?? null) : null;
+  const looseTotal = !known || (loose.length > 0 && !priced.length) ? null : (sum(priced) ?? null);
+  // A purchase made on the closing day after the close belongs to the new
+  // total. Only move the date of the sum that actually includes it.
+  const closingDay = period?.close?.takenOn;
+  const onClose = counted?.spends.filter(
+    (s) => s.spentOn === closingDay && isInBudgetPeriod(s, counted.period),
+  );
+  const recordedOnClose = onClose?.some(
+    (s) => s.budgetId && codes.has(all.get(s.budgetId)?.monthlyLimit.currency.code ?? ''),
+  );
+  const looseOnClose = onClose?.some((s) => !s.budgetId && codes.has(s.currency));
+
   return {
     pending,
-    period,
+    period: period && {
+      ...period,
+      recordedFrom: closingDay && recordedOnClose ? closingDay : period.from,
+      looseFrom: closingDay && looseOnClose ? closingDay : period.from,
+    },
     days: period ? daysBetween(period.from, today) + 1 : 0,
     known,
     lines,
     later: summary.later,
     ended: summary.ended,
     left: known && !unknown.size && lines.length > 0 ? (sum(amounts) ?? null) : null,
-    recorded: known && !unknown.size ? (sum(recorded) ?? null) : null,
-    loose: !known || (loose.length > 0 && priced.length === 0) ? null : (sum(priced) ?? null),
+    recorded: recordedTotal,
+    loose: looseTotal,
     unpriced: [...unpriced],
     codes: [...codes],
   };

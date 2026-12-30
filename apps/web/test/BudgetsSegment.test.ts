@@ -13,6 +13,7 @@ import {
   BUDGETS,
   CLOTHES,
   FOOD,
+  NOVEMBER,
   OUT,
   SPENDS,
   TAXI,
@@ -97,6 +98,30 @@ describe('BudgetsSegment', () => {
       hidden.value = true;
       await settled();
       expect(has('budgets-why')).toBe(true);
+    },
+  );
+
+  it.each([FOOD, null])(
+    'includes the closing day only in the sum with a purchase after the close under %s',
+    async (budgetId) => {
+      stillClock(new Date('2027-01-01T18:00:00Z'));
+      const spentOn = '2027-01-01';
+      const before = { spentOn, createdAt: '2027-01-01T11:00:00Z' };
+      const { said } = await open({
+        snapshots: [
+          { ...NOVEMBER, month: '2026-12', takenOn: spentOn, takenAt: '2027-01-01T12:00:00Z' },
+        ],
+        spends: [
+          spendDto(1, { ...before, budgetId: FOOD }),
+          spendDto(2, before),
+          spendDto(3, { budgetId, spentOn, amount: '11', createdAt: '2027-01-01T13:00:00Z' }),
+        ],
+      });
+      const recorded = said('budgets-recorded');
+      const loose = said('spends-loose');
+      expect(budgetId ? recorded : loose).toContain('11,00');
+      expect(budgetId ? recorded : loose).toContain('с 1 января');
+      expect(budgetId ? loose : recorded).toContain('с 2 января');
     },
   );
 

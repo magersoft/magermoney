@@ -236,7 +236,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
             <SumRow
               v-if="tab?.recorded && tab.period"
               :label="t('spends.recorded')"
-              :note="t('spends.since', { date: day(tab.period.from) })"
+              :note="t('spends.since', { date: day(tab.period.recordedFrom) })"
               :amount="tab.recorded"
               variant="out"
               :locale="amountLocale"
@@ -310,7 +310,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
                   tab?.pending.has(null)
                     ? t('spends.waiting')
                     : loose === true && tab?.known && tab.period
-                      ? t('spends.since', { date: day(tab.period.from) })
+                      ? t('spends.since', { date: day(tab.period.looseFrom) })
                       : undefined
                 "
                 :amount="loose === true ? tab?.loose?.toString() : undefined"
