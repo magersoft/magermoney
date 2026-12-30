@@ -262,6 +262,13 @@ describe('buildDashboard', () => {
     expect(with_).toEqual(['2027-01-02', '2027-01-05', '2027-01-20']);
   });
 
+  it('keeps the full annual charge on its calendar day when Plan shows a monthly amount', () => {
+    const annual = expense({ period: 'yearly', amount: m('172.43'), billingMonth: 1 });
+    const home = buildDashboard(input({ expenses: [annual] }))!;
+    const day = home.calendar.find((item) => item.date === '2027-01-02');
+    expect(day?.events.map((event) => event.amount.toString())).toEqual(['172.43']);
+  });
+
   it('counts the expenses no day of the calendar can have', () => {
     const undated = expense({ id: 'e2', billingDay: null });
     const over = expense({ id: 'e3', billingDay: null, activeTo: '2026-11-30' });
