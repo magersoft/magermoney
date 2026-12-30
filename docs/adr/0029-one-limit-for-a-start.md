@@ -70,7 +70,13 @@ The active worker opens the named precache for the requested file, using
 the current manifest's revision. If the read fails, misses or takes more
 than 1.5 s, it tries once more after 50 ms. When both reads fail or another
 1.5 s passes, the worker gives the network 5 s. Both reads stay in the race
-even if the network fails. The first complete response wins.
+even if the network fails. The first complete, usable response wins.
+
+After a release the server may return the new `index.html` with HTTP 200
+for an old script or stylesheet. The worker accepts a network response
+for these files only with a JavaScript or CSS media type respectively.
+It fetches them with `cache: 'no-store'` so the browser's HTTP cache
+cannot keep the rewrite while the worker waits for the installed copy.
 
 Each file has one **9 s limit** from the start of the first read. This
 allows the full 8.05 s for the staggered attempts and leaves a second
