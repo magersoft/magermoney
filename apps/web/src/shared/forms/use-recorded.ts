@@ -73,6 +73,8 @@ export interface Recorded {
   undo?: (() => Promise<unknown>) | undefined;
   /** What the person can do instead, where taking it back was refused for this. */
   instead?: ((failure: unknown) => { label: string; onClick: () => void } | undefined) | undefined;
+  /** A follow-up tap on the previous Save can land on the newly appeared Undo. */
+  earlyUndo?: () => boolean;
   /** What stays after the record is taken back, if anything does. */
   left?: (() => string) | undefined;
 }
@@ -164,7 +166,7 @@ export function useRecorded(told: (id: string | number) => void) {
               label: t('written.undo'),
               onClick: (event: MouseEvent) => {
                 /* Asked to show amounts first, the person comes back to the same words. */
-                if (!revealFirst()) return event.preventDefault();
+                if (record.earlyUndo?.() || !revealFirst()) return event.preventDefault();
                 if (undone) return;
                 undone = true;
                 goBack(event);

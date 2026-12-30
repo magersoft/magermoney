@@ -138,7 +138,7 @@ describe('what is typed into each kind', () => {
     await close.trigger('keydown', { key: 'Enter' });
     await close.trigger('click');
     await flushPromises();
-    expect(wrapper.props('open')).toBe(false);
+    expect(wrapper.props()).toMatchObject({ open: false });
   });
   it('honours the last active purchase account and excludes archived ones', async () => {
     queryClient.setQueryData(['accounts', 'last-spend-account'], EUR);

@@ -225,7 +225,7 @@ function typeAmount(value: string) {
   amount.value = value;
 }
 async function submit() {
-  if (!revealFirst() || busy.value) return;
+  if (early() || !revealFirst() || busy.value) return;
   tried.value = true;
   const a = account.value;
   if (
@@ -264,7 +264,9 @@ async function submit() {
     emit('saved', id);
     if (here()) emit('update:open', false);
     const undo = saved === 'parked' ? undefined : purchase.undoOf(saved);
+    opened();
     written({
+      earlyUndo: early,
       parked: saved === 'parked',
       what: () =>
         amountsHidden()
@@ -329,7 +331,7 @@ async function submit() {
     data-testid="spend-form"
     @shown="opened"
     @update:open="!early() && emit('update:open', $event)"
-    @update:type="emit('update:type', $event)"
+    @update:type="!early() && emit('update:type', $event)"
     @update:amount="typeAmount"
     @amount-invalid-change="invalid = $event"
     @confirm="submit"
@@ -364,7 +366,11 @@ async function submit() {
         data-testid="spend-account"
         @update:model-value="selected = $event"
       />
-      <Button v-if="account?.balance === null" variant="outline" @click="correcting = true">
+      <Button
+        v-if="account?.balance === null"
+        variant="outline"
+        @click="!early() && (correcting = true)"
+      >
         {{ t('purchase.balance') }}
       </Button>
       <InputRow

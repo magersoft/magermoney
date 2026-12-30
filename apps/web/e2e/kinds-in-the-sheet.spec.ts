@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from './support/double-tap';
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 
@@ -84,6 +85,7 @@ for (const [width, lang] of [320, 390, 430].flatMap((w) => LANGS.map((l) => [w, 
         const confirm = page.locator('[data-slot="spend-nav"] [data-slot="quick-action-confirm"]');
         await expect(confirm).toBeInViewport({ ratio: 1 });
         expect((await confirm.boundingBox())!.x).toBeGreaterThan(width / 2);
+        await page.waitForTimeout(DOUBLE_TAP_MS + 50);
         continue;
       }
       expect(await sheetOf(page).boundingBox(), name).toEqual(sheet);

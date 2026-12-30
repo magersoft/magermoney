@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from './support/double-tap';
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { withKeyboard } from './support/phone-keyboard';
@@ -106,6 +107,7 @@ test('the kinds and the choice of an account bring no keyboard, and one that is 
   for (const kind of ['transfer', 'inflow', 'spend', 'balance']) {
     await page.getByTestId(`segment-${kind}`).tap();
     await expect(page.getByTestId(`${kind}-form`)).toBeVisible();
+    if (kind === 'spend') await page.waitForTimeout(DOUBLE_TAP_MS + 50);
     await expect(nameOf(page)).toBeFocused();
   }
   await page.getByTestId(`balance-pick-${daily!.id}`).tap();
@@ -118,6 +120,7 @@ test('the kinds and the choice of an account bring no keyboard, and one that is 
   for (const kind of ['transfer', 'inflow', 'spend', 'balance']) {
     await page.getByTestId(`segment-${kind}`).tap();
     await expect(page.getByTestId(`${kind}-form`)).toBeVisible();
+    if (kind === 'spend') await page.waitForTimeout(DOUBLE_TAP_MS + 50);
     if (kind === 'spend') {
       await expect(amountOf(page)).not.toBeFocused();
       await amountOf(page).tap();

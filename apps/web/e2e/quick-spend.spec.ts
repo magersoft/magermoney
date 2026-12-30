@@ -3,6 +3,7 @@ import type { AccountDto, SpendsPage } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import { expect, test, type Person } from './fixtures/local';
 
+import { DOUBLE_TAP_MS } from '../src/shared/layout/double-tap';
 import { keyboardStands, textWithReducedMotion, withKeyboard } from './support/phone-keyboard';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce', hasTouch: true });
@@ -104,6 +105,7 @@ async function open(page: Page) {
   await page.getByTestId('segment-spend').click();
   await expect(form(page)).toBeVisible();
   await expect(save(page)).toBeEnabled();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
 }
 async function record(page: Page) {
   await save(page).click();
@@ -125,7 +127,8 @@ for (const earlier of [false, true])
       await enter(page, person);
       const daily = page.getByTestId('dash-daily');
       await expect(daily).toBeVisible();
-      const before = await daily.innerText();
+      const before = (await daily.textContent())!;
+      expect(before).toMatch(/\d/);
       await open(page);
       await expect(amount(page)).not.toBeFocused();
       await expect(account(page)).toHaveValue(model.id);
@@ -223,6 +226,39 @@ test('a write freeze preserves both the input and the key', async ({ page, perso
   expect(keys).toEqual([keys[0], keys[0]]);
   expect(await model.list()).toHaveLength(1);
 });
+test('the second tap on Save cannot undo the purchase, even if released late', async ({
+  page,
+  person,
+}) => {
+  const model = await setup(person);
+  await enter(page, person);
+  await open(page);
+  await amount(page).fill('18');
+  await page.evaluate((ms) => {
+    const observer = new MutationObserver(() => {
+      const button = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[data-sonner-toast] button'),
+      ).find((el) => el.textContent?.includes('Отменить'));
+      if (!button) return;
+      observer.disconnect();
+      button.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 280, clientY: 45 }),
+      );
+      setTimeout(() => {
+        button.click();
+        document.documentElement.dataset.pressed = 'yes';
+      }, ms + 50);
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }, DOUBLE_TAP_MS);
+  await record(page);
+  await expect(page.locator('html')).toHaveAttribute('data-pressed', 'yes');
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  await expect(undo(page)).toBeVisible();
+  expect(await model.list()).toHaveLength(1);
+  await undo(page).tap();
+  await expect.poll(async () => (await model.list()).length).toBe(0);
+});
 for (const newer of [false, true])
   test('undo a debit, after a new statement ' + newer, async ({ page, person }) => {
     const model = await setup(person);
@@ -232,6 +268,7 @@ for (const newer of [false, true])
     await record(page);
     await expect(undo(page)).toBeVisible();
     if (newer) await model.write();
+    await page.waitForTimeout(DOUBLE_TAP_MS + 50);
     await undo(page).click();
     await expect(page.locator('[data-sonner-toast]').last()).toContainText(
       newer ? 'Счёт не изменился' : 'Деньги вернулись',
@@ -257,6 +294,7 @@ test('the offline journal survives restart and asks again on the card over a lat
   await amount(page).fill('1350');
   await save(page).click();
   await expect(page.getByTestId('balance-form')).toBeHidden();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   await open(page);
   await amount(page).fill('18');
   await budget(page).selectOption(model.food.id);
@@ -291,8 +329,14 @@ test('a same-day debit in another currency with no rate guesses no number', asyn
   person,
 }) => {
   const model = await setup(person, 0);
+  await person.api('POST', '/me/currencies', { code: 'GEL' });
   const trip = await model.add('Поездки', 'GEL');
-  await page.route('**/rates**', (r) =>
+  await page.route('**/spends', (r) =>
+    r.request().method() === 'POST'
+      ? r.fulfill({ status: 422, json: { code: 'RATE_MISSING', message: 'Missing rate' } })
+      : r.continue(),
+  );
+  await page.route('**/rates?date=*', (r) =>
     r.fulfill({
       json: [{ base: 'EUR', quote: 'USD', value: '1.2', date: day(new Date()), source: 'manual' }],
     }),

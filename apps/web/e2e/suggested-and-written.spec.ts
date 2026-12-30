@@ -119,6 +119,7 @@ const KINDS: Kind[] = [
     said: /Без бюджета.*150/,
     async fill(page, [id]) {
       await pick(page, 'spend-account').selectOption(id!);
+      await page.waitForTimeout(DOUBLE_TAP_MS + 50);
     },
   },
 ];
@@ -271,6 +272,7 @@ for (const kind of KINDS)
     expect(await rows(person, kind.table)).toHaveLength(already + 1);
     expect(await rows(person, 'balance_entries')).toHaveLength(entries + kind.entries);
 
+    if (kind.name === 'spend') await page.waitForTimeout(DOUBLE_TAP_MS + 50);
     await undoOf(page).click();
     await expect(toastOf(page).last()).toContainText(
       kind.name === 'spend' ? 'Счёт не изменился' : 'Запись отменена',

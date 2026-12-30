@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from './support/double-tap';
 import type { Page, Request, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { closed, deviceLock, lockScreen, PIN, seen, setPin, watch } from './support/device-lock';
@@ -100,6 +101,7 @@ const purchase: Way = {
     await page.getByTestId('segment-spend').click();
     await amount(page).fill('10');
     await expect(page.getByTestId('spend-result')).toBeVisible();
+    await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   },
 };
 const month: Way = {

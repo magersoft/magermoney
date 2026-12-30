@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from './support/double-tap';
 import type { Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { withKeyboard } from './support/phone-keyboard';
@@ -23,6 +24,7 @@ const plus = (page: Page) => page.getByTestId('quick-add').click();
 async function kind(page: Page, name: (typeof KINDS)[number]) {
   await page.getByTestId(`segment-${name}`).click();
   await expect(page.getByTestId(`${name}-form`)).toBeVisible();
+  if (name === 'spend') await page.waitForTimeout(DOUBLE_TAP_MS + 50);
 }
 /** Every write the page sends to the API. */
 function writesOf(page: Page, environment: { api: string }) {
