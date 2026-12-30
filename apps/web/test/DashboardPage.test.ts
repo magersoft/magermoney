@@ -18,6 +18,7 @@ import { keepToday } from '../src/shared/dates/today.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import { pendingId, rememberSentId } from '../src/shared/api/pending-ids.js';
 import { CREATE_SPEND_KEY } from '../src/modules/spends/offline.js';
+import { showsOldNumbers } from '../src/shared/query/old-numbers.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import * as dashboard from '../src/modules/dashboard/application/build-dashboard.js';
 import type { DashboardInput } from '../src/modules/dashboard/application/build-dashboard.js';
@@ -183,6 +184,8 @@ const json = (body: unknown) =>
 let failing: string | undefined;
 /** Requests that never reach the API, the way `fetch` rejects with no connection. */
 let unreachable: (path: string) => boolean = () => false;
+/** Paths the server says it does not have. */
+let refusing: (path: string) => boolean = () => false;
 /** Requests that are on their way and never come back in this test. */
 let inFlight: (path: string) => boolean = () => false;
 /** The connected currencies the fake API answers with; a test empties it to leave the rates unusable. */
@@ -232,6 +235,7 @@ function mountPage(
   const fetch = vi.fn(async (path: string) => {
     paths.push(path);
     if (unreachable(path)) throw new TypeError('Failed to fetch');
+    if (refusing(path)) return new Response('{}', { status: 404 });
     if (inFlight(path)) return new Promise<Response>(() => {});
     if (failing && path.startsWith(failing)) return new Response('boom', { status: 500 });
     if (path === '/rates/refresh')
@@ -303,6 +307,7 @@ describe('DashboardPage', () => {
     vi.useRealTimers();
     onlineManager.setOnline(true);
     unreachable = () => false;
+    refusing = () => false;
     inFlight = () => false;
     connected = currencies;
     rateRows = rates;
@@ -1097,6 +1102,40 @@ describe('DashboardPage', () => {
         },
       );
 
+      /* A purchase that was in the balance already: neither the balance nor its entry is new. */
+      it.each(['/spends', '/spends?from=2026-08-01', 'before=more'])(
+        'and no number either where the balance is the same: %s',
+        async (path) => {
+          const client = appClient();
+          const data = { ...bought, accounts: [after], spends: listed as typeof pages | object };
+          const w = mountPage(data as never, undefined, client);
+          await settle();
+          expect(free(w)).toContain('900,00');
+          data.spends = {
+            '': { items: [spend(2, '400')], next: 'more' },
+            more: { items: [spend(1, '100')], next: null },
+          };
+          refusing = (asked) => asked.includes(path);
+          await client.invalidateQueries({ queryKey: ['accounts'] });
+          await settle();
+          expect(reason(w)).toBe('spends-not-loaded');
+          expect(at(w, 'vessel-action')).toBe('Повторить');
+          refusing = () => false;
+          await w.get('[data-testid="vessel-action"]').trigger('click');
+          await settle();
+          expect(free(w)).toContain('500,00');
+        },
+      );
+
+      it('counts by the list on the device while there is no connection', async () => {
+        const { client, data, w } = await opened();
+        data.accounts = [before];
+        unreachable = (path) => path.startsWith('/spends');
+        await client.invalidateQueries({ queryKey: ['accounts'] });
+        await settle();
+        expect(free(w)).toContain('900,00');
+      });
+
       it('nor after a second page that failed or that the server gives over and over', async () => {
         const { client, data, w } = await opened();
         const first = { items: [spend(2, '400')], next: 'more' };
@@ -1106,7 +1145,11 @@ describe('DashboardPage', () => {
         await settle();
         expect(reason(w)).toBe('spends-not-loaded');
         unreachable = () => false;
-        data.spends = { '': first, more: { items: [], next: 'more' } };
+        data.spends = {
+          '': { items: [], next: 'a' },
+          a: { items: [spend(2, '400')], next: 'b' },
+          b: { items: [], next: 'a' },
+        };
         await w.get('[data-testid="vessel-action"]').trigger('click');
         await settle();
         expect(reason(w)).toBe('spends-not-loaded');
@@ -1120,11 +1163,13 @@ describe('DashboardPage', () => {
         await settle();
         expect(free(w)).toContain('900,00');
         expect(at(w, 'vessel-gone')).toContain('100');
+        expect(showsOldNumbers()).toBe(true);
         inFlight = () => false;
         await client.cancelQueries({ queryKey: ['accounts', 'spends'] });
         await client.refetchQueries({ queryKey: ['accounts', 'spends'] });
         await settle();
         expect(free(w)).toContain('500,00');
+        expect(showsOldNumbers()).toBe(false);
       });
 
       it('reads the list again where it was answered before the balance', async () => {

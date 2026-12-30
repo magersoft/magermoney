@@ -75,7 +75,7 @@ calendar month.
 was last written. Every Spend learnt of after the close, whole, is money whose reason is known, and is taken off what
 an Account lacks before a planned charge is called gone, in both places that look for one (`chargesBetween` and
 `unpaid`). No list of Spends, no Plan with fact; and a list counts only beside the balances it was asked for after, so
-one that is older than the latest entry of an Account with Spends is no list until it has been read again. The pace
+one that is older than the latest entry of an Account with Spends is no list until it has been read again. One whose last reading the server refused is none either; the copy on the device counts only without a connection. The pace
 compares the plan of the day with Outflows less the known Spends of later days.
 
 **Several Spends in one request** are ordinary Spends, with no group and no undo of it. Every check comes before the

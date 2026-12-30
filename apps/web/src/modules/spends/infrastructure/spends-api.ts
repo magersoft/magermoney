@@ -19,6 +19,7 @@ export const spendsApi = (client: ApiClient) => ({
   since: async (since: SpendsSince, some: boolean): Promise<SpendDto[]> => {
     const ask = sameRead();
     const all: SpendDto[] = [];
+    const asked = new Set<string>();
     let before: string | null = null;
     do {
       const q: URLSearchParams = new URLSearchParams({
@@ -38,9 +39,10 @@ export const spendsApi = (client: ApiClient) => ({
         throw e;
       }
       all.push(...page.items);
-      if (before && page.next === before)
-        throw new ApiError(200, 'MALFORMED_RESPONSE', 'The same page follows itself');
       before = page.next;
+      if (before && asked.has(before))
+        throw new ApiError(200, 'MALFORMED_RESPONSE', 'The pages go round');
+      if (before) asked.add(before);
     } while (before);
     /* One whose day was changed between two pages is on both. */
     return [...new Map(all.map((s) => [s.id, s])).values()];

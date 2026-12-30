@@ -2,6 +2,8 @@ import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
+import { ApiError } from '@/shared/api/client';
+import { isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi, type SpendsSince } from '../infrastructure/spends-api';
 
@@ -21,9 +23,15 @@ export const SPENDS_KEY = [...ACCOUNTS_KEY, 'spends'] as const;
  * before it is never put beside it.
  */
 export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
-  /** Null when the list never came. */
+  /**
+   * Null when there is no list to count by: it never came, or the server has refused the
+   * last reading of it. Without a connection the one on the device is as good as the rest.
+   */
   spends: ComputedRef<SpendDto[] | null>;
-  /** The first answer is on its way; false while the request waits for a connection. */
+  /**
+   * The first answer is on its way. False while the request waits for a connection, and
+   * once the server has been silent for too long: that is told of, and asked about again.
+   */
   isLoading: ComputedRef<boolean>;
 } {
   const api = spendsApi(useApi());
@@ -37,12 +45,12 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
       .sort()
       .join(),
   );
+  const key = computed(() => [...SPENDS_KEY, toValue(since)]);
   const query = useQuery(
     computed(() => {
-      const [of, asked] = [after.value, toValue(since)];
-      const key = [...SPENDS_KEY, asked];
+      const [of, asked, lists] = [after.value, toValue(since), key.value];
       return {
-        queryKey: [...key, of],
+        queryKey: [...lists, of],
         queryFn: async () => {
           const list = await api.since(
             asked,
@@ -50,7 +58,7 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
           );
           /* The ones of older balances are of no use to anybody now. */
           client.removeQueries({
-            queryKey: key,
+            queryKey: lists,
             predicate: (q) => !q.isActive() && q.queryKey.at(-1) !== of,
           });
           return list;
@@ -62,15 +70,17 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
   );
   /* The query learns of new balances a moment after they are here. */
   const behind = computed(() => query.data.value && query.data.value.of !== after.value);
+  const refused = computed(() => query.error.value instanceof ApiError);
   return {
     spends: computed(() => {
       if (!some.value) return [];
-      return behind.value ? null : (query.data.value?.list ?? null);
+      return behind.value || refused.value ? null : (query.data.value?.list ?? null);
     }),
     /* Called off by a write that is going out, it is read again after it. */
     isLoading: computed<boolean>(
       () =>
         some.value &&
+        !isLateAt(client, [...key.value, after.value]) &&
         (!!behind.value || (query.isPending.value && query.fetchStatus.value !== 'paused')),
     ),
   };

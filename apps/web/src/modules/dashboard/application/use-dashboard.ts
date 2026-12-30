@@ -39,6 +39,7 @@ import {
 import { useSpendsSince } from '@/modules/spends';
 import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
 import { planCurrencies } from '@/shared/money/plan-currencies';
+import { useOldNumbers } from '@/shared/query/old-numbers';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
 import {
   buildDashboard,
@@ -153,8 +154,9 @@ export function useDashboard(): {
    * Ones that failed or wait for a connection leave the plan without a fact,
    * and Home is never held back by them.
    *
-   * That there are Spends at all may be news from another device, after the
-   * numbers are on the screen: they stand as they were until the list is here.
+   * A new balance, or that there are Spends at all, may be news from another
+   * device, after the numbers are on the screen: they stand as they were until
+   * the list is here, and the shell says that they are being read anew.
    */
   const known = computed<DashboardInput | undefined>((shown) =>
     snapshots.isLoading.value ||
@@ -187,6 +189,7 @@ export function useDashboard(): {
             months: months.value ?? [],
           },
   );
+  useOldNumbers(() => known.value !== undefined && spends.isLoading.value);
   /*
    * Asked for only in the days before a pay day, when a balance has just been
    * written. Home waits for none of them: without them it says less, not wrong.

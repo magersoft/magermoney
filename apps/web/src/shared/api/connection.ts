@@ -1,7 +1,9 @@
 import {
+  hashKey,
   onlineManager,
   type Query,
   type QueryClient,
+  type QueryKey,
   type QueryPersister,
 } from '@tanstack/vue-query';
 import { computed, shallowReactive, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
@@ -98,6 +100,10 @@ function follow(client: QueryClient): Followed {
 /** Its request is on its way, and has been for too long without a word of the server. */
 export const isLate = (client: QueryClient, query: Query): boolean =>
   follow(client).late.has(query);
+
+/** The same of a query known by its key, which may be too new for the cache to have it yet. */
+export const isLateAt = (client: QueryClient, key: QueryKey): boolean =>
+  [...follow(client).late].some((query) => query.queryHash === hashKey(key));
 
 /**
  * Whose request is being made. The transport knows no queries, and TanStack no

@@ -7,9 +7,11 @@ import { ASK_EVERY, HIDE_AFTER, OLD_AFTER, SHOW_AFTER } from '../src/app/connect
 import { defaultQueryOptions } from '../src/app/query.js';
 import { followShellReads, ScreenReads } from '../src/app/screen-reads.js';
 import { ACCOUNTS_KEY, useNamedAccounts } from '../src/modules/accounts/index.js';
+import { useSpends } from '../src/modules/spends/application/use-spends.js';
 import { spendsApi } from '../src/modules/spends/infrastructure/spends-api.js';
 import { createApiClient } from '../src/shared/api/client.js';
 import { connectionOf, watchReads } from '../src/shared/api/connection.js';
+import { useOldNumbers } from '../src/shared/query/old-numbers.js';
 import { useReadRegion } from '../src/shared/query/screen-state.js';
 import { mountAt } from './fixtures/income-mount.js';
 
@@ -498,6 +500,70 @@ it('a second page that hangs says so as a first one does, and «Повторит
   expect(button().attributes('disabled')).toBeDefined();
   await pass(18_000);
   expect(button().text()).toBe('ready');
+  expect(count('/spends')).toBe(2);
+});
+
+/* A balance is new and the Spends it was written after are still on their way. */
+it('says at once that it reads anew, and after 12 s that there is no list', async () => {
+  const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+  connectionOf(qc);
+  const api = createApiClient('http://api.test', async () => null, undefined, watchReads(qc));
+  const at = (version: string) => [
+    { id: 'a', hasSpends: true, current: { id: 'e', version }, balance: '1' },
+  ];
+  const empty = () =>
+    new Response(JSON.stringify({ items: [], next: null })).body as ReadableStream;
+  server = (path) =>
+    path.startsWith('/spends')
+      ? { after: count('/spends') === 0 ? 0 : 30_000, body: empty }
+      : { after: 0, body: () => new Response('[]').body as ReadableStream };
+  qc.setQueryDefaults(ACCOUNTS_KEY, { staleTime: Number.POSITIVE_INFINITY });
+  qc.setQueryData(ACCOUNTS_KEY, at('1'));
+  const { wrapper } = await mountAt(
+    defineComponent({
+      setup() {
+        const { spends, isLoading } = useSpends({
+          from: '2026-11-01',
+          knownAfter: '2026-11-01T00:00:00Z',
+        });
+        const { state, retry } = useReadRegion({ ready: () => true });
+        useOldNumbers(() => isLoading.value);
+        return () => [
+          h(ConnectionMark),
+          h('button', { onClick: retry }, [
+            state.value,
+            isLoading.value ? 'loading' : spends.value ? 'list' : 'none',
+          ]),
+        ];
+      },
+    }),
+    '/',
+    api.fetch,
+    {},
+    false,
+    qc,
+    'ru',
+  );
+  unmount = () => {
+    wrapper.unmount();
+    qc.clear();
+  };
+  const seen = () => [
+    wrapper.get('[data-testid="connection"]').text().trim(),
+    wrapper.get('button').text(),
+  ];
+  await pass(1000);
+  expect(seen()).toEqual(['', 'readylist']);
+  qc.setQueryData(ACCOUNTS_KEY, at('2'));
+  await pass(50);
+  expect(seen()).toEqual(['Обновляем…', 'readyloading']);
+  await pass(11_900);
+  expect(seen()[1]).toBe('readyloading');
+  await pass(200);
+  expect(seen()[1]).toBe('readynone');
+  await wrapper.get('button').trigger('click');
+  await pass(18_000);
+  expect(seen()[1]).toBe('readylist');
   expect(count('/spends')).toBe(2);
 });
 
