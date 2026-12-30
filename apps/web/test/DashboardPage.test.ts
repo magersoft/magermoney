@@ -6,6 +6,7 @@ import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { colourOf, contrast, formPlacements, paint, surfaces } from '@magermoney/ui/test/paint';
+import { CurrencyRegistry, Money } from '@magermoney/domain';
 import en from '../src/locales/en.json';
 import ru from '../src/locales/ru.json';
 import { ruPlural } from '../src/app/i18n.js';
@@ -16,6 +17,7 @@ import { keepToday } from '../src/shared/dates/today.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import * as dashboard from '../src/modules/dashboard/application/build-dashboard.js';
+import type { DashboardInput } from '../src/modules/dashboard/application/build-dashboard.js';
 import DashboardPage from '../src/modules/dashboard/ui/DashboardPage.vue';
 import { budget, octoberClosed, septemberLegacy } from './fixtures/snapshots.js';
 import { amountsSwitch, giveWidth, page, stillClock, settled } from './fixtures/hidden-amounts.js';
@@ -1577,6 +1579,55 @@ describe('DashboardPage', () => {
         /^7-й день из 30\.\s+К 12 сентября ушло на .*\$\d+ больше, чем по плану$/,
       );
       expect(w.text()).not.toContain('по плану на сегодня');
+    });
+
+    it('says one thing of the pace in the word and in the sum, with Spends of later days (F8)', async () => {
+      /* 700 of the 4200 by the balance of the 15th, and 690 had gone by then. */
+      const { buildDashboard } = dashboard;
+      const read = async (balance: string, spends: DashboardInput['spends']) => {
+        const spy = vi
+          .spyOn(dashboard, 'buildDashboard')
+          .mockImplementation((input) => buildDashboard({ ...input, spends }));
+        try {
+          const w = await open({
+            ...month,
+            expenses: [],
+            budgets: [{ ...groceries, monthlyLimit: '4200' }],
+            accounts: [{ ...account, balance, balanceRecordedAt: '2026-09-15T08:00:00.000Z' }],
+            snapshots: [
+              { ...augustClosed, balances: [{ ...augustClosed.balances[0]!, amount: '9000' }] },
+            ],
+          });
+          expect(spy).toHaveBeenCalled();
+          const said = {
+            state: w.get('[data-testid="dash-vessel"]').attributes('data-state'),
+            word: at(w, 'vessel-state'),
+            pace: at(w, 'vessel-pace').replace(/^7-й день из 30\.\s+/, ''),
+            gone: at(w, 'vessel-gone').match(/\$\d+/)![0],
+          };
+          w.unmount();
+          return said;
+        } finally {
+          spy.mockRestore();
+        }
+      };
+      const spend = (amount: string, spentOn: string) => ({
+        accountId: ACCOUNT,
+        accountAmount: Money.of(amount, CurrencyRegistry.sample().get('USD')._unsafeUnwrap()),
+        spentOn,
+        knownAt: `${spentOn}T09:30:00.000Z`,
+      });
+      const kept = { state: 'ok', word: 'В плане' };
+      const less = expect.stringMatching(/^К 15 сентября ушло на .*\$10 меньше, чем по плану$/);
+      expect(await read('8310', [])).toEqual({ ...kept, pace: less, gone: '$690' });
+      const ten = Array.from({ length: 10 }, (_, i) => spend('12', `2026-09-${16 + (i % 2)}`));
+      expect(await read('8190', ten)).toEqual({ ...kept, pace: less, gone: '$810' });
+      expect(await read('8190', [spend('120', '2026-09-15')])).toEqual({
+        state: 'near',
+        word: 'Близко к пределу',
+        pace: expect.stringMatching(/^К 15 сентября ушло на .*\$110 больше, чем по плану$/),
+        gone: '$810',
+      });
     });
 
     it('explains a plan that is not the one on the Plan screen', async () => {

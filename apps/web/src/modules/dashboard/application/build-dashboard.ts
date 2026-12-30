@@ -30,6 +30,7 @@ import {
   type PlanPeriod,
   type RateTable,
   type Snapshot,
+  type SpendOnAccount,
   type UpcomingEvent,
 } from '@magermoney/domain';
 import type { CapitalSummary } from '@/modules/accounts';
@@ -56,6 +57,11 @@ export interface DashboardInput {
   transfers: readonly OwnTransfer[] | null;
   /** Null for the same reason. */
   snapshots: readonly Snapshot[] | null;
+  /**
+   * Every Spend learnt of since the close; null when the list never came whole.
+   * Without them a purchase would pass for a charge that has gone.
+   */
+  spends?: readonly SpendOnAccount[] | null;
   /** The journals of the accounts `payJournals` names; absent until every one of them has come. */
   journals?: Journals | undefined;
   /** Today's rates. */
@@ -236,13 +242,14 @@ function currenciesOf(
     );
 }
 
-/** Without the months or the transfers there is the plan and nothing to set against it. */
+/** Without the months, the transfers or the Spends there is the plan and nothing to set against it. */
 function progressOf(
   input: DashboardInput,
   plan: Omit<Parameters<typeof planProgress>[0], 'snapshots' | 'transfers'>,
 ): VesselProgress {
-  const { snapshots, transfers } = input;
-  if (snapshots && transfers) return planProgress({ ...plan, snapshots, transfers });
+  const { snapshots, transfers, spends } = input;
+  if (snapshots && transfers && spends !== null)
+    return planProgress({ ...plan, snapshots, transfers, spends });
   const alone = planProgress({ ...plan, snapshots: [], transfers: [] });
   return alone.kind === 'plan'
     ? {

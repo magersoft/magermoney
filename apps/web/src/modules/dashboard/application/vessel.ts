@@ -218,7 +218,8 @@ function factView(
   /* The money sets the figure, and not the plan. */
   const byCash = p.room !== null && p.room.amount.lt(p.left.amount);
   const inPlan = byCash && !p.left.isNegative();
-  const off = p.expected.subtract(p.outflows)._unsafeUnwrap().round();
+  /* The sum `status` goes by, rounded as it is there: the word and the figure tell one thing. */
+  const off = p.expected.round().subtract(p.paced)._unsafeUnwrap();
   const missing = p.payDue || p.payToday.length > 0 || p.payEarly.length > 0;
   const pay = missing ? 'missing' : payUnseen ? 'unseen' : 'known';
   const paceOf = (): Pace | null => {

@@ -33,6 +33,7 @@ const fact = (over: Partial<PlanWithFact> = {}): PlanWithFact => ({
   free: m('400'),
   until: period.to,
   expected: m('450'),
+  paced: over.outflows ?? m('400'),
   expectedOn: TODAY,
   status: 'ok',
   cash: 'enough',
@@ -82,6 +83,21 @@ describe('the vessel with a fact', () => {
     expect(v.state).toBe('near');
     expect(v.pace).toMatchObject({ kind: 'more' });
     expect(view(fact({ expected: m('400') })).pace).toEqual({ kind: 'even' });
+  });
+
+  it('sets the plan of the day against what had gone by then, and not against all of it', () => {
+    /* 400 has gone and 30 of it on Spends of later days than the balances. */
+    const later = { expected: m('380'), expectedOn: '2026-12-20', paced: m('370') };
+    const v = view(fact(later));
+    expect(v.pace).toEqual({ kind: 'less', amount: m('10') });
+    expect(labels(v).gone![1]).toBe('400');
+    expect(view(fact({ ...later, paced: m('380') })).pace).toEqual({ kind: 'even' });
+    expect(view(fact({ ...later, paced: m('400') })).pace).toEqual({
+      kind: 'more',
+      amount: m('20'),
+    });
+    /* Half a cent short of the sum is that sum for the status, so it is for the words. */
+    expect(view(fact({ expected: m('399.995'), paced: m('400') })).pace).toEqual({ kind: 'even' });
   });
 
   it('hatches the gap when the charges ahead stand higher than what is left', () => {

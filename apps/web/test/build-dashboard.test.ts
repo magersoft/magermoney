@@ -117,6 +117,40 @@ const saved = (month: number, amount: string | null) => ({
   incomplete: false,
 });
 
+describe('the plan and the recorded Spends', () => {
+  /* The rent of the 15th, 1000, and 1000 gone from the card since the close. */
+  const taken = { ...november, takenAt: '2026-12-10T09:00:00.000Z' };
+  const bought = {
+    accountId: 'card',
+    accountAmount: m('1000'),
+    spentOn: '2026-12-20',
+    knownAt: '2026-12-20T12:00:00.000Z',
+  };
+  const progress = (over: Partial<DashboardInput>) =>
+    buildDashboard(
+      input({
+        accounts: [account('card', m('4000'))],
+        expenses: [expense({ billingDay: 15 })],
+        snapshots: [taken],
+        ...over,
+      }),
+    )!.progress;
+
+  it('does not take a recorded purchase for a rent that has gone', () => {
+    const of = (over: Partial<DashboardInput>) => {
+      const p = progress(over);
+      return p.kind === 'fact' && [p.outflows, p.ahead].map(String);
+    };
+    expect(of({})).toEqual(['1000', '0']);
+    expect(of({ spends: [] })).toEqual(['1000', '0']);
+    expect(of({ spends: [bought] })).toEqual(['1000', '1000']);
+  });
+
+  it('has no fact while the list of them never came: an empty one would be a guess', () => {
+    expect(progress({ spends: null })).toMatchObject({ kind: 'plan', why: { code: 'not-loaded' } });
+  });
+});
+
 describe('buildDashboard', () => {
   it('keeps the home plan independent of category display rounding', () => {
     const table = new RateTable(
