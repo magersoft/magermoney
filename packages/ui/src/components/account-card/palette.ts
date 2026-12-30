@@ -38,6 +38,8 @@ export interface CardFill {
   h: number;
   /** Which ink clears AA on this fill. */
   ink: CardInk;
+  /** A narrow band below the ink for a two-colour identity. */
+  accent?: string;
 }
 
 /*
@@ -239,5 +241,8 @@ export function cardFillStyle(
     '--mm-card-c': `${fill.c}`,
     '--mm-card-hue': `${fill.h}`,
     '--mm-card-ink': CARD_INK[fill.ink],
+    ...(fill.accent && {
+      '--mm-card-band': `linear-gradient(to top, ${fill.accent} 4px, transparent 4px)`,
+    }),
   };
 }

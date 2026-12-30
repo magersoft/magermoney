@@ -131,6 +131,7 @@ export { default as AccountCard } from './components/account-card/AccountCard.vu
 export { default as AccountColorPicker } from './components/account-card/AccountColorPicker.vue';
 export { default as AccountKindMark } from './components/account-card/AccountKindMark.vue';
 export type { AccountKindName } from './components/account-card/kind-mark';
+export { BANK_BRANDS } from './components/account-card/bank-brands';
 export { BANK_FILLS, GRAPHITE } from './components/account-card/bank-fills';
 export { currencyFill, CURRENCY_FILLS } from './components/account-card/currency-fill';
 export { currencyHue, CURRENCY_TINT_ORDER } from './components/account-card/currency-tint';
