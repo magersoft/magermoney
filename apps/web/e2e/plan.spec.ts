@@ -843,3 +843,42 @@ for (const locale of ['ru', 'en'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
 }
+
+test('expense selection at 1024 keeps every checkbox in reach at double text size', async ({
+  page,
+  person,
+}) => {
+  await fill(person);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan?tab=expenses');
+  await expect(rows(page)).toHaveCount(5);
+  const columns = () =>
+    page
+      .locator('.month-layout')
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(await columns()).toBe(2);
+  await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+  await page.getByTestId('expenses-select').click();
+  const checks = rows(page).getByRole('checkbox');
+  await expect(checks).toHaveCount(5);
+  await pageStands(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+  for (const list of [rows(page), checks])
+    expect(
+      await list.evaluateAll((group) =>
+        group.every((el) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.left >= 0 &&
+            r.right <= innerWidth &&
+            r.width > 0 &&
+            el.scrollWidth <= el.clientWidth + 1
+          );
+        }),
+      ),
+    ).toBe(true);
+  await checks.first().check();
+  await expect(checks.first()).toBeChecked();
+});

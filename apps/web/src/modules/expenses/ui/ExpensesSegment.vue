@@ -219,7 +219,7 @@ const STEP =
 
     <div
       v-else-if="state === 'loading'"
-      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+      class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-4 lg:@min-[46rem]/plan:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
     >
       <div class="flex min-w-0 flex-col gap-4 lg:gap-5" aria-hidden="true">
         <div>
@@ -258,10 +258,12 @@ const STEP =
 
     <div
       v-else-if="model"
-      class="month-layout grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
+      class="month-layout grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-2 lg:@min-[46rem]/plan:grid-cols-[24rem_minmax(0,1fr)] lg:items-start"
     >
       <!-- The answers. Beside the list they stay where they are while it scrolls. -->
-      <div class="month-summary flex min-w-0 flex-col gap-4 lg:sticky lg:gap-5 lg:top-20">
+      <div
+        class="month-summary flex min-w-0 flex-col gap-4 lg:@min-[46rem]/plan:sticky lg:gap-5 lg:top-20"
+      >
         <div>
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-sm text-muted-foreground" aria-live="polite">
