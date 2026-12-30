@@ -32,6 +32,7 @@ import { bankColours } from '../domain/bank-colours';
  */
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue';
 import { PencilIcon, StarIcon } from '@lucide/vue';
+import { useAccountDetailWords } from './account-detail-words';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useRoute, useRouter } from 'vue-router';
@@ -127,7 +128,8 @@ const busy = defineModel<boolean>('busy', { default: false });
 
 const router = useRouter();
 const route = useRoute();
-const { t, locale } = useSpendWords();
+useSpendWords();
+const { t, locale } = useAccountDetailWords();
 const { toast } = useToast();
 const id = computed(() => accountId);
 const { accounts } = useAccounts();

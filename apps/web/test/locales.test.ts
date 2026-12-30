@@ -1,3 +1,5 @@
+import enDetail from '../src/locales/account-detail.en.json';
+import ruDetail from '../src/locales/account-detail.ru.json';
 import enLock from '../src/locales/lock-settings.en.json';
 import ruLock from '../src/locales/lock-settings.ru.json';
 import enUnsaved from '../src/locales/unsaved.en.json';
@@ -32,6 +34,7 @@ type Dictionary = { [key: string]: string | Dictionary };
 // screens that name them (`useCountryWords`), not with the entry.
 const ru = {
   ...ruEntry,
+  accounts: { ...ruEntry.accounts, ...ruDetail.accounts },
   lockSettings: { ...ruEntry.lockSettings, ...ruLock.lockSettings },
   unsaved: {
     ...ruEntry.unsaved,
@@ -49,6 +52,7 @@ const ru = {
 };
 const en = {
   ...enEntry,
+  accounts: { ...enEntry.accounts, ...enDetail.accounts },
   lockSettings: { ...enEntry.lockSettings, ...enLock.lockSettings },
   unsaved: {
     ...enEntry.unsaved,
@@ -123,6 +127,13 @@ function translationIssues(messages: { en: Dictionary; ru: Dictionary }, used: s
 }
 
 describe('locale messages', () => {
+  it.each([ruEntry, enEntry])(
+    'keeps the account route title before the journal loads',
+    ({ accounts }) => {
+      expect(accounts.detailTitle).toBeTruthy();
+      expect(accounts).not.toHaveProperty('detail');
+    },
+  );
   it.each([ruEntry, enEntry])(
     'keeps only the settings row and route title before PIN setup',
     ({ lockSettings }) => {
