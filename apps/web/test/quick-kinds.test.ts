@@ -21,9 +21,12 @@ let answer: (() => Promise<Response>) | undefined;
 let writes: { path: string; body: Record<string, unknown> }[];
 let rows: Row[];
 let wrapper: VueWrapper;
+let refuseBudgets = false;
 let queryClient: QueryClient;
 
 const read = apiOf((path) => {
+  if (path === '/budgets' && refuseBudgets)
+    return json({ code: 'test', message: 'Unavailable' }, 503);
   if (path === '/accounts') return json(rows);
   if (path === '/income-sources')
     return json([{ ...sourceDto, currency: 'USD', defaultAccountId: USD }]);
@@ -31,6 +34,7 @@ const read = apiOf((path) => {
 });
 
 beforeEach(async () => {
+  refuseBudgets = false;
   writes = [];
   answer = undefined;
   rows = ACCOUNTS;
@@ -128,6 +132,22 @@ describe('what is typed into each kind', () => {
       restore();
     }
   });
+  it('a missing list is retried in the sheet without losing the amount', async () => {
+    refuseBudgets = true;
+    await go('spend');
+    await amount().setValue('18');
+    expect(body().get('[data-slot="quick-action-confirm"]').attributes('disabled')).toBeDefined();
+    const retry = body()
+      .findAll('button')
+      .find((b) => b.text().includes(ru.readState.retry));
+    expect(retry).toBeDefined();
+    refuseBudgets = false;
+    await retry!.trigger('click');
+    await flushPromises();
+    expect(field('spend-budget').text()).toContain('Без бюджета');
+    expect(amount().element.value).toBe('18');
+    expect(writes).toEqual([]);
+  });
   it('a stale touch cannot close the purchase that just appeared', async () => {
     await go('spend');
     const close = body().get('[data-slot="quick-action-close"]');
@@ -139,6 +159,20 @@ describe('what is typed into each kind', () => {
     await close.trigger('click');
     await flushPromises();
     expect(wrapper.props()).toMatchObject({ open: false });
+  });
+  it('a started purchase stays on the account the person saw if it disappears', async () => {
+    queryClient.setQueryData(['accounts', 'last-spend-account'], EUR);
+    await go('spend');
+    expect(field('spend-account').element.value).toBe(EUR);
+    await amount().setValue('18');
+    await reread(archived(EUR));
+    await press();
+    expect(writes).toEqual([]);
+    expect(body().get('[data-testid="spend-account"]').text()).toContain('Этого счёта больше нет');
+    await field('spend-account').setValue(USD);
+    expect(body().get('[data-testid="spend-account"]').text()).not.toContain(
+      'Этого счёта больше нет',
+    );
   });
   it('honours the last active purchase account and excludes archived ones', async () => {
     queryClient.setQueryData(['accounts', 'last-spend-account'], EUR);

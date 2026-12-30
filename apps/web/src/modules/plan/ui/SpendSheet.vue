@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { CreateSpendInput, BudgetDto } from '@magermoney/contracts';
 import { Decimal, firstOfMonth } from '@magermoney/domain';
 import {
   Button,
+  Skeleton,
   QuickActionSheet,
   InputRow,
   SelectRow,
@@ -14,8 +15,8 @@ import {
   type KindOption,
   type AmountLocale,
 } from '@magermoney/ui';
-import { RecordBalanceSheet, useAccounts, useAccountMoney } from '@/modules/accounts';
-import { useBudgets } from '@/modules/budgets';
+import { ACCOUNTS_KEY, RecordBalanceSheet, useAccounts, useAccountMoney } from '@/modules/accounts';
+import { BUDGETS_KEY, useBudgets } from '@/modules/budgets';
 import { AppCurrencySelect, useCurrencies } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
 import { usePurchaseDecision } from './use-purchase-decision';
@@ -27,6 +28,8 @@ import { isPendingId } from '@/shared/api/pending-ids';
 import type { RefusedWrite } from '@/shared/api/unsaved-writes';
 import { useToday } from '@/shared/dates/today';
 
+import ReadProblem from '@/shared/layout/ReadProblem.vue';
+import { useReadRegion } from '@/shared/query/screen-state';
 import { useEarlyTap } from '@/shared/layout/double-tap';
 import { SavedBeforeError } from '@/shared/api/idempotency';
 import { SavedBefore, useRecorded, useWriteHold } from '@/shared/forms';
@@ -55,6 +58,11 @@ function openSaved() {
 const accounts = useAccounts();
 const budgets = useBudgets();
 const expenses = useExpenses();
+const {
+  state,
+  retry: readAgain,
+  retrying,
+} = useReadRegion({ keys: () => [ACCOUNTS_KEY, BUDGETS_KEY] });
 const currencies = useCurrencies();
 
 const today = useToday();
@@ -123,7 +131,7 @@ const { price, way, shown, formatted, effect, tooMuch, rates, prompt } = usePurc
   budgetCurrency: computed(() => budget.value?.currency),
 });
 const accountError = computed(() => {
-  if (!accounts.isLoaded.value) return accounts.isError.value ? t('purchase.read') : undefined;
+  if (!accounts.isLoaded.value) return;
   if (error.value === 'accountGone' || (accountId.value && !account.value))
     return t('purchase.accountGone');
   if (account.value?.balance === null || error.value === 'balance_required')
@@ -138,7 +146,7 @@ const accountError = computed(() => {
   return undefined;
 });
 const budgetError = computed(() => {
-  if (!budgets.isLoaded.value) return budgets.isError.value ? t('purchase.read') : undefined;
+  if (!budgets.isLoaded.value) return;
   const b = budget.value;
   if (error.value === 'budgetGone' || (selectedBudget.value && !b)) return t('purchase.budgetGone');
   if (b && !activeOn(b)) {
@@ -164,6 +172,19 @@ const amountError = computed(() => {
   return undefined;
 });
 const badDate = computed(() => !date.value || unfinished.value || date.value > today.value);
+// A new statement can introduce a question below the fold on a small phone.
+const choice = useTemplateRef<InstanceType<typeof PurchaseQuestion>>('choice');
+watch(
+  error,
+  (reason) => {
+    if (reason !== 'spend_balance_changed') return;
+    requestAnimationFrame(() => {
+      const el = choice.value?.$el as HTMLElement | undefined;
+      if (props.open && el?.isConnected) el.scrollIntoView({ block: 'nearest' });
+    });
+  },
+  { flush: 'post' },
+);
 const general = computed(() => {
   switch (error.value) {
     case 'spend_balance_changed':
@@ -221,6 +242,9 @@ useSheetStart(
   },
 );
 function typeAmount(value: string) {
+  // Once typing starts an archive or a later account suggestion must not
+  // silently move this purchase onto another card.
+  if (value && !selected.value && account.value) selected.value = account.value.id;
   if (value && !chosen.value) chosen.value = code.value;
   amount.value = value;
 }
@@ -327,7 +351,7 @@ async function submit() {
     :busy="busy"
     :frozen="!!retry"
     :busy-label="t('pending.recording')"
-    :waits="!accounts.isLoaded.value || !budgets.isLoaded.value"
+    :waits="state !== 'ready'"
     data-testid="spend-form"
     @shown="opened"
     @update:open="!early() && emit('update:open', $event)"
@@ -348,51 +372,67 @@ async function submit() {
       />
     </template>
     <template #fields>
-      <SelectRow
-        v-model="selectedBudget"
-        :label="t('purchase.budget')"
-        :options="options"
-        :hint="planned ? t('purchase.plan') : undefined"
-        :error="budgetError"
-        data-testid="spend-budget"
+      <Skeleton v-if="state === 'loading'" class="h-14 w-full rounded-lg" />
+      <ReadProblem
+        v-else-if="state !== 'ready'"
+        :state="state"
+        :title="t('purchase.read')"
+        :pending="retrying"
+        @retry="!early() && readAgain()"
       />
-      <SelectRow
-        :model-value="accountId"
-        :label="t('purchase.account')"
-        :placeholder="t('accounts.balance.accountRequired')"
-        :options="choices"
-        :error="accountError"
-        required
-        data-testid="spend-account"
-        @update:model-value="selected = $event"
-      />
-      <Button
-        v-if="account?.balance === null"
-        variant="outline"
-        @click="!early() && (correcting = true)"
-      >
-        {{ t('purchase.balance') }}
-      </Button>
-      <InputRow
-        :model-value="date"
-        :label="t('purchase.day')"
-        type="date"
-        :max="today"
-        required
-        :empty-text="t('form.dateEmpty')"
-        :invalid-text="t('form.dateUnfinished')"
-        :error="badDate ? t('purchase.badDay') : undefined"
-        data-testid="spend-day"
-        @invalid-change="unfinished = $event"
-        @update:model-value="day = $event"
-      />
-      <PurchaseQuestion v-if="prompt" v-model="answer" :prompt="prompt" :tried="tried" />
-      <NoteRow
-        v-model="note"
-        :label="t('purchase.note')"
-        maxlength="1000"
-        data-testid="spend-note"
-      />
+      <template v-else>
+        <SelectRow
+          v-model="selectedBudget"
+          :label="t('purchase.budget')"
+          :options="options"
+          :hint="planned ? t('purchase.plan') : undefined"
+          :error="budgetError"
+          data-testid="spend-budget"
+        />
+        <SelectRow
+          :model-value="accountId"
+          :label="t('purchase.account')"
+          :placeholder="t('accounts.balance.accountRequired')"
+          :options="choices"
+          :error="accountError"
+          required
+          data-testid="spend-account"
+          @update:model-value="selected = $event"
+        />
+        <Button
+          v-if="account?.balance === null"
+          variant="outline"
+          @click="!early() && (correcting = true)"
+        >
+          {{ t('purchase.balance') }}
+        </Button>
+        <InputRow
+          :model-value="date"
+          :label="t('purchase.day')"
+          type="date"
+          :max="today"
+          required
+          :empty-text="t('form.dateEmpty')"
+          :invalid-text="t('form.dateUnfinished')"
+          :error="badDate ? t('purchase.badDay') : undefined"
+          data-testid="spend-day"
+          @invalid-change="unfinished = $event"
+          @update:model-value="day = $event"
+        />
+        <PurchaseQuestion
+          v-if="prompt"
+          ref="choice"
+          v-model="answer"
+          :prompt="prompt"
+          :tried="tried"
+        />
+        <NoteRow
+          v-model="note"
+          :label="t('purchase.note')"
+          maxlength="1000"
+          data-testid="spend-note"
+        />
+      </template>
     </template>
     <template #above>
       <p

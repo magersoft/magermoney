@@ -187,6 +187,7 @@ for (const counted of [false, true])
     },
   );
 test('B7: a changed account asks for a fresh decision before writing', async ({ page, person }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   const model = await setup(person);
   await enter(page, person);
   await open(page);
@@ -196,6 +197,7 @@ test('B7: a changed account asks for a fresh decision before writing', async ({ 
   await save(page).click();
   await expect(page.getByTestId('spend-error')).toContainText('Остаток изменился');
   await expect(question(page)).toContainText(/1.200,00.*1.182,00/);
+  await expect(question(page)).toBeInViewport({ ratio: 1 });
   expect(await model.list()).toEqual([]);
   await question(page).getByRole('radio').last().check();
   await record(page);
@@ -392,3 +394,122 @@ for (const width of [320, 390])
       await keyboardStands(page, 0);
     }
   });
+for (const [currency, before, delta] of [
+  ['RUB', '30000', '15000'],
+  ['JPY', '1500000', '1234320'],
+  ['BTC', '1', '0,12345678'],
+] as const)
+  test('a purchase keeps every digit when entered in ' + currency, async ({ page, person }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await withKeyboard(page, 240);
+    await person.api('PATCH', '/me', {
+      defaultCurrency: 'EUR',
+      reportingCurrencies: ['EUR', 'USD'],
+    });
+    const codes = await (await person.api('GET', '/me/currencies')).text();
+    if (!codes.includes('"' + currency + '"'))
+      await person.api('POST', '/me/currencies', { code: currency });
+    await person.api('POST', '/accounts', {
+      name: 'Кошелёк',
+      bank: 'Test',
+      country: 'PT',
+      currency,
+      kind: 'bank_account',
+      isSpending: true,
+      openingBalance: { amount: before, recordedAt: ago(1).toISOString() },
+    });
+    await person.api('POST', '/budgets', {
+      name: 'Продукты',
+      currency: 'EUR',
+      monthlyLimit: '20000',
+      activeFrom: '2024-01-01',
+    });
+    await page.route('**/rates?date=*', (r) =>
+      r.fulfill({
+        json: ['EUR', currency].map((base) => ({
+          base,
+          quote: 'USD',
+          date: day(new Date()),
+          value: '1.2',
+          source: 'manual',
+        })),
+      }),
+    );
+    await enter(page, person);
+    await open(page);
+    const input = amount(page);
+    await input.fill(delta);
+    await input.blur();
+    await expect.poll(async () => (await input.inputValue()).replace(/\s/g, '')).toBe(delta);
+    await expect(page.getByTestId('spend-currency')).toContainText(currency);
+    for (const width of [320, 344, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 640 });
+      for (const size of ['100%', '200%']) {
+        await textWithReducedMotion(page, size);
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate((theme) => {
+            document.documentElement.dataset.theme = theme;
+          }, theme);
+          await page.evaluate(() => document.fonts.ready);
+          await input.scrollIntoViewIfNeeded();
+          await expect
+            .poll(() => input.evaluate((i) => i.scrollWidth - i.clientWidth), { timeout: 1200 })
+            .toBeLessThanOrEqual(1);
+          expect(await form(page).evaluate((s) => s.scrollWidth <= s.clientWidth + 1)).toBe(true);
+        }
+        if (size === '100%') {
+          await input.tap();
+          await keyboardStands(page, 240);
+          await expect
+            .poll(() =>
+              input.evaluate(
+                (el) => el.getBoundingClientRect().bottom <= window.visualViewport!.height,
+              ),
+            )
+            .toBe(true);
+          await input.blur();
+          await keyboardStands(page, 0);
+        }
+      }
+    }
+  });
+test('an offline currency without a quote is kept unpriced across a restart', async ({
+  page,
+  context,
+  environment,
+  person,
+}) => {
+  await canLose(context, environment.api);
+  const model = await setup(person);
+  await person.api('POST', '/me/currencies', { code: 'GEL' });
+  const trip = await model.add('Поездки', 'GEL');
+  await page.route('**/rates?date=*', (r) =>
+    r.fulfill({
+      json: [{ base: 'EUR', quote: 'USD', date: day(new Date()), value: '1.2', source: 'manual' }],
+    }),
+  );
+  await enter(page, person);
+  await open(page);
+  await budget(page).selectOption(trip.id);
+  await amount(page).fill('18');
+  await expect(result(page)).toContainText('станет известно после записи');
+  await lose(page);
+  await record(page);
+  const total = page.getByTestId('dash-capital');
+  await expect(total).toContainText('Сумма уточнится');
+  await expect(page.getByTestId('capital-total')).toHaveCount(0);
+  await page.reload();
+  await expect(total).toContainText('Сумма уточнится');
+  await expect(page.getByTestId('capital-total')).toHaveCount(0);
+  expect(await model.list()).toHaveLength(0);
+  // Supply the rate locally on the server for the queued day before reconnecting.
+  await person.api('PUT', '/rates/manual', { base: 'GEL', value: '0.3', date: day(new Date()) });
+  await find(page);
+  await expect.poll(async () => (await model.list()).length, { timeout: 15000 }).toBe(1);
+  await expect(page.getByTestId('capital-total')).toBeVisible();
+  const [item] = await model.list();
+  expect(item.currency).toBe('GEL');
+  expect(new Decimal(item.amount).eq('18')).toBe(true);
+  expect(new Decimal(item.accountAmount).gt('0')).toBe(true);
+  expect(await model.balance()).toBe(new Decimal('1412.90').minus(item.accountAmount).toFixed(2));
+});

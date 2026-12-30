@@ -70,6 +70,7 @@ const config = defineConfig({
               '**/no-error-reports.spec.ts',
               '**/distribution.spec.ts',
               '**/quick-spend.spec.ts',
+              '**/home-spends.spec.ts',
               '**/form-action.spec.ts',
               '**/page-scale.spec.ts',
               '**/pwa-webkit.spec.ts',
