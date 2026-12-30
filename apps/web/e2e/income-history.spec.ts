@@ -5,9 +5,10 @@ test('income history spans the sheet and the journal before the first close', as
   page,
   person,
 }) => {
+  await person.api('POST', '/me/currencies', { code: 'KPW' });
   await person.api('PATCH', '/me', {
     defaultCurrency: 'USD',
-    reportingCurrencies: ['USD', 'EUR', 'RUB'],
+    reportingCurrencies: ['USD', 'EUR', 'RUB', 'KPW'],
   });
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const months = Array.from({ length: 8 * 12 }, (_, i) => {
@@ -50,6 +51,18 @@ test('income history spans the sheet and the journal before the first close', as
   await page.goto('/goals?tab=results');
   await expect(page.getByTestId('income-link')).toContainText('Сколько поступило с 2003 года');
   await page.getByTestId('income-link').click();
+  const menu = page.getByRole('button', { name: /Доход по годам.*Валюта показа/ });
+  await expect(
+    page.getByTestId('income-history').getByRole('group', { name: 'Валюта показа' }),
+  ).toHaveCount(0);
+  const show = async (code: string) => {
+    await menu.click();
+    const list = page.getByRole('menu');
+    await expect(list).toContainText('сохранённые суммы');
+    await expect(list).not.toContainText(/По курсу на|нет курса/i);
+    await list.getByRole('menuitemradio', { name: new RegExp(code) }).click();
+    await expect(menu).toContainText(code);
+  };
   const chart = page.getByRole('slider', { name: 'Доход по годам' });
   const total = page.getByTestId('income-total');
   await expect(chart).toHaveAttribute('aria-valuenow', String(year));
@@ -77,6 +90,11 @@ test('income history spans the sheet and the journal before the first close', as
   await jan.click();
   await expect(jan).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText(/1 января · Работа/)).toBeVisible();
+  await show('EUR');
+  await expect(chart).toHaveAttribute('aria-valuenow', String(year));
+  await expect(jan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText(/1 января · Работа/)).toBeVisible();
+  await show('USD');
   await chart.press('Home');
   await expect(chart).toHaveAttribute('aria-valuenow', '2003');
   await expect(total).toContainText('120,00');
@@ -87,7 +105,14 @@ test('income history spans the sheet and the journal before the first close', as
   await expect(chart).toHaveAttribute('aria-valuenow', '2010');
   await chart.click({ position: { x: 6, y: 20 } });
   await expect(chart).toHaveAttribute('aria-valuenow', '2007');
-  await page.getByRole('button', { name: 'EUR', exact: true }).click();
+  await show('KPW');
+  await expect(page.getByTestId('income-history')).toContainText(
+    'Суммы из таблицы есть только в USD, EUR и RUB',
+  );
+  await expect(total).toHaveCount(0);
+  await show('EUR');
+  await expect(chart).toHaveAttribute('aria-valuenow', '2007');
+  await expect(page.getByLabel('Годы на шкале')).toHaveValue('4');
   await expect(total).toContainText('2 400,00');
   await page.getByRole('button', { name: 'Скрыть суммы' }).click();
   await expect(chart).toHaveCount(0);
@@ -110,6 +135,15 @@ test('income history spans the sheet and the journal before the first close', as
   ).toBe(1);
   await page.goBack();
   await expect(page.getByTestId('results-segment')).toBeVisible();
+  await page.evaluate(() => (document.documentElement.style.fontSize = '100%'));
+  await page.goto('/');
+  const flags = page.getByTestId('currency-switch');
+  await expect(flags.locator('[aria-pressed=true]')).toContainText('EUR');
+  await flags.getByRole('button', { name: /USD/ }).click();
+  await expect(flags.locator('[aria-pressed=true]')).toContainText('USD');
+  await page.goto('/results/income');
+  await expect(menu).toContainText('USD');
+  await expect(total).toContainText('8 770,00');
 });
 
 test.describe('waiting for the old months', () => {

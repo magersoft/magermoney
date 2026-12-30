@@ -81,7 +81,8 @@ it('reads the sheet alone, drops geometry, rates and amounts on hide and restore
         month: '2020-06-01',
         usd: '189720',
         rub: '18972000',
-        eur: '158100',
+        // The importer assigned this month a rounding cent (ADR 0039).
+        eur: '158100.01',
         usdRub: '100',
         eurUsd: '1.2',
       },
@@ -92,7 +93,7 @@ it('reads the sheet alone, drops geometry, rates and amounts on hide and restore
   ).toBe(false);
   await display('EUR');
   expect(wrapper.get('[data-testid=income-total]').text().replace(/\s/g, '')).toContain(
-    '158100,00',
+    '158100,01',
   );
   expect(wrapper.text()).toMatch(/Средний курс за 2020 год.*120/);
   await display('USD');
