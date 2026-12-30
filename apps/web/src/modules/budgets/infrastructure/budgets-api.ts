@@ -31,6 +31,7 @@ export const budgetsApi = (client: ApiClient) => ({
       }),
       BudgetDtoSchema,
     ),
-  remove: (id: string, version?: string): Promise<void> =>
-    deleteRecord(client, `/budgets/${id}`, BudgetDtoSchema, version),
+  /** `spends`: how many of them, and what they come to, the person was told of (ADR 0040). */
+  remove: (id: string, version?: string, { spends }: Partial<BudgetDto> = {}): Promise<void> =>
+    deleteRecord(client, `/budgets/${id}`, BudgetDtoSchema, version, spends && { spends }),
 });

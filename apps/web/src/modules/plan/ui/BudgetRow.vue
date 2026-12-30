@@ -14,7 +14,7 @@ import type { Budget, BudgetSpending } from '@magermoney/domain';
 import { AmountLockup, amountsHidden, type AmountLocale } from '@magermoney/ui';
 import { formatOwnMoney } from '@/shared/money/format';
 import LimitBar from './LimitBar.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 const { budget, spending } = defineProps<{
   budget: Budget;

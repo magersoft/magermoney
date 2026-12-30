@@ -9,7 +9,7 @@ import { useCurrencyRegistry } from '@/modules/currencies';
 import { formatMoney } from '@/shared/money/format';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import AmountText from '@/shared/money/AmountText.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 const { spend, budgetCode = undefined } = defineProps<{
   spend: SpendDto;

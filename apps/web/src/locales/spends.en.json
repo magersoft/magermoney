@@ -69,6 +69,12 @@
       "same": "The account won’t change.",
       "absorbed": "The account won’t change: you recorded a balance after this spend.",
       "unknown": "How much “{account}” will lose is known once it’s recorded."
+    },
+    "budget": {
+      "deleteBody": "It has {n} spend, {total}. The spend stays, without a budget. Accounts won’t change. | It has {n} spends, {total} in all. They stay, without a budget. Accounts won’t change.",
+      "deleteBodyHidden": "It has {n} spend. The spend stays, without a budget. Accounts won’t change. | It has {n} spends. They stay, without a budget. Accounts won’t change.",
+      "changed": "The spends in it have changed.",
+      "currencyLocked": "This budget already has spends. Add a new one for another currency."
     }
   }
 }

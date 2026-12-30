@@ -3,6 +3,8 @@ import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import BudgetFormPage from '../src/modules/budgets/ui/BudgetFormPage.vue';
 import { todayIso } from '../src/shared/dates/today';
 import ru from '../src/locales/ru.json';
+import { leaks } from '@magermoney/ui/test/leaks';
+import { amountsSwitch } from './fixtures/hidden-amounts.js';
 import { apiOf, json, mountAt } from './fixtures/income-mount.js';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -344,6 +346,172 @@ describe('BudgetFormPage — one budget being edited', () => {
     await wrapper.get('[data-testid="budget-end"]').trigger('click');
     await flushPromises();
     expect(patches[0]).toEqual({ activeTo: new Date().toISOString().slice(0, 10) });
+    wrapper.unmount();
+  });
+});
+
+/* E1 and E2 of docs/design/budget-spending.md. */
+describe('BudgetFormPage — a budget with Spends in it', () => {
+  const norm = (text: string) => text.replace(/\s/g, ' ');
+  const page = () => new DOMWrapper(document.body);
+  /** What was written over a record is remembered by its id, past the end of a test. */
+  let serial = 0;
+  type Spent = { count: number; total: string };
+
+  async function open(
+    spends: Spent | undefined,
+    refuse: (sent: {
+      method: string;
+      body: Record<string, unknown>;
+    }) => Response | undefined = () => undefined,
+  ) {
+    serial += 1;
+    const budget = {
+      ...dto,
+      id: `11111111-1111-4111-8111-1111111112${String(serial).padStart(2, '0')}`,
+      name: 'Рестораны',
+      version: '1',
+      ...(spends && { spends }),
+    };
+    const now = { list: [budget] };
+    const sent: { method: string; body: Record<string, unknown> }[] = [];
+    const { wrapper, router } = await mountAt(
+      BudgetFormPage,
+      `/plan/budgets/${budget.id}/edit`,
+      apiOf((path, init) => {
+        if (!path.startsWith('/budgets')) return undefined;
+        if (!init?.method || init.method === 'GET') return json(now.list);
+        const write = {
+          method: init.method,
+          body: JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>,
+        };
+        sent.push(write);
+        const no = refuse(write);
+        if (no) return no;
+        if (init.method === 'DELETE') {
+          now.list = [];
+          return new Response(null, { status: 204 });
+        }
+        return json({ ...budget, ...write.body, version: '2' });
+      }),
+    );
+    await flushPromises();
+    const ask = async () => {
+      await wrapper.get('[data-testid="budget-delete"]').trigger('click');
+      await vi.waitFor(() => page().get('[data-testid="budget-delete-question"]'));
+      return norm(page().get('[data-testid="budget-delete-question"]').text());
+    };
+    const confirm = async () => {
+      await page().get('[data-testid="budget-delete-confirm"]').trigger('click');
+      await flushPromises();
+      await flushPromises();
+    };
+    return { budget, now, sent, wrapper, router, ask, confirm };
+  }
+  const over = (current: object) => json({ code: 'budget_has_spends', message: 'x', current }, 409);
+
+  it('says how many go without a budget and what they come to, and deletes over that', async () => {
+    const { sent, ask, confirm, router, wrapper } = await open({ count: 6, total: '163.77' });
+    expect(await ask()).toContain(
+      'В нём 6 трат на € 163,77. Они останутся, но без бюджета. Счета не изменятся.',
+    );
+    await confirm();
+    expect(sent).toEqual([{ method: 'DELETE', body: { spends: { count: 6, total: '163.77' } } }]);
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/plan?tab=budgets'));
+    wrapper.unmount();
+  });
+
+  it.each([
+    [1, 'В нём 1 трата на € 163,77. Она останется, но без бюджета.'],
+    [2, 'В нём 2 траты на € 163,77. Они останутся, но без бюджета.'],
+  ])('counts %i of them as a person would', async (count, words) => {
+    const { ask, wrapper } = await open({ count, total: '163.77' });
+    expect(await ask()).toContain(words);
+    wrapper.unmount();
+  });
+
+  it('puts the question again when they come to another sum by the press', async () => {
+    let first = true;
+    const opened = await open({ count: 6, total: '163.77' }, () => {
+      if (!first) return undefined;
+      first = false;
+      const now = { ...opened.budget, spends: { count: 6, total: '170.77' } };
+      opened.now.list = [now];
+      return over(now);
+    });
+    const { sent, ask, confirm, wrapper } = opened;
+    await ask();
+    await confirm();
+    await vi.waitFor(() =>
+      expect(norm(page().get('[data-testid="budget-delete-question"]').text())).toContain(
+        'Траты в нём изменились. В нём 6 трат на € 170,77.',
+      ),
+    );
+    expect(sent).toHaveLength(1);
+    await confirm();
+    expect(sent[1]).toEqual({
+      method: 'DELETE',
+      body: { spends: { count: 6, total: '170.77' } },
+    });
+    wrapper.unmount();
+  });
+
+  it('says only how many when amounts are hidden over the open question', async () => {
+    const hidden = amountsSwitch(false);
+    const { ask, wrapper } = await open({ count: 6, total: '1163.77' });
+    await ask();
+    hidden.value = true;
+    await flushPromises();
+    const question = page().get('[data-testid="budget-delete-question"]');
+    expect(question.text()).toContain('В нём 6 трат. Они останутся, но без бюджета.');
+    expect(leaks(document, ['116377'])).toEqual([]);
+    amountsSwitch(false);
+    wrapper.unmount();
+  });
+
+  it('asks as before about one without any', async () => {
+    const { ask, wrapper } = await open(undefined);
+    expect(await ask()).toContain(ru.budgets.form.deleteBody);
+    wrapper.unmount();
+  });
+
+  it('holds the currency of one with Spends and says what to do instead', async () => {
+    const { wrapper } = await open({ count: 6, total: '163.77' });
+    const currency = wrapper.get('[data-testid="budget-currency"]');
+    expect(currency.text()).toContain('Для другой валюты заведите новый');
+    expect(currency.find('input:not([disabled]), button:not([disabled])').exists()).toBe(false);
+    wrapper.unmount();
+    const free = await open({ count: 0, total: '0' });
+    expect(free.wrapper.get('[data-testid="budget-currency"]').text()).not.toContain('заведите');
+    free.wrapper.unmount();
+  });
+
+  it('gives the old currency back when a Spend came in before the save', async () => {
+    const opened = await open(undefined, () => {
+      const now = { ...opened.budget, spends: { count: 1, total: '18' } };
+      opened.now.list = [now];
+      return over(now);
+    });
+    const { wrapper } = opened;
+    wrapper.findComponent({ name: 'AppCurrencySelect' }).vm.$emit('pick', 'USD');
+    await wrapper.get('form').trigger('submit');
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="form-words"]').text()).toContain(
+        'В бюджете есть траты, поэтому валюту не поменять.',
+      ),
+    );
+    const currency = wrapper.findComponent({ name: 'AppCurrencySelect' });
+    expect(currency.props()).toMatchObject({ modelValue: 'EUR', disabled: true });
+    wrapper.unmount();
+  });
+
+  it('goes back to the page of the budget once it is saved', async () => {
+    const { budget, wrapper, router } = await open({ count: 6, total: '163.77' });
+    await wrapper.get('[data-testid="budget-name"] input').setValue('Кафе');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe(`/plan/budgets/${budget.id}`);
     wrapper.unmount();
   });
 });

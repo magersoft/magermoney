@@ -56,7 +56,7 @@ import {
 } from '@/shared/forms';
 import { formatMoney, formatOwnMoney } from '@/shared/money/format';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 import TakenQuestion from './TakenQuestion.vue';
 
 const router = useRouter();

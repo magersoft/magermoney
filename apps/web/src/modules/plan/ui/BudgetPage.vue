@@ -27,7 +27,7 @@ import { underBudget } from '../application/budget-tab';
 import { useSpendList } from '../application/use-spend-list';
 import LimitBar from './LimitBar.vue';
 import SpendList from './SpendList.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 const route = useRoute();
 const router = useRouter();

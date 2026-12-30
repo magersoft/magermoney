@@ -47,7 +47,7 @@ import SumRow from '@/shared/money/SumRow.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { useBudgetTab } from '../application/use-budget-tab';
 import BudgetRow from './BudgetRow.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();

@@ -3,11 +3,11 @@
  * A budget as an entity of the plan: `/plan/budgets/new` and
  * `/plan/budgets/:id/edit`. A budget is one category with a ceiling
  * (CONTEXT.md), so a new one asks for these two; the currency and the first day
- * are filled in and can be changed. It has no screen of its own, so saving,
- * ending and deleting all lead back to the Plan.
+ * are filled in and can be changed. A change leads back to the page of the Budget; a
+ * new one and a deleted one, to the Plan. With Spends in it its currency stays, and a
+ * deletion says how many they are and what they come to (ADR 0040).
  */
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
-import { useI18n } from 'vue-i18n';
 import type { BudgetDto } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
 import {
@@ -15,6 +15,7 @@ import {
   FieldPair,
   InputRow,
   MoneyRow,
+  amountsHidden,
   revealFirst,
   type AmountLocale,
 } from '@magermoney/ui';
@@ -34,6 +35,7 @@ import {
   useOneWrite,
 } from '@/shared/forms';
 import {
+  isOverSpends,
   useCreateBudget,
   useDeleteBudget,
   useUpdateBudget,
@@ -42,8 +44,11 @@ import { BUDGETS_KEY, useBudgets } from '../application/use-budgets';
 import { BUDGET_PALETTE, isCategory } from '../domain/palette';
 import CategorySuggestions from './CategorySuggestions.vue';
 import { todayIso } from '@/shared/dates/today';
+import { formatMoney } from '@/shared/money/format';
+import { useSpendWords } from '@/shared/words/spend-words';
+import type { DateLocale } from '@/shared/dates/format';
 
-const { t, locale } = useI18n();
+const { t, locale } = useSpendWords();
 const currencies = useCurrencies();
 const { options: reportingCurrencies } = useDisplayCurrency();
 const { dtos } = useBudgets();
@@ -95,7 +100,8 @@ const suggested = computed(() =>
   BUDGET_PALETTE.map((c) => ({ ...c, name: t(`budgets.palette.${c.key}`) })),
 );
 
-const scale = computed(() => currencies.value.find((c) => c.code === form.currency)?.scale ?? 2);
+const scaleOf = (code: string) => currencies.value.find((c) => c.code === code)?.scale ?? 2;
+const scale = computed(() => scaleOf(form.currency));
 const amountLocale = computed(() => locale.value as AmountLocale);
 const { errors, check } = useFormCheck({
   name: () => (form.name.trim() === '' ? t('budgets.form.nameRequired') : undefined),
@@ -117,7 +123,13 @@ const { errors, check } = useFormCheck({
       : undefined;
   },
 });
-const back = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
+const toPlan = () => draft.leave({ name: 'plan', query: { tab: 'budgets' } });
+const back = () =>
+  editingId.value === null
+    ? toPlan()
+    : draft.leave({ name: 'budget', params: { id: editingId.value } });
+/** What its Spends come to is in its own currency. */
+const currencyLocked = computed(() => (existing.value?.spends?.count ?? 0) > 0);
 
 /** Why the server refused the last action. */
 const failure = shallowRef<unknown>();
@@ -140,6 +152,8 @@ function begin() {
 }
 /** Why it was refused: at the field when it is about the dates, else in words. */
 async function refused(e: unknown, save = false) {
+  /* A Spend came in while another currency was being chosen. */
+  if (isOverSpends(e) && existing.value) form.currency = existing.value.currency;
   if (await periodRefused(e, draft, check)) void screen.value?.toInvalid();
   else {
     failure.value = e;
@@ -183,7 +197,27 @@ function endToday() {
   begin();
   void writes.run('end', () => endOver(seen), { kind: 'budget', done: back, failed: refused });
 }
-const deletion = useDeletionEnd('budget', back);
+const deletion = useDeletionEnd('budget', toPlan);
+/** Its Spends are not what the question has said, and it is put again. */
+const moved = ref(false);
+const deleteWords = computed(() => {
+  const { spends, currency = '' } = question.about.value ?? {};
+  if (!spends?.count) return t('budgets.form.deleteBody');
+  const named = {
+    n: spends.count,
+    total: formatMoney(spends.total, currency, locale.value as DateLocale, {
+      scale: scaleOf(currency),
+    }),
+  };
+  /* Hidden, it is only how many: a mask in the middle of the sentence tells nothing. */
+  const key = amountsHidden() ? 'spends.budget.deleteBodyHidden' : 'spends.budget.deleteBody';
+  const body = t(key, named, spends.count);
+  return moved.value ? `${t('spends.budget.changed')} ${body}` : body;
+});
+function askToDelete() {
+  moved.value = false;
+  question.ask(existing.value);
+}
 function del(record: BudgetDto) {
   failure.value = undefined;
   deleted.value = true;
@@ -192,6 +226,11 @@ function del(record: BudgetDto) {
       failed(e) {
         deleted.value = false;
         if (question.askAgain(e)) return () => {};
+        if (isOverSpends(e) && e.current) {
+          moved.value = true;
+          question.ask(e.current as BudgetDto);
+          return () => {};
+        }
         failedToDelete.value = true;
         failure.value = e;
         return () => {
@@ -233,7 +272,7 @@ function del(record: BudgetDto) {
         data-testid="budget-name"
       />
       <CategorySuggestions v-if="!editingId" v-model="form.name" :categories="suggested" />
-      <FieldPair>
+      <component :is="currencyLocked ? FormSection : FieldPair">
         <MoneyRow
           v-model="form.monthlyLimit"
           :label="t('budgets.form.limit')"
@@ -247,15 +286,17 @@ function del(record: BudgetDto) {
           @invalid-change="invalid.monthlyLimit = $event"
         />
         <AppCurrencySelect
-          variant="pair"
+          :variant="currencyLocked ? 'row' : 'pair'"
           :model-value="form.currency"
+          :disabled="currencyLocked"
+          :hint="currencyLocked ? t('spends.budget.currencyLocked') : undefined"
           :label="t('budgets.form.currency')"
           :frequent="reportingCurrencies"
           :error="errors.currency"
           data-testid="budget-currency"
           @pick="form.currency = $event"
         />
-      </FieldPair>
+      </component>
       <InputRow
         v-model="form.activeFrom"
         :label="t('budgets.form.activeFrom')"
@@ -304,14 +345,14 @@ function del(record: BudgetDto) {
         :pending="writes.is('delete')"
         :pending-label="t('pending.deleting')"
         data-testid="budget-delete"
-        @click="question.ask(existing)"
+        @click="askToDelete"
       >
         {{ t('budgets.form.delete') }}
       </Button>
       <DeleteQuestion
         :question="question"
         :title="t('budgets.form.deleteTitle')"
-        :body="t('budgets.form.deleteBody')"
+        :body="deleteWords"
         :confirm="t('budgets.form.delete')"
         :cancel="t('budgets.form.cancel')"
         :names="['name', 'monthlyLimit']"

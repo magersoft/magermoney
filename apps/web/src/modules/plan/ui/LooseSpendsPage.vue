@@ -7,7 +7,7 @@ import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import { hasReadProblem } from '@/shared/query/screen-state';
 import { useSpendList } from '../application/use-spend-list';
 import SpendList from './SpendList.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 const { t } = useSpendWords();
 const { spends, period, state, retry, retrying } = useSpendList(NO_BUDGET);

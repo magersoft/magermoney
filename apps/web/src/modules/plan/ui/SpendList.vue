@@ -8,7 +8,7 @@ import { useAccounts } from '@/modules/accounts';
 import DayRail from '@/shared/dates/DayRail.vue';
 import { byDay } from '@/shared/dates/by-day';
 import SpendRow from './SpendRow.vue';
-import { useSpendWords } from './spend-words';
+import { useSpendWords } from '@/shared/words/spend-words';
 
 const {
   spends,
