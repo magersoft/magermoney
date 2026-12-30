@@ -82,18 +82,16 @@ export function useBudgetTab(): {
    * again: a part of it that asks as it appears would take itself away, and so without end.
    */
   const told = ref(false);
-  watch(
-    () => waiting.value || history.isLoading.value,
-    (now) => (told.value ||= !now),
-    { immediate: true },
-  );
+  watch(waiting, (now) => (told.value ||= !now), { immediate: true });
   const missing = computed(
     () => !accounts.isLoaded.value || !period.value || !recorded.spends.value,
   );
   const loose = computed(() => {
     if (inList.value) return true;
     const older = history.spends.value;
-    return older ? older.length > 0 : told.value && 'unknown';
+    if (older) return older.length > 0;
+    // The period already has its sums. Only the link needs the older history.
+    return told.value && !history.isLoading.value && 'unknown';
   });
   const known = computed<BudgetTab | undefined>((shown) => {
     if (!budgets.isLoaded.value) return undefined;

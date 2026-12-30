@@ -271,6 +271,23 @@ describe('BudgetsSegment', () => {
     const buttons = (wrapper: Awaited<ReturnType<typeof open>>['wrapper']) =>
       wrapper.findAll('button').filter((b) => b.text() === 'Повторить');
 
+    it('do not hold the sums while their history is on the way', async () => {
+      const history = Promise.withResolvers<Response>();
+      const { has, said } = await open({
+        own: (path, _, q) =>
+          path === '/spends' && q.get('budgetId') ? history.promise : undefined,
+      });
+      expect(has('budgets-loading')).toBe(false);
+      expect(said('budgets-left')).toContain('€465,33');
+      expect(has('spends-loose')).toBe(false);
+      expect(has('spends-error')).toBe(false);
+      history.resolve(json({ items: [past], next: null }));
+      await settled();
+      await settled();
+      expect(said('spends-loose')).toContain('€0,00');
+      expect(said('budgets-left')).toContain('€465,33');
+    });
+
     it('are counted from the Spends of the period, however old the list of their history is', async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const ten = [...SPENDS, spendDto(8, { amount: '10' })];
