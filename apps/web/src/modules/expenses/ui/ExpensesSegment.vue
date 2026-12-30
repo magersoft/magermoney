@@ -145,11 +145,6 @@ async function pick(id: string, jump = false) {
   }
 }
 const tools = useTemplateRef('tools');
-const firstAnnual = computed(() =>
-  groups.value.find(
-    (g) => !folded.value.has(g.id) && g.rows.some((r) => r.expense.period === 'yearly'),
-  ),
-);
 const collapsed = computed(() => groups.value.every((g) => folded.value.has(g.id)));
 function foldAll() {
   folded.value = new Set(collapsed.value ? [] : groups.value.map((g) => g.id));
@@ -449,9 +444,6 @@ const STEP =
                 />
               </li>
             </ul>
-            <p v-if="g === firstAnnual" class="px-2 pb-3 text-xs text-muted-foreground">
-              {{ t('expenses.twelfth') }}
-            </p>
           </section>
         </div>
         <div v-if="model.upcoming.length > 0" class="flex flex-col gap-2">

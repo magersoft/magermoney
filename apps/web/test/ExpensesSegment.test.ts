@@ -301,7 +301,7 @@ describe('ExpensesSegment', () => {
     expect(text(w, `expense-row-${B}`)).toMatch(/Годовая.*10,00.*в месяц/);
     expect(text(w, `expense-row-${B}`)).not.toContain('120,00');
     expect(text(w, `expense-row-${A}`)).not.toContain('в месяц');
-    expect(w.text()).toContain('1/12');
+    expect(w.text()).not.toContain('1/12');
     expect(text(w, `expense-row-${A}`)).not.toContain('обязательный');
     expect(w.get(`[data-testid="expense-row-${A}"]`).attributes('href')).toBe(
       `/plan/expenses/${A}/edit`,
