@@ -1,6 +1,7 @@
 import {
   CreatedInflowSchema,
   InflowDtoSchema,
+  LegacyIncomeSchema,
   type CreatedInflowDto,
   type CreateInflowInput,
   type InflowDto,
@@ -22,6 +23,8 @@ export interface InflowListParams {
 }
 
 export const inflowsApi = (client: ApiClient) => ({
+  legacy: async () =>
+    parse(await client.fetch('/legacy-income', { method: 'GET' }), listOf(LegacyIncomeSchema)),
   /**
    * Every inflow the filters match, newest first. The API answers a page at a
    * time; a full page means there may be more, so the next one starts after

@@ -260,12 +260,12 @@ test('separate income is recorded without an account and counted only beside ann
   await expect(page.getByTestId('income-net')).toContainText('610');
   await expect(page.getByTestId('source-row-' + id)).toContainText('Отдельно');
   await page.goto('/goals?tab=results');
-  await expect(page.getByTestId('year-income')).toContainText(
-    /Мой доход.*610.*Студия.*230.*Вместе.*840/,
-  );
+  await page.getByTestId('income-link').click();
+  await expect(page.getByTestId('income-total')).toContainText('840');
+  await expect(page.getByTestId('year-income')).toContainText(/Мой доход.*610.*Студия.*230/);
   const sizes = await page
-    .getByTestId('year-income')
-    .locator('dd [data-amount]')
+    .getByTestId('income-history')
+    .locator('[data-testid=income-total] [data-amount], dd [data-amount]')
     .evaluateAll((amounts) => amounts.map((a) => parseFloat(getComputedStyle(a).fontSize)));
   expect(sizes).toHaveLength(3);
   expect(sizes[0]).toBeGreaterThan(Math.max(...sizes.slice(1)));

@@ -1,3 +1,5 @@
+import enHistory from '../src/locales/history.en.json';
+import ruHistory from '../src/locales/history.ru.json';
 import enNotifications from '../src/locales/notifications.en.json';
 import ruNotifications from '../src/locales/notifications.ru.json';
 import enFunding from '../src/locales/funding.en.json';
@@ -20,6 +22,7 @@ type Dictionary = { [key: string]: string | Dictionary };
 // screens that name them (`useCountryWords`), not with the entry.
 const ru = {
   ...ruEntry,
+  ...ruHistory,
   ...ruNotifications,
   ...ruCountry,
   goals: { ...ruEntry.goals, ...ruFunding.goals },
@@ -27,6 +30,7 @@ const ru = {
 };
 const en = {
   ...enEntry,
+  ...enHistory,
   ...enNotifications,
   ...enCountry,
   goals: { ...enEntry.goals, ...enFunding.goals },

@@ -77,7 +77,7 @@ usePageAction(() => {
 
 <template>
   <section class="flex flex-col gap-4 pb-8">
-    <header class="pt-1">
+    <header class="pt-1" :class="tab === 'results' && 'max-md:contents'">
       <!-- The bar carries this on a phone; a wide window's bar carries the links. -->
       <h1 class="sr-only text-2xl font-semibold tracking-[-0.01em] md:not-sr-only">
         {{ name }}

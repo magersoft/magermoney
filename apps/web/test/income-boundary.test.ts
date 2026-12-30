@@ -21,7 +21,7 @@ it('every reader of receipts or sources chooses how it treats separate income (T
   ];
   const both = [
     'income/ui/IncomeSegment.vue',
-    'savings/ui/YearIncome.vue',
+    'savings/application/use-income-history.ts',
     'savings/ui/ResultsSegment.vue',
   ];
   const records = [

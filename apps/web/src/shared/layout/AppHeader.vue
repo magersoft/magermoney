@@ -100,17 +100,19 @@ function goBack(): void {
  * above the navigation's own plus, which does something else.
  */
 const narrow = computed(() =>
-  title && wayBack.value !== 'never'
-    ? {
-        word: '@max-[22rem]/bar:hidden',
-        glyph: '@max-[22rem]/bar:block',
-        around: '@max-[22rem]/bar:size-9',
-      }
-    : {
-        word: '@max-[18rem]/bar:hidden',
-        glyph: '@max-[18rem]/bar:block',
-        around: '@max-[18rem]/bar:size-9',
-      },
+  action?.iconOnly
+    ? { word: 'sr-only', glyph: 'block!', around: 'size-9' }
+    : title && wayBack.value !== 'never'
+      ? {
+          word: '@max-[22rem]/bar:hidden',
+          glyph: '@max-[22rem]/bar:block',
+          around: '@max-[22rem]/bar:size-9',
+        }
+      : {
+          word: '@max-[18rem]/bar:hidden',
+          glyph: '@max-[18rem]/bar:block',
+          around: '@max-[18rem]/bar:size-9',
+        },
 );
 // Size by the bar, independently of when the Save button or the font arrives.
 // Keep a word together unless the whole line is too narrow for that word.

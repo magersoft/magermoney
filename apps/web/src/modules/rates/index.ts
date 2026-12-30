@@ -33,3 +33,4 @@ export const RatesPage = routeComponent(() => import('./ui/RatesPage.vue'));
 export { default as ManualRateSheet } from './ui/ManualRateSheet.vue';
 
 export { ratesKey } from './application/use-rates';
+export { savedRateHistory } from './application/saved-rate-history';

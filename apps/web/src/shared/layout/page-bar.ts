@@ -40,6 +40,8 @@ type PageWord = {
    * Without one the word stays at every width and the title has less room.
    */
   readonly icon?: Component;
+  /** A familiar symbol like the eye, with its word always available to voice control. */
+  readonly iconOnly?: boolean;
   /**
    * The whole phrase, for when the short one is too little on its own — a
    * screen reader that lands on the button has no screen around it to read.

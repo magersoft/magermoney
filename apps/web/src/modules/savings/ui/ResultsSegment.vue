@@ -30,7 +30,7 @@ import {
   amountsHidden,
 } from '@magermoney/ui';
 import { ACCOUNTS_KEY, useAccounts } from '@/modules/accounts';
-import { useIncomeSources, INCOME_SOURCES_KEY } from '@/modules/income';
+import { useInflows, useLegacyIncome } from '@/modules/income';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useDisplayCurrency } from '@/modules/rates';
 import {
@@ -57,7 +57,7 @@ import ResultsNotes from './ResultsNotes.vue';
 import ResultsSummary from './ResultsSummary.vue';
 import StoredNote from './StoredNote.vue';
 import YearEnd from './YearEnd.vue';
-import YearIncome from './YearIncome.vue';
+import { ChevronRightIcon } from '@lucide/vue';
 import YearStrip from './YearStrip.vue';
 
 const route = useRoute();
@@ -67,8 +67,13 @@ const snapshots = useSnapshots();
 const { months, isReady, savedAt, namesOf } = useSavingsHistory(snapshots);
 const { closable, upcoming } = useClosableMonth(snapshots);
 const { history: capital } = useCapitalHistory(snapshots);
-const { dtos: incomeSources } = useIncomeSources();
-const sourceRead = useReadRegion({ keys: () => [INCOME_SOURCES_KEY] });
+const { dtos, isLoaded } = useInflows({});
+const { data: legacy } = useLegacyIncome();
+const since = computed(() => {
+  if (!legacy.value || !isLoaded.value) return null;
+  const dates = [...legacy.value.map((m) => m.month), ...dtos.value.map((f) => f.receivedOn)];
+  return dates.sort()[0]?.slice(0, 4);
+});
 const registry = useCurrencyRegistry();
 const { current } = useDisplayCurrency();
 const wide = useMediaQuery('(min-width: 64rem)');
@@ -168,7 +173,23 @@ function openYear(year: number) {
 </script>
 
 <template>
-  <section class="flex flex-col gap-5" data-testid="results-segment">
+  <section
+    class="flex flex-col gap-5 [@media(max-height:40rem)]:gap-2"
+    data-testid="results-segment"
+  >
+    <RouterLink
+      to="/results/income"
+      data-testid="income-link"
+      class="flex items-center justify-between gap-2 rounded-xl bg-surface px-4 py-3 shadow-card hover:bg-surface-raised [@media(max-height:40rem)]:py-2.5"
+    >
+      <span>
+        <span class="font-medium text-accent-foreground">{{ t('results.income.title') }}</span>
+        <span class="block text-sm text-muted-foreground [@media(max-height:40rem)]:sr-only">{{
+          since ? t('results.income.since', { year: since }) : t('results.income.entry')
+        }}</span>
+      </span>
+      <ChevronRightIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </RouterLink>
     <ReadProblem
       v-if="state === 'ready' && hasReadProblem(accountsState)"
       data-testid="results-accounts-error"
@@ -241,7 +262,7 @@ function openYear(year: number) {
 
       <!-- One column on a phone, in the order of the question; the picture beside the words on a wide window. -->
       <div
-        class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 lg:grid-cols-[min(24rem,45%)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]"
+        class="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 [@media(max-height:40rem)]:gap-y-2 lg:grid-cols-[min(24rem,45%)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]"
       >
         <ResultsSummary :view="view" />
 
@@ -328,18 +349,6 @@ function openYear(year: number) {
       <Skeleton class="h-50 w-full rounded-xl md:h-66" aria-hidden="true" />
       <SkeletonRows title />
     </div>
-
-    <ReadProblem
-      v-if="state === 'ready' && hasReadProblem(sourceRead.state.value)"
-      :state="sourceRead.state.value"
-      :title="t('results.income.problem')"
-      :pending="sourceRead.retrying.value"
-      @retry="sourceRead.retry"
-    />
-    <YearIncome
-      v-else-if="state === 'ready' && incomeSources.some((s) => s.separate)"
-      :year="view?.year ?? null"
-    />
 
     <template v-if="state === 'ready' && view">
       <!-- Last, so whatever it still waits for moves nothing when it comes. -->

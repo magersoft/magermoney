@@ -515,11 +515,12 @@
       "openMonth": "Open this month"
     },
     "income": {
-      "title": "Calendar year income",
+      "title": "Income by year",
       "own": "My income",
-      "together": "Combined",
       "missing": "No rate on the receipt date",
-      "problem": "Couldn’t load annual income"
+      "problem": "Couldn’t load income",
+      "entry": "All income received",
+      "since": "Income received since {year}"
     }
   },
   "goals": {

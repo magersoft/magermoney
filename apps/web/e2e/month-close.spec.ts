@@ -40,7 +40,11 @@ function monthBack(back: number) {
   return { key, firstDay: `${key}-01`, index };
 }
 
-test('closes last month and sees it in Итоги and on Home', async ({ page, person }) => {
+test('closes last month and sees it in Итоги and on Home', async ({
+  page,
+  person,
+  browserName,
+}) => {
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
   const { id: userId, api } = person;
 
@@ -90,8 +94,9 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
   await page.getByTestId('close-next').click();
   // A phone four times slower than this machine, and a person who reads before pressing:
   // then the save of the old list is due just when the new one arrives (TASK-115).
-  const slow = await page.context().newCDPSession(page);
-  await slow.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // WebKit runs the same close and reload checks without Chromium's CPU emulation.
+  const slow = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  await slow?.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await expect(page.getByTestId('close-submit')).toBeEnabled();
   await page.waitForTimeout(3000);
   await page.getByTestId('close-submit').click();
@@ -112,7 +117,7 @@ test('closes last month and sees it in Итоги and on Home', async ({ page, p
 
   // Home has the month's change among the last ones: the sheet kept no rates to tell savings from.
   await page.goto('/');
-  await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await slow?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const saved = page.getByTestId('dash-saved');
   await expect(saved).toContainText(`Изменение за ${NOMINATIVE[last.index]}`);
   await expect(page.getByTestId('dash-saved-amount')).toContainText(/1\s000(?!,)/);

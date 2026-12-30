@@ -10,3 +10,4 @@ import { routeComponent } from '@/shared/layout/route-fallback';
 export const SavingsPage = routeComponent(() => import('./ui/SavingsPage.vue'));
 export const CloseMonthPage = routeComponent(() => import('./ui/CloseMonthPage.vue'));
 export const MonthResultPage = routeComponent(() => import('./ui/MonthResultPage.vue'));
+export const IncomeHistoryPage = routeComponent(() => import('./ui/IncomeHistoryPage.vue'));

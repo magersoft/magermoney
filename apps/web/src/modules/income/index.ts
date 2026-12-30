@@ -30,3 +30,4 @@ export { default as InflowSheet } from './ui/InflowSheet.vue';
 /** Routed screens, async: the Plan screen imports this barrel statically for `IncomeSegment`. */
 export const IncomeSourcePage = routeComponent(() => import('./ui/IncomeSourcePage.vue'));
 export const IncomeSourceFormPage = routeForm(() => import('./ui/IncomeSourceFormPage.vue'));
+export { useLegacyIncome, LEGACY_INCOME_KEY } from './application/use-legacy-income';
