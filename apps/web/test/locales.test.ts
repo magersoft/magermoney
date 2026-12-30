@@ -1,3 +1,5 @@
+import enDistribute from '../src/locales/distribute.en.json';
+import ruDistribute from '../src/locales/distribute.ru.json';
 import enHistory from '../src/locales/history.en.json';
 import ruHistory from '../src/locales/history.ru.json';
 import enNotifications from '../src/locales/notifications.en.json';
@@ -25,6 +27,7 @@ type Dictionary = { [key: string]: string | Dictionary };
 const ru = {
   ...ruEntry,
   ...ruHistory,
+  ...ruDistribute,
   ...ruNotifications,
   ...ruCountry,
   ...ruSpends,
@@ -34,6 +37,7 @@ const ru = {
 const en = {
   ...enEntry,
   ...enHistory,
+  ...enDistribute,
   ...enNotifications,
   ...enCountry,
   ...enSpends,
