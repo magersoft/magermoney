@@ -84,6 +84,7 @@ const config = defineConfig({
               '**/currency-off-list.spec.ts',
               '**/repeated-writes.spec.ts',
               '**/long-writes.spec.ts',
+              '**/waiting.spec.ts',
               '**/late-edits.spec.ts',
               '**/late-balances.spec.ts',
               '**/deletions.spec.ts',
