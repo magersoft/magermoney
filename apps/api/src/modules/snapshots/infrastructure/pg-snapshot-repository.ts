@@ -18,7 +18,7 @@ import type {
 const SELECT = `
   select s.id, s.xmin::text as version, s.user_id, to_char(s.month, 'YYYY-MM') as month, s.kind,
          to_char(s.taken_on, 'YYYY-MM-DD') as taken_on,
-         (select max(b.created_at) from snapshot_balances b
+         (select to_char(max(b.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from snapshot_balances b
           where b.snapshot_id = s.id and b.user_id = s.user_id) as taken_at,
          s.planned_outgo_usd::text as planned_outgo_usd, s.comment,
          coalesce((select json_agg(json_build_object(
@@ -36,9 +36,6 @@ const SELECT = `
                    where t.snapshot_id = s.id and t.user_id = s.user_id), '[]') as totals
   from snapshots s`;
 
-type Raw = Omit<SnapshotRow, 'takenAt'> & { takenAt: Date | null };
-const fromRaw = (r: Raw): SnapshotRow => ({ ...r, takenAt: r.takenAt?.toISOString() ?? null });
-
 /** `YYYY-MM` → the first day of that month, the way `snapshots.month` keeps it. */
 const firstDay = (month: string) => firstDayOf(parseMonthKey(month)!);
 
@@ -47,25 +44,25 @@ export class PgSnapshotRepository implements SnapshotRepository {
 
   async list(userId: string) {
     const rows = await this.sql<
-      Raw[]
+      SnapshotRow[]
     >`${this.sql.unsafe(SELECT)} where s.user_id = ${userId} order by s.month`;
-    return rows.map(fromRaw);
+    return rows;
   }
 
   async closes(userId: string) {
-    const rows = await this.sql<Pick<Raw, 'month' | 'kind' | 'takenOn' | 'takenAt'>[]>`
+    const rows = await this.sql<Pick<SnapshotRow, 'month' | 'kind' | 'takenOn' | 'takenAt'>[]>`
       select to_char(s.month, 'YYYY-MM') as month, s.kind, to_char(s.taken_on, 'YYYY-MM-DD') as taken_on,
-             (select max(b.created_at) from snapshot_balances b
+             (select to_char(max(b.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from snapshot_balances b
               where b.snapshot_id = s.id and b.user_id = s.user_id) as taken_at
       from snapshots s where s.user_id = ${userId} order by s.month`;
-    return rows.map((r) => ({ ...r, takenAt: r.takenAt?.toISOString() ?? null }));
+    return rows;
   }
 
   async findById(userId: string, id: string) {
     const [row] = await this.sql<
-      Raw[]
+      SnapshotRow[]
     >`${this.sql.unsafe(SELECT)} where s.user_id = ${userId} and s.id = ${id}`;
-    return row ? fromRaw(row) : null;
+    return row ?? null;
   }
 
   async insertClosed(userId: string, data: NewClosedSnapshot) {
@@ -125,16 +122,23 @@ export class PgSnapshotRepository implements SnapshotRepository {
   }
 
   private async writeFrozen(userId: string, snapshotId: string, data: FrozenMonth) {
-    if (data.balances.length > 0)
+    if (data.balances.length > 0) {
+      // now() predates the account locks. Use one boundary for the whole
+      // close, retaining microseconds when it goes out to the client too.
+      const [stamp] = await this.sql<{ at: string }[]>`select greatest(clock_timestamp(),
+        (select max(updated_at)+interval '1 microsecond' from spends where user_id=${userId}),
+        (select max(created_at)+interval '1 microsecond' from balance_entries where user_id=${userId}))::text as at`;
       await this.sql`insert into snapshot_balances ${this.sql(
         data.balances.map((b) => ({
           snapshot_id: snapshotId,
           user_id: userId,
           account_id: b.accountId,
+          created_at: stamp!.at,
           amount: b.amount,
           currency: b.currency,
         })),
       )}`;
+    }
     if (data.rates.length > 0)
       await this.sql`insert into snapshot_rates ${this.sql(
         data.rates.map((r) => ({
