@@ -106,7 +106,6 @@ describe('planProgress properties', () => {
           expect(p.free.amount.lte(p.room.amount)).toBe(true);
           expect(p.room.amount.lte(onHand)).toBe(true);
         }
-        if (p.perDay) expect(p.perDay.amount.lte(p.free.amount.plus('0.005'))).toBe(true);
         expect(p.asOf <= input.today && input.today <= p.period.to).toBe(true);
       }),
       { numRuns: 1_000 },

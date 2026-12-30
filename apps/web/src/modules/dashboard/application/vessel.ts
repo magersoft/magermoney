@@ -46,14 +46,12 @@ export interface VesselView {
   until: IsoDate | null;
   /** `until` is today: a day that is going on is named by that word. */
   untilToday: boolean;
-  /** What of it a day until `until`; null when nothing is free, for today alone, and while the pay may be missing. */
-  perDay: Money | null;
   /** Sources paid today with nothing recorded, though the balances may hold it: «free» may be too much. */
   payToday: string[];
   /**
    * Whether what has gone may be too little by a whole pay: one may be `missing`
    * from the records, or it is `unseen` whether one is. Until it is `known` that
-   * none is, nothing is on plan, there is no amount a day, and «less» is not
+   * none is, nothing is on plan and «less» is not
    * said. What is only unseen keeps its place, for the answer is on its way.
    */
   pay: 'known' | 'missing' | 'unseen';
@@ -133,7 +131,6 @@ export function vesselView(input: VesselInput): VesselView {
       amount: plan,
       until: fact && span ? span.to : null,
       untilToday: false,
-      perDay: fact ? plan : null,
       payToday: [],
       pay: 'known',
       payEarly: [],
@@ -168,7 +165,6 @@ function planView(p: VesselPlan): VesselView {
     amount: p.free,
     until: null,
     untilToday: false,
-    perDay: null,
     payToday: [],
     pay: 'known',
     payEarly: [],
@@ -250,7 +246,6 @@ function factView(
     amount: positive(p.free),
     until: p.until,
     untilToday: p.until === today,
-    perDay: p.until === today || missing ? null : p.perDay,
     payToday: p.payToday,
     pay,
     payEarly: p.payEarly,

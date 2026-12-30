@@ -78,7 +78,6 @@ describe('planProgress with a fact', () => {
     expect(n(p.reserve)).toBe('0');
     expect(n(p.left)).toBe('390');
     expect(n(p.free)).toBe('390');
-    expect(n(p.perDay)).toBe('30');
     expect(p.until).toBe('2027-01-10');
     expect(n(p.expected)).toBe('600');
     expect(p.status).toBe('ok');
@@ -91,7 +90,6 @@ describe('planProgress with a fact', () => {
     const over = fact({ accounts: [card('1009')] });
     expect(over.status).toBe('over');
     expect(n(over.left)).toBe('-1');
-    expect(over.perDay).toBeNull();
   });
 
   it('is whole on the day of the close and has one day to spend on the last one', () => {
@@ -105,7 +103,6 @@ describe('planProgress with a fact', () => {
       inflows: [inflow('pay', m('3000'), '2027-01-05')],
     });
     expect(n(last.left)).toBe('390');
-    expect(n(last.perDay)).toBe('390');
   });
 
   it('counts as of the balances, not as of today: what was due since is still ahead', () => {
@@ -115,7 +112,6 @@ describe('planProgress with a fact', () => {
     expect(n(p.expected)).toBe('120');
     expect(n(p.ahead)).toBe('1060');
     expect(n(p.left)).toBe('830');
-    expect(n(p.perDay)).toBe('30.74');
   });
 
   it('takes the oldest balance to spend from; a savings balance does not date it', () => {
@@ -489,7 +485,6 @@ describe('the money there is', () => {
     expect(n(p.room)).toBe('200');
     expect(n(p.free)).toBe('200');
     expect(p.until).toBe('2027-01-04');
-    expect(n(p.perDay)).toBe('28.57');
     expect(p.cash).toBe('tight');
     expect(p.status).toBe('ok');
   });
@@ -499,17 +494,15 @@ describe('the money there is', () => {
     expect(n(p.room)).toBe('-100');
     expect(n(p.free)).toBe('-100');
     expect(p.cash).toBe('short');
-    expect(p.perDay).toBeNull();
   });
 
-  it('never spends per day faster than the plan allows, however soon the pay day is', () => {
+  it('limits free money to the spending balance even with a payday near', () => {
     const p = fact({
       snapshots: [closed({ card: m('980') })],
       accounts: [card('380')],
       sources: [source({ payDays: [30] })],
     });
     expect(n(p.free)).toBe('380');
-    expect(n(p.perDay)).toBe('30');
   });
 
   it('waits for the pay day after the one already paid, and to the end with none', () => {
@@ -563,7 +556,6 @@ describe('the money there is', () => {
     expect(n(p.room)).toBe('250');
     expect(n(p.free)).toBe('250');
     expect(p.until).toBe(TODAY);
-    expect(n(p.perDay)).toBe('52.14');
   });
 
   it('is told nothing by the pay day of today, whose money may still come', () => {
@@ -595,7 +587,6 @@ describe('the money there is', () => {
     // The phone on the 15th and the rent on 1 February come before the pay of the 5th.
     expect(n(p.room)).toBe('40');
     expect(p.until).toBe('2027-02-04');
-    expect(n(p.perDay)).toBe('1.6');
   });
 
   it('counts what is still to come of an expense with no day', () => {

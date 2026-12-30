@@ -653,9 +653,9 @@ describe('DashboardPage', () => {
       expect(at(w, 'vessel-headline')).toContain('260,00');
       expect(at(w, 'vessel-as-of')).toBe('По остаткам на 17 сентября');
       expect(at(w, 'vessel-state')).toBe('В плане');
-      /* The layer says its own sum, and the share of a day stands under the figure. */
+      /* The layer says its own sum. Only the calendar gives a daily amount. */
       expect(at(w, 'vessel-free')).toMatch(/^Свободно.*\$260$/);
-      expect(at(w, 'vessel-per-day')).toMatch(/^.*\$11 в день до 10 октября$/);
+      expect(at(w, 'dash-vessel')).not.toContain('в день');
       expect(at(w, 'vessel-today')).toBe('по плану на сегодня');
       /* Beside the figure there are no cents. */
       expect(at(w, 'vessel-gone')).toContain('−$50');
@@ -1133,9 +1133,8 @@ describe('DashboardPage', () => {
         expect(w.get('[data-testid="vessel-headline"]').element.nextElementSibling).toBe(
           w.get(line).element,
         );
-        /* Nothing is called «on plan», and nobody is told what to spend a day. */
+        /* Nothing is called «on plan». */
         expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         const { InflowSheet } = await import('../src/modules/income/index.js');
         await w.get('[data-testid="vessel-pay-action"]').trigger('click');
         expect(w.getComponent(InflowSheet).props()).toMatchObject({
@@ -1223,7 +1222,6 @@ describe('DashboardPage', () => {
           ],
         });
         expect(title(w)).toBe('Свободно на сегодня');
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         expect(w.text()).not.toContain('в день');
       });
     });
@@ -1291,7 +1289,6 @@ describe('DashboardPage', () => {
         expect(at(w, 'vessel-pay-today')).toMatch(/^Возможно, выплата уже на счёте/);
         expect(at(w, 'vessel-pay-today')).toContain('«Свободно» завышено');
         expect(w.find('[data-testid="vessel-state"]').exists()).toBe(false);
-        expect(w.find('[data-testid="vessel-per-day"]').exists()).toBe(false);
         expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
         const { InflowSheet } = await import('../src/modules/income/index.js');
         await w.get('[data-testid="vessel-pay-action"]').trigger('click');
@@ -1341,8 +1338,7 @@ describe('DashboardPage', () => {
         expect(at(w, 'vessel-headline')).toContain('250,00');
         expect(w.find(line).exists()).toBe(false);
         expect(at(w, 'vessel-pace')).toBe('7-й день из 30.');
-        for (const id of ['vessel-state', 'vessel-per-day'])
-          expect(w.get(`[data-testid="${id}"]`).classes(), id).toContain('invisible');
+        expect(w.get('[data-testid="vessel-state"]').classes()).toContain('invisible');
       };
 
       it('does not wait for the journal, and says nothing it may take back', async () => {
@@ -1354,8 +1350,7 @@ describe('DashboardPage', () => {
         inFlight = () => false;
         const w = await open({ ...early, journal: [entry(3, '2026-09-16', '940'), journal[2]!] });
         expect(at(w, 'vessel-pace')).toContain('меньше, чем по плану');
-        for (const id of ['vessel-state', 'vessel-per-day'])
-          expect(w.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
+        expect(w.get('[data-testid="vessel-state"]').classes()).not.toContain('invisible');
       });
 
       it('says as little while a balance is newer than its journal: it was written without a connection', async () => {
@@ -1440,11 +1435,8 @@ describe('DashboardPage', () => {
       const [due, plain] = [await paid(17), await paid(27)];
       expect(at(due, 'vessel-pace')).toBe('7-й день из 30.');
       expect(at(plain, 'vessel-pace')).toContain('меньше, чем по плану');
-      /* Nor that it is on plan, or how much there is for a day. */
-      for (const id of ['vessel-state', 'vessel-per-day']) {
-        expect(due.find(`[data-testid="${id}"]`).exists(), id).toBe(false);
-        expect(plain.get(`[data-testid="${id}"]`).classes(), id).not.toContain('invisible');
-      }
+      expect(due.find('[data-testid="vessel-state"]').exists()).toBe(false);
+      expect(plain.get('[data-testid="vessel-state"]').classes()).not.toContain('invisible');
     });
 
     it('counts a charge of today as still ahead, and says so', async () => {

@@ -264,10 +264,10 @@ test('until the history of balances is there, Home says nothing that it would ta
   });
   await open(page, person);
   await expect(headline(page)).toContainText('570');
-  const said = [page.getByTestId('vessel-state'), page.getByTestId('vessel-per-day')];
+  const said = page.getByTestId('vessel-state');
   const pace = page.getByTestId('vessel-pace');
   const quiet = async () => {
-    for (const line of said) await expect(line).toBeHidden();
+    await expect(said).toBeHidden();
     await expect(pace).not.toContainText('по плану');
   };
   const height = async () => (await card(page).boundingBox())?.height;
@@ -276,7 +276,7 @@ test('until the history of balances is there, Home says nothing that it would ta
 
   /* An ordinary balance: all of it is said, and in the place that was kept. */
   answer();
-  for (const line of said) await expect(line).toBeVisible();
+  await expect(said).toBeVisible();
   await expect(pace).toContainText('по плану');
   expect(await height()).toBe(before);
 

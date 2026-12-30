@@ -4,7 +4,7 @@ import { addDays, addMonthsToDay, daysBetween, type YearMonth } from './calendar
 import { owedPayouts } from './close-reminder.js';
 import { earlyPay, journalsForPay, type Journals, type PayEarly } from './early-pay.js';
 import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
-import { paydayChoice, perDay } from './income-source.js';
+import { paydayChoice } from './income-source.js';
 import { Money } from './money.js';
 import {
   findOutflows,
@@ -93,8 +93,6 @@ export interface PlanWithFact {
    * period, or the day before the pay day when `room` sets it.
    */
   until: IsoDate;
-  /** Within both the plan and the money there is; null when nothing is free. */
-  perDay: Money | null;
   /** What would have gone by `expectedOn` at the pace of the plan. */
   expected: Money;
   /** The day the pace and `status` are for: `asOf`, or the day of the close with older balances. */
@@ -136,7 +134,6 @@ export interface PlanProgressInput extends Omit<OutflowsInput, 'previous'> {
 const add = (a: Money, b: Money): Money => a.add(b)._unsafeUnwrap();
 const less = (a: Money, b: Money): Money => a.subtract(b)._unsafeUnwrap();
 const isBelow = (a: Money, b: Money): boolean => a.amount.lt(b.amount);
-const least = (a: Money, b: Money): Money => (isBelow(b, a) ? b : a);
 /** `share` days of the `days` an amount is spread over. */
 const spread = (amount: Money, share: number, days: number): Money =>
   Money.of(amount.amount.times(share).div(days), amount.currency);
@@ -387,9 +384,6 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
 
   const byCash = room !== null && isBelow(room, left);
   const free = byCash ? room! : left;
-  const isFree = !free.isNegative() && !free.isZero();
-  const byPlan = perDay(left, daysBetween(since, period.to));
-  const rate = byCash ? least(byPlan, perDay(free, daysBetween(since, until))) : byPlan;
   return {
     kind: 'fact',
     period,
@@ -405,7 +399,6 @@ export function planProgress(input: PlanProgressInput): PlanProgress {
     room,
     free,
     until: byCash ? until : period.to,
-    perDay: isFree ? rate : null,
     expected,
     expectedOn: since,
     uneven: mixed.behind,

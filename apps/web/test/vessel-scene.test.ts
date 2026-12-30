@@ -29,7 +29,6 @@ const VIEW: VesselView = {
   usual: null,
   uneven: [],
   untilToday: false,
-  perDay: null,
   payToday: [],
   payEarly: [],
   pay: 'known',
