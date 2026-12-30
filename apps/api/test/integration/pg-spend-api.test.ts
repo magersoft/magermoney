@@ -1,3 +1,4 @@
+import { Decimal } from '@magermoney/domain';
 import { expect, it } from 'vitest';
 import { type BalanceEntryDto, type SpendDto } from '@magermoney/contracts';
 import { reconcile } from '../../src/modules/spends/application/reconcile.js';
@@ -21,16 +22,37 @@ it('keeps the effective manual balance under movements and skips late entries', 
   expect((await account()).balanceDeclaredAt).toBe('2026-12-28T00:00:00.000Z');
   expect((await balance('70')).fell).toBe('12');
 });
+async function dining(p: Awaited<ReturnType<typeof fixture>>) {
+  const b = await budget(p, 'Dining', p.a.currency, '300');
+  const budgetId = b.id;
+  await p.create({ amount: '163.77', way: 'counted', budgetId, spentOn: '2026-12-25' });
+  const remaining = async () => {
+    const budgets = await result<{ id: string; monthlyLimit: string; spends: { total: string } }[]>(
+      p.api('GET', '/budgets'),
+      200,
+    );
+    const row = budgets.find((r) => r.id === budgetId)!;
+    return new Decimal(row.monthlyLimit).minus(row.spends.total).toFixed(2);
+  };
+  expect(await remaining()).toBe('136.23');
+  return { budgetId, remaining };
+}
+
 it('B1, C1, C2: adjusts only the missing movement and refunds it once', async () => {
-  const { account, create, edit, remove, uid, a } = await fixture();
-  const first = await create();
+  const p = await fixture();
+  const { account, create, edit, remove, uid, a } = p;
+  const { budgetId, remaining } = await dining(p);
+  const first = await create({ budgetId });
+  expect(await remaining()).toBe('118.23');
   expect((await account()).balance).toBe('1394.9');
-  await create({ amount: '30' });
+  await create({ amount: '30', budgetId: (await budget(p)).id });
   expect((await account()).balance).toBe('1364.9');
   const changed = await edit(first, { amount: '25' });
   expect((await account()).balance).toBe('1357.9');
+  expect(await remaining()).toBe('111.23');
   expect((await remove(changed)).status).toBe(204);
   expect((await account()).balance).toBe('1382.9');
+  expect(await remaining()).toBe('136.23');
   const entries = () => deps.repos.balances.listByAccount(uid, a.id, 100);
   const before = await entries();
   expect(before.map((e) => e.spent)).toEqual(['-25', '7', '30', '18', null]);
@@ -42,11 +64,14 @@ it('B1, C1, C2: adjusts only the missing movement and refunds it once', async ()
 });
 
 it('C3–C5: a later statement absorbs a spend, but cannot go after even a date-only edit', async () => {
-  const { api, account, create, balance, edit } = await fixture();
-  const first = await create();
+  const p = await fixture();
+  const { api, account, create, balance, edit } = p;
+  const { budgetId, remaining } = await dining(p);
+  const first = await create({ budgetId });
   const undo = await balance('1300');
   expect((await api('DELETE', '/balances/' + undo.id, undefined, version(undo))).status).toBe(204);
   expect((await account()).balance).toBe('1394.9');
+  expect(await remaining()).toBe('118.23');
   const held = await balance('1300');
   const moved = await edit(first, { spentOn: '2026-12-25' });
   expect(moved.knownAt).toBe(first.knownAt);
@@ -59,6 +84,8 @@ it('C3–C5: a later statement absorbs a spend, but cannot go after even a date-
     ).code,
   ).toBe('balance_has_spends');
   await edit(moved, { amount: '25' });
+  expect(await remaining()).toBe('111.23');
+  expect((await api('DELETE', '/balances/' + held.id, undefined, version(held))).status).toBe(409);
   expect((await account()).balance).toBe('1300');
   const top = await balance('1320');
   expect((await api('DELETE', '/balances/' + top.id, undefined, version(top))).status).toBe(204);
@@ -76,15 +103,20 @@ it('C3–C5: a later statement absorbs a spend, but cannot go after even a date-
     (await api('PATCH', '/balances/' + held.id, { amount: '1320', note: 'Fixed' }, version(held)))
       .status,
   ).toBe(200);
+  expect((await account()).balance).toBe('1320');
+  expect(await remaining()).toBe('111.23');
 });
 
 it('B2: counted, idempotency, stale seen and the queued exception', async () => {
-  const { account, api, quick, create } = await fixture();
-  const original = await quick({ way: 'counted', spentOn: '2026-12-25' });
+  const p = await fixture();
+  const { account, api, quick, create } = p;
+  const { budgetId, remaining } = await dining(p);
+  const original = await quick({ budgetId, way: 'counted', spentOn: '2026-12-25' });
   const headers = key();
   const post = (body: object, h: Record<string, string>) => api('POST', '/spends', body, h);
   expect((await post(original, {})).status).toBe(400);
   const saved = await result<SpendDto>(post(original, headers));
+  expect(await remaining()).toBe('118.23');
   expect((await account()).balance).toBe('1412.90');
   await create();
   expect(await result(post(original, headers))).toEqual(saved);
@@ -188,16 +220,21 @@ it('keeps an account and its currency even without an entry, and the currency ty
 it('B3–B5: the same-day answer follows the statement, not an inflow on top', async () => {
   for (const way of ['counted', 'debit']) {
     const p = await fixture('100');
+    const { budgetId, remaining } = await dining(p);
+    await p.balance('100', day + 'T00:00:00.000Z');
     const stated = (await p.account()).stated;
+    expect(stated!.at.slice(0, 10)).toBe(day);
     await (
       await income(p)
     )('30');
     expect(await p.account()).toMatchObject({ balance: '130', stated });
-    const spend = await p.create({ way });
+    const spend = await p.create({ way, budgetId });
+    expect(await remaining()).toBe('118.23');
     expect((await p.account()).balance).toBe(way === 'counted' ? '130' : '112');
     if (way === 'debit') {
       const fixed = await p.edit(spend, { way: 'counted' });
       expect(fixed.knownAt > spend.knownAt).toBe(true);
+      expect(await remaining()).toBe('118.23');
       expect((await p.account()).balance).toBe('130');
     }
   }
@@ -205,7 +242,8 @@ it('B3–B5: the same-day answer follows the statement, not an inflow on top', a
 
 it('B6, B7: check both versions on every operation, and just the statement for queued creates', async () => {
   const p = await fixture();
-  const original = await p.quick();
+  const { budgetId, remaining } = await dining(p);
+  const original = await p.quick({ budgetId });
   const other = await (await income(p))('30');
   expect(await result(p.api('POST', '/spends', original, key()), 409)).toMatchObject({
     code: 'spend_balance_changed',
@@ -214,10 +252,12 @@ it('B6, B7: check both versions on every operation, and just the statement for q
   expect((await p.api('DELETE', '/inflows/' + other.id, undefined, version(other))).status).toBe(
     204,
   );
-  const first = await p.create();
+  expect(await remaining()).toBe('136.23');
+  const first = await p.create({ budgetId });
   const stale = await p.seen();
   const statement = await p.balance('1364.90');
   expect(statement.fell).toBe('30');
+  expect(await remaining()).toBe('118.23');
   const posted = await p.quick();
   expect(
     (await p.api('PATCH', '/balances/' + statement.id, { amount: '1360' }, version(statement)))
@@ -528,4 +568,28 @@ it('does not move a protected manual balance by a microsecond to its neighbour',
   expect(
     await result(p.api('PATCH', '/balances/' + held.id, { recordedAt: at }, version(held)), 409),
   ).toMatchObject({ code: 'balance_has_spends' });
+});
+
+it('pages only the owner’s spends, and requires their latest version to edit or delete', async () => {
+  const p = await fixture();
+  const other = await fixture();
+  const b = await budget(p);
+  const a = await p.create({ budgetId: b.id });
+  const free = await p.create();
+  const latest = await p.create({ budgetId: b.id });
+  const get = (query: string) => result<SpendDto[]>(p.api('GET', '/spends?' + query), 200);
+  const filter = 'limit=1&budgetId=' + b.id;
+  expect(await get(filter)).toEqual([latest]);
+  expect(await get(filter + '&before=' + latest.id)).toEqual([a]);
+  expect(await get('budgetId=none')).toEqual([free]);
+  expect(await get('before=' + (await other.create()).id)).toEqual([]);
+  const path = '/spends/' + a.id;
+  const changed = await p.edit(a, { note: 'Edited' });
+  for (const method of ['PATCH', 'DELETE'] as const) {
+    expect(
+      (await other.api(method, path, { seen: await other.seen() }, version(changed))).status,
+    ).toBe(404);
+    expect((await p.api(method, path, { seen: await p.seen() }, version(a))).status).toBe(409);
+  }
+  expect(await get('')).toEqual([latest, free, changed]);
 });

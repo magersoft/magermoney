@@ -71,11 +71,16 @@ export async function fixture(amount = '1412.90', currency = 'USD', today = day)
 }
 
 type Person = Awaited<ReturnType<typeof fixture>>;
-export async function budget(p: Person, name = 'Food', currency = p.a.currency) {
+export async function budget(
+  p: Person,
+  name = 'Food',
+  currency = p.a.currency,
+  monthlyLimit = '500',
+) {
   await deps.repos.userCurrencies.connect(p.uid, currency);
   return deps.repos.budgets.insert(p.uid, {
     currency,
-    monthlyLimit: '500',
+    monthlyLimit,
     activeFrom: '2026-01-01',
     activeTo: null,
     name,
