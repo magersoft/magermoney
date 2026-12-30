@@ -115,7 +115,7 @@ test.describe('with the server gone', () => {
     const problem = page.locator('main [role="alert"]').first();
     // A background retry can otherwise fill the screen and take away the
     // button before Playwright has pressed it. Restore service on a real retry.
-    const retrying = problem.getByRole('button', { name: 'Повторяем…' });
+    const retrying = problem.locator('button[aria-busy="true"]');
     let restored = false;
     await page.route(/\/accounts(\/|$)/, async (route) => {
       if (route.request().resourceType() === 'document') return route.fallback();
@@ -177,7 +177,11 @@ test.describe('with a server that takes requests and is silent', () => {
     await expect(mark(page)).toHaveText(/^Сервер не отвечает\./, SOON);
     // The request is still on its way: a press waits for it and sends no other.
     await problem.getByRole('button', { name: 'Повторить' }).click();
-    await expect(problem.getByRole('button', { name: 'Повторяем…' })).toBeVisible();
+    await expect(problem.getByRole('button', { name: 'Повторить' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(problem).toContainText('Повторяем…');
     wake();
     await expect(problem).toHaveCount(0, SOON);
     expect(asked).toBe(1);
