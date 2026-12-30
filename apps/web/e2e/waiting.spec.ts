@@ -314,6 +314,53 @@ test('what comes in the place of a skeleton moves nothing that already stands', 
   await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
 });
 
+for (const width of [390, 320])
+  test(`the paydays on their way are as tall as the paydays, ${width} px`, async ({
+    page,
+    person,
+    environment,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { id } = await person.createAccount('Alpha');
+    await person.api('PATCH', `/accounts/${id}`, { isSpending: true });
+    await person.api('POST', `/accounts/${id}/balances`, { amount: '730.5' });
+    const inDays = (days: number) => {
+      const day = new Date();
+      day.setDate(day.getDate() + days);
+      return day.getDate();
+    };
+    await person.api('POST', '/income-sources', {
+      name: 'Работа',
+      grossAmount: '1638',
+      currency: 'EUR',
+      payDays: [inDays(6)],
+      defaultAccountId: id,
+    });
+    await person.api('POST', '/expenses', {
+      name: 'Аренда',
+      currency: 'EUR',
+      activeFrom: '2024-01-01',
+      categoryName: 'Дом',
+      amount: '950',
+      period: 'monthly',
+      billingDay: inDays(8),
+      isEssential: true,
+    });
+    await page.goto('/sign-in');
+    await person.openSession(page);
+    const accounts = await hold(page, `${environment.api}/accounts`, 'GET');
+    await page.goto('/');
+    const waits = page.getByTestId('dash-calendar-loading');
+    await expect(waits).toBeVisible();
+    const [, tall] = await box(waits);
+    accounts.answer();
+    const card = page.getByTestId('dash-calendar');
+    await expect(card.getByTestId('dash-daily')).toBeVisible();
+    await expect(waits).toHaveCount(0);
+    const [, real] = await box(card);
+    expect(Math.abs(real! - tall!), `${tall} and ${real}`).toBeLessThanOrEqual(8);
+  });
+
 test('data that is here stays while newer is asked for, and it is said quietly', async ({
   page,
   person,

@@ -27,6 +27,7 @@ import CurrencyTiles from './CurrencyTiles.vue';
 import HomeHeader from './HomeHeader.vue';
 import HomeStart from './HomeStart.vue';
 import PaydayCalendar from './PaydayCalendar.vue';
+import PaydaySkeleton from './PaydaySkeleton.vue';
 import SavedMonths from './SavedMonths.vue';
 import VesselCard from './VesselCard.vue';
 import VesselEmptyCard from './VesselEmptyCard.vue';
@@ -155,7 +156,7 @@ async function refreshHome() {
           <AccountStrip loading />
           <Skeleton class="h-[31rem] w-full rounded-2xl" />
         </div>
-        <Skeleton class="h-[28rem] w-full rounded-2xl" />
+        <PaydaySkeleton />
       </div>
 
       <HomeStart v-else-if="empty" />
