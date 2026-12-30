@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from './support/double-tap';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 
@@ -17,7 +18,9 @@ const plain = (page: Page) => page.locator('[data-slot="sheet-content"]');
 /** Down by `by` px from the middle of `from`, slowly enough not to be a flick. */
 async function pull(page: Page, from: Locator, by: number, { steps = 12, wait = 30 } = {}) {
   const box = (await from.boundingBox())!;
-  const x = box.x + Math.min(box.width / 2, 60);
+  // The purchase has a close button on the left. Drag the bar between its controls.
+  const nav = (await from.getAttribute('data-slot')) === 'spend-nav';
+  const x = box.x + (nav ? box.width / 2 : Math.min(box.width / 2, 60));
   const y = box.y + box.height / 2;
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
@@ -92,7 +95,7 @@ test('what is typed under one kind is kept while another is looked at', async ({
 }) => {
   await openOperation(page, person);
   const kind = (name: string) => page.getByTestId(`segment-${name}`).click();
-  const settled = () => page.waitForTimeout(300);
+  const settled = () => page.waitForTimeout(DOUBLE_TAP_MS + 50);
   await kind('transfer');
   await amount(page).fill('4567');
   // Come back to, it is written with a space between the thousands.
@@ -102,6 +105,7 @@ test('what is typed under one kind is kept while another is looked at', async ({
   await settled();
   await expect(amount(page)).toHaveValue('');
   await pull(page, page.locator('[data-slot="quick-action-confirm"]'), 200);
+  await expect(page.getByTestId('spend-form')).toBeVisible();
   await pull(page, heading(page), ...FLICK);
   await page.touchscreen.tap(195, 12);
   await settled();

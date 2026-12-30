@@ -410,7 +410,8 @@ defineExpose({ resumeAmount, startOver, showAccount });
               'flex max-h-(--sheet-room) flex-col overflow-clip rounded-t-2xl',
               /* With kinds in it, one height for all of them: a change moves neither the sheet nor its button. */
               'data-kinds:h-[min(var(--sheet-room),48rem)]',
-              'data-whole:block data-whole:scroll-py-4 data-whole:overflow-y-auto data-whole:overscroll-contain',
+              !props.barAction && 'data-whole:block',
+              'data-whole:scroll-py-4 data-whole:overflow-y-auto data-whole:overscroll-contain',
               props.class,
             )
           "
@@ -418,40 +419,10 @@ defineExpose({ resumeAmount, startOver, showAccount });
           :animate="sheetUp.animate"
           :transition="sheetUp.transition"
         >
-          <header
-            v-if="props.barAction"
-            data-slot="spend-nav"
-            class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
-          >
-            <button
-              type="button"
-              data-slot="quick-action-close"
-              :aria-label="props.closeLabel"
-              class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -ml-2 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2"
-              @click="emit('update:open', false)"
-            >
-              <XIcon aria-hidden="true" class="size-5" />
-            </button>
-            <DialogTitle data-slot="quick-action-title" class="sr-only outline-none">
-              {{ props.title }}
-            </DialogTitle>
-            <Button
-              data-slot="quick-action-confirm"
-              variant="ghost"
-              class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
-              :disabled="props.waits || Boolean(props.heldBy)"
-              :pending="props.busy"
-              :pending-label="props.busyLabel"
-              @mousedown="byTouch() && $event.preventDefault()"
-              @click="press"
-            >
-              {{ props.confirmLabel }}
-            </Button>
-          </header>
           <div
             data-slot="quick-action-body"
             :inert="props.frozen || (props.busy && props.barAction)"
-            class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:overflow-visible *:shrink-0"
+            class="flex min-h-0 flex-1 scroll-py-4 flex-col gap-4 overflow-y-auto overscroll-contain p-4 group-data-tight/sheet:gap-2 group-data-tight/sheet:pt-2 group-data-whole/sheet:flex-none group-data-whole/sheet:overflow-visible *:shrink-0"
             @keydown.enter="entered"
           >
             <div
@@ -658,6 +629,40 @@ defineExpose({ resumeAmount, startOver, showAccount });
               <slot name="secondary" />
             </div>
           </div>
+
+          <!-- Save follows the last field in the tab order, even when it stands at the top. -->
+          <header
+            v-if="props.barAction"
+            data-slot="spend-nav"
+            class="border-border order-first flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
+          >
+            <button
+              type="button"
+              data-swipe-ignore
+              data-slot="quick-action-close"
+              :aria-label="props.closeLabel"
+              class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -ml-2 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2"
+              @click="emit('update:open', false)"
+            >
+              <XIcon aria-hidden="true" class="size-5" />
+            </button>
+            <DialogTitle data-slot="quick-action-title" class="sr-only outline-none">
+              {{ props.title }}
+            </DialogTitle>
+            <Button
+              data-swipe-ignore
+              data-slot="quick-action-confirm"
+              variant="ghost"
+              class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
+              :disabled="props.waits || Boolean(props.heldBy)"
+              :pending="props.busy"
+              :pending-label="props.busyLabel"
+              @mousedown="byTouch() && $event.preventDefault()"
+              @click="press"
+            >
+              {{ props.confirmLabel }}
+            </Button>
+          </header>
 
           <!-- Under the fields and never over them; it clears the home indicator. -->
           <div
