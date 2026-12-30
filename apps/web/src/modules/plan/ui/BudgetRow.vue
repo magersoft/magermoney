@@ -20,9 +20,10 @@ import { formatOwnMoney } from '@/shared/money/format';
 import LimitBar from './LimitBar.vue';
 import { useSpendWords } from '@/shared/words/spend-words';
 
-const { budget, spending } = defineProps<{
+const { budget, spending, waiting } = defineProps<{
   budget: Budget;
   spending: BudgetSpending | null;
+  waiting?: boolean;
   /** The currency differs from the one the screen counts in. */
   showCode: boolean;
 }>();
@@ -55,6 +56,9 @@ const used = computed(() =>
       <span class="flex flex-wrap items-start gap-x-[12px]">
         <span class="flex min-w-0 flex-[1_1_5rem] flex-col">
           <span class="text-sm font-medium wrap-anywhere hyphens-auto">{{ budget.name }}</span>
+          <span v-if="waiting" class="text-xs text-muted-foreground">{{
+            t('spends.waiting')
+          }}</span>
           <span v-if="used" class="text-xs wrap-anywhere text-muted-foreground">{{
             t('spends.of', { limit: formatOwnMoney(budget.monthlyLimit, amountLocale) })
           }}</span>

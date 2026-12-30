@@ -6,7 +6,7 @@
 import { computed } from 'vue';
 import { PencilIcon } from '@lucide/vue';
 import { useRoute, useRouter } from 'vue-router';
-import { budgetSpending, isActiveOn } from '@magermoney/domain';
+import { budgetSpending, isActiveOn, isInBudgetPeriod } from '@magermoney/domain';
 import {
   Button,
   HeroAmount,
@@ -44,6 +44,7 @@ const { state, retry, retrying } = useReadRegion({
 });
 const {
   spends,
+  pending,
   period,
   state: listState,
   retry: retryList,
@@ -71,6 +72,7 @@ usePageAction(() =>
 const spending = computed(() => {
   const [of, now, list] = [budget.value, period.value, spends.value];
   if (!of || !now || !list || !isActiveOn(of, today.value)) return null;
+  if (list.some((s) => s.budgetAmount === null && isInBudgetPeriod(s, now))) return null;
   const under = list.map((s) => underBudget(s, of));
   return budgetSpending(of, under, now).unwrapOr(null);
 });
@@ -163,6 +165,12 @@ const until = computed(() => {
         :budget-code="budget.monthlyLimit.currency.code"
       />
     </template>
+    <SpendList
+      v-if="!spends && pending.length && period"
+      :spends="pending"
+      :period="period"
+      :budget-code="budget.monthlyLimit.currency.code"
+    />
   </section>
   <ReadProblem
     v-else-if="hasReadProblem(state)"

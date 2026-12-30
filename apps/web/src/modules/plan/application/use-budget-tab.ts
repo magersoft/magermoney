@@ -11,6 +11,7 @@ import { isLateAt } from '@/shared/api/connection';
 import { useToday } from '@/shared/dates/today';
 import { useOldNumbers } from '@/shared/query/old-numbers';
 import { useReadRegion } from '@/shared/query/screen-state';
+import { useQueuedPurchases, withPurchases } from './queued-purchases';
 import { buildBudgetTab, type BudgetTab } from './budget-tab';
 
 /** The period the limits are for, by the closes; the calendar month where none is known. */
@@ -63,11 +64,15 @@ export function useBudgetTab(): {
     return begun && begun < usual ? begun : usual;
   });
   const recorded = useSpends(() => spendsFrom(from.value));
+  const pending = useQueuedPurchases();
+  const purchases = computed(
+    () => recorded.spends.value && withPurchases(recorded.spends.value, pending()),
+  );
   /*
    * One list for every sum here. The one of all times is asked for only to learn whether
    * there is an older Spend without a Budget, and nothing is ever counted by it.
    */
-  const inList = computed(() => !!recorded.spends.value?.some((s) => s.budgetId === null));
+  const inList = computed(() => !!(purchases.value ?? pending()).some((s) => s.budgetId === null));
   const history = useSpendsUnder(NO_BUDGET, () => !recorded.isLoading.value && !inList.value);
 
   /** For the sums, which do not need the history. */
@@ -96,7 +101,7 @@ export function useBudgetTab(): {
     if (waiting.value && shown?.known) return shown;
     return buildBudgetTab({
       budgets: budgets.dtos.value,
-      spends: waiting.value || missing.value ? null : recorded.spends.value,
+      spends: waiting.value || missing.value ? null : purchases.value,
       snapshots: period.value ? snapshots.value : null,
       table: rates.table.value,
       registry: registry.value,

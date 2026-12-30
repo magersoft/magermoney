@@ -112,7 +112,11 @@ export function useQuickSpend() {
       spentOn,
     }),
   );
-  const create = (typed: CreateSpendInput, accountAmount: string | null) =>
+  const create = (
+    typed: CreateSpendInput,
+    accountAmount: string | null,
+    budgetAmount?: string | null,
+  ) =>
     intent.send(typed, (idempotencyKey, input) =>
       answeredOrParked(
         m.mutateAsync({
@@ -120,6 +124,7 @@ export function useQuickSpend() {
           idempotencyKey,
           input,
           accountAmount,
+          ...(budgetAmount !== undefined && { budgetAmount }),
           ...madeAfter(qc, JOURNAL_SCOPE),
         }),
         m,

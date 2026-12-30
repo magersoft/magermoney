@@ -10,7 +10,7 @@ import SpendList from './SpendList.vue';
 import { useSpendWords } from '@/shared/words/spend-words';
 
 const { t } = useSpendWords();
-const { spends, period, state, retry, retrying } = useSpendList(NO_BUDGET);
+const { spends, pending, period, state, retry, retrying } = useSpendList(NO_BUDGET);
 usePageTitle(() => t('spends.loose'));
 </script>
 
@@ -28,5 +28,6 @@ usePageTitle(() => t('spends.loose'));
     />
     <SkeletonRows v-else-if="state === 'loading'" title lead="day" />
     <SpendList v-else-if="spends && period" :spends="spends" :period="period" />
+    <SpendList v-if="!spends && pending.length && period" :spends="pending" :period="period" />
   </section>
 </template>

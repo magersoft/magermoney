@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The Spends of a Budget, or of none, by their days: the ones of the period, then the older. */
 import { computed, ref } from 'vue';
-import type { SpendDto } from '@magermoney/contracts';
+import type { ListedSpend } from '../application/queued-purchases';
 import { isInBudgetPeriod, type BudgetPeriod } from '@magermoney/domain';
 import { Button } from '@magermoney/ui';
 import { useAccounts } from '@/modules/accounts';
@@ -16,7 +16,7 @@ const {
   budgetCode = undefined,
 } = defineProps<{
   /** The newest first, as the server gives them. */
-  spends: readonly SpendDto[];
+  spends: readonly ListedSpend[];
   period: BudgetPeriod;
   budgetCode?: string | undefined;
 }>();

@@ -2,7 +2,7 @@
 /** One Spend: from which Account, how much, and what it took from the Budget where that is another sum. */
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import type { SpendDto } from '@magermoney/contracts';
+import type { ListedSpend } from '../application/queued-purchases';
 import { TransactionRow, amountsHidden } from '@magermoney/ui';
 import type { AmountLocale } from '@magermoney/ui';
 import { useCurrencyRegistry } from '@/modules/currencies';
@@ -12,7 +12,7 @@ import AmountText from '@/shared/money/AmountText.vue';
 import { useSpendWords } from '@/shared/words/spend-words';
 
 const { spend, budgetCode = undefined } = defineProps<{
-  spend: SpendDto;
+  spend: ListedSpend;
   accountName: string;
   /** The currency of its Budget; none for one without. */
   budgetCode?: string | undefined;
@@ -27,7 +27,11 @@ const scaleOf = (code: string) =>
     .unwrapOr(2);
 /** A note is somebody's own text and may have an amount in it. */
 const about = computed(() =>
-  [spend.way === 'balance' && t('spends.page.fromBalance'), !amountsHidden() && spend.note]
+  [
+    spend.pending && t('spends.waiting'),
+    spend.way === 'balance' && t('spends.page.fromBalance'),
+    !amountsHidden() && spend.note,
+  ]
     .filter(Boolean)
     .join(' · '),
 );
@@ -44,8 +48,7 @@ const fromBudget = computed(() =>
 
 <template>
   <TransactionRow
-    :as="RouterLink"
-    :href="`/plan/spends/${spend.id}/edit`"
+    v-bind="spend.pending ? {} : { as: RouterLink, href: `/plan/spends/${spend.id}/edit` }"
     :title="accountName"
     :category="about"
     :amount="spend.amount"
@@ -53,7 +56,7 @@ const fromBudget = computed(() =>
     :code="spend.currency"
     :scale="scaleOf(spend.currency)"
     :locale="uiLocale"
-    :data-testid="`spend-row-${spend.id}`"
+    :data-testid="spend.pending ? 'spend-waiting' : `spend-row-${spend.id}`"
   >
     <template #date>
       {{ formatDay(spend.spentOn, uiLocale) }}

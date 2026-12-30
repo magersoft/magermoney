@@ -12,6 +12,8 @@ export interface CreateSpendVars extends WrittenVars {
   input: CreateSpendInput;
   /** The price known at the press. Null means the rate is missing. */
   accountAmount?: string | null;
+  /** In the budget currency at the rate of the purchase day. */
+  budgetAmount?: string | null;
   idempotencyKey: string;
 }
 
@@ -21,6 +23,8 @@ export interface WaitingSpend {
   input: CreateSpendInput;
   /** The price known at the press. Null means the rate is missing. */
   accountAmount?: string | null;
+  /** In the budget currency at the rate of the purchase day. */
+  budgetAmount?: string | null;
   /** When it was made. */
   at: string;
 }
@@ -30,11 +34,12 @@ export const useWaitingSpends = () =>
   useMutationState<WaitingSpend>({
     filters: { mutationKey: CREATE_SPEND_KEY, status: 'pending' },
     select: ({ state }) => {
-      const { idempotencyKey, input, accountAmount } =
+      const { idempotencyKey, input, accountAmount, budgetAmount } =
         state.variables as unknown as CreateSpendVars;
       return {
         key: idempotencyKey,
         input,
+        ...(budgetAmount !== undefined && { budgetAmount }),
         ...(accountAmount !== undefined && { accountAmount }),
         at: new Date(state.submittedAt).toISOString(),
       };

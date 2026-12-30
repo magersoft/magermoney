@@ -44,19 +44,20 @@ export function usePurchaseDecision({
         [account.value?.currency, budgetCurrency?.value].some((c) => !!c && c !== code.value),
     ),
   );
-  const price = computed(() => {
-    const a = account.value;
-    if (!a || !validAmount.value) return null;
-    if (code.value === a.currency) return amount.value;
+  const priceIn = (currency: string | undefined) => {
+    if (!currency || !validAmount.value) return null;
+    if (code.value === currency) return amount.value;
     const cur = registry.value.get(code.value);
     if (cur.isErr()) return null;
     return (
       rates.table.value
-        ?.convert(Money.of(amount.value, cur.value), a.currency)
+        ?.convert(Money.of(amount.value, cur.value), currency)
         .map((n) => n.round().toString())
         .unwrapOr(null) ?? null
     );
-  });
+  };
+  const price = computed(() => priceIn(account.value?.currency));
+  const budgetPrice = computed(() => priceIn(budgetCurrency?.value));
   const projected = computed(() =>
     account.value?.balance != null && price.value !== null
       ? new Decimal(account.value.balance).minus(price.value).toFixed()
@@ -112,5 +113,5 @@ export function usePurchaseDecision({
           : t(about.value ? 'purchase.about' : 'purchase.no', { amount: shown(projected.value) }),
     };
   });
-  return { price, way, shown, formatted, effect, tooMuch, rates, prompt };
+  return { price, budgetPrice, way, shown, formatted, effect, tooMuch, rates, prompt };
 }

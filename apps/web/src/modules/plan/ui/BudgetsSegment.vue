@@ -284,6 +284,7 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
                 <BudgetRow
                   :budget="budget"
                   :spending="spending"
+                  :waiting="tab?.pending.has(budget.id) ?? false"
                   :show-code="budget.monthlyLimit.currency.code !== current"
                   :data-testid="`budget-row-${budget.id}`"
                 />
@@ -300,9 +301,11 @@ const endedShown = computed(() => (showEnded.value ? (tab.value?.ended ?? []) : 
                 wrap-title
                 :title="t('spends.loose')"
                 :category="
-                  loose === true && tab?.known && tab.period
-                    ? t('spends.since', { date: day(tab.period.from) })
-                    : undefined
+                  tab?.pending.has(null)
+                    ? t('spends.waiting')
+                    : loose === true && tab?.known && tab.period
+                      ? t('spends.since', { date: day(tab.period.from) })
+                      : undefined
                 "
                 :amount="loose === true ? tab?.loose?.toString() : undefined"
                 :code="current"

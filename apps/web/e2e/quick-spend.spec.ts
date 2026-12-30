@@ -1,3 +1,4 @@
+import { closedAt } from './support/spends';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { AccountDto, SpendsPage } from '@magermoney/contracts';
 import { Decimal } from '@magermoney/domain';
@@ -686,4 +687,143 @@ test.describe('installed app', () => {
       server.close();
     }
   });
+});
+
+test('a budget follows a split, an offline purchase, restart, correction and deletion', async ({
+  page,
+  person,
+  context,
+  environment,
+}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await canLose(context, environment.api);
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  const a = await card(person, 'Карта', 'USD', 2);
+  await closedAt(person, ago(1), [{ account: a.id, amount: '1412.90', currency: 'USD' }], {
+    planned_outgo_usd: '1000',
+  });
+  const add = async (name: string) =>
+    (await (
+      await person.api('POST', '/budgets', {
+        name,
+        currency: 'USD',
+        monthlyLimit: '500',
+        activeFrom: '2024-01-01',
+      })
+    ).json()) as { id: string };
+  const food = await add('Продукты');
+  const cafe = await add('Кафе');
+  const list = async () =>
+    ((await (await person.api('GET', '/spends')).json()) as SpendsPage).items;
+  const server = async (balance: string, foodTotal: string, count: number) => {
+    const rows = await list();
+    expect(rows).toHaveLength(count);
+    const sum = (id: string) =>
+      rows
+        .filter((r) => r.budgetId === id)
+        .reduce((n, r) => n.plus(r.budgetAmount!), new Decimal(0))
+        .toFixed(2);
+    expect(sum(food.id)).toBe(foodTotal);
+    expect(sum(cafe.id)).toBe('40.00');
+    const accounts = (await (await person.api('GET', '/accounts')).json()) as AccountDto[];
+    expect(new Decimal(accounts.find((x) => x.id === a.id)!.balance!).toFixed(2)).toBe(balance);
+  };
+  const id = (key: string) => page.getByTestId(key);
+  const screens = async (total: string, left: string, foodLeft: string, queued = false) => {
+    if (new URL(page.url()).pathname !== '/') await id('tab-home').click();
+    await expect(id('vessel-headline')).toContainText(left);
+    await expect(id('vessel-gone')).toContainText(total);
+    await id('tab-plan').click();
+    await id('plan-tabs').getByRole('tab', { name: 'Бюджеты' }).click();
+    await expect(id('budgets-left')).toContainText(left);
+    await expect(id('budgets-recorded')).toContainText(total);
+    const row = id('budget-row-' + food.id);
+    await expect(row).toContainText(foodLeft);
+    await expect(row).toContainText(queued ? 'Ждёт отправки' : 'Продукты');
+    await row.click();
+    await expect(id('budget-left')).toContainText(foodLeft);
+    await expect(id('budget-page').getByText('Ждёт отправки', { exact: false })).toHaveCount(
+      queued ? 1 : 0,
+    );
+  };
+  await enter(page, person);
+  await id('quick-add').click();
+  await amount(page).fill('1292,90');
+  await save(page).click();
+  await expect(id('distribution')).toBeVisible();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  await page.getByRole('textbox', { name: /Продукты/ }).fill('80');
+  await page.getByRole('button', { name: /Кафе/ }).click();
+  await save(page).click();
+  await expect(id('distribution')).toBeHidden();
+  await server('1292.90', '80.00', 2);
+  await screens('120', '880', '420');
+  await lose(page);
+  await id('quick-add').click();
+  await expect(budget(page)).toHaveValue(food.id);
+  await amount(page).fill('18');
+  await question(page).getByRole('radio').last().check();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  await record(page);
+  await expect(id('budget-left')).toContainText('402');
+  await server('1292.90', '80.00', 2);
+  await screens('138', '862', '402', true);
+  await page.reload();
+  await expect(id('budget-left')).toContainText('402');
+  await screens('138', '862', '402', true);
+  await server('1292.90', '80.00', 2);
+  await find(page);
+  await expect.poll(async () => (await list()).length).toBe(3);
+  await server('1274.90', '98.00', 3);
+  await screens('138', '862', '402');
+  const purchase = (await list()).find((s) => s.way === 'debit')!;
+  const row = id('spend-row-' + purchase.id);
+  await row.click();
+  await id('spend-amount').locator('input').fill('45');
+  await id('form-submit').click();
+  await expect(id('budget-left')).toContainText('375');
+  await server('1247.90', '125.00', 3);
+  await screens('165', '835', '375');
+  await row.click();
+  await id('spend-delete').click();
+  await id('spend-delete-confirm').click();
+  await expect(id('budget-left')).toContainText('420');
+  await server('1292.90', '80.00', 2);
+  await screens('120', '880', '420');
+});
+
+test('a queued purchase under no budget is counted only in loose spending', async ({
+  page,
+  context,
+  environment,
+  person,
+}) => {
+  const model = await setup(person);
+  await canLose(context, environment.api);
+  await enter(page, person);
+  await page.goto('/plan?tab=budgets');
+  const loose = page.getByTestId('spends-loose');
+  const left = page.getByTestId('budgets-left');
+  await expect(left).toContainText('1 000');
+  await expect(loose).toHaveCount(0);
+  await open(page);
+  await lose(page);
+  await amount(page).fill('18');
+  await record(page);
+  await expect(loose).toContainText('18,00');
+  await expect(loose).toContainText('Ждёт отправки');
+  await expect(left).toContainText('1 000');
+  await loose.click();
+  const list = page.getByTestId('loose-spends');
+  await expect(list).toContainText('Ждёт отправки');
+  await expect(list.locator('a[href*="/plan/spends/"]')).toHaveCount(0);
+  await find(page);
+  await expect.poll(async () => (await model.list()).length).toBe(1);
+  await expect(list).not.toContainText('Ждёт отправки');
+  await expect(list.locator('a[href*="/plan/spends/"]')).toHaveCount(1);
+  await page.goto('/plan?tab=budgets');
+  await expect(loose).toContainText('18,00');
+  await expect(left).toContainText('1 000');
+  expect(await model.balance()).toBe('1394.90');
 });

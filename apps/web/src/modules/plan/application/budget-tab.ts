@@ -1,4 +1,5 @@
-import type { BudgetDto, SpendDto } from '@magermoney/contracts';
+import type { ListedSpend } from './queued-purchases';
+import type { BudgetDto } from '@magermoney/contracts';
 import {
   Money,
   budgetPeriod,
@@ -19,7 +20,7 @@ import { summariseBudgets, toBudget } from '@/modules/budgets';
 export interface BudgetTabInput {
   budgets: readonly BudgetDto[];
   /** The Spends of the period, and older ones among them. Null when nobody knows. */
-  spends: readonly SpendDto[] | null;
+  spends: readonly ListedSpend[] | null;
   /** Null when nobody knows the closes, and with them since when a limit is counted. */
   snapshots: readonly Snapshot[] | null;
   table: RateTable | undefined;
@@ -36,6 +37,7 @@ export interface BudgetLine {
 }
 
 export interface BudgetTab {
+  pending: Set<string | null>;
   /** Null while the closes are not known: then no sum and no day is told. */
   period: BudgetPeriod | null;
   /** How long the period has run, today included. */
@@ -60,7 +62,7 @@ export interface BudgetTab {
 
 /** One Spend as its Budget knows it. An amount under a Budget that is gone from the list has no currency here. */
 export function underBudget(
-  { budgetId, budgetAmount, spentOn, createdAt }: SpendDto,
+  { budgetId, budgetAmount, spentOn, createdAt }: ListedSpend,
   budget: Pick<Budget, 'monthlyLimit'> | undefined,
 ): SpendUnderBudget {
   const known = budgetAmount !== null && budget !== undefined;
@@ -83,8 +85,16 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
   const all = new Map(input.budgets.map((dto) => [dto.id, toBudget(dto, registry)]));
   const counted = spends && period && { spends, period };
   const under = counted?.spends.map((s) => underBudget(s, all.get(s.budgetId ?? '')));
+  const pending = new Set(spends?.filter((s) => s.pending).map((s) => s.budgetId));
+  const unknown = new Set(
+    counted?.spends
+      .filter((s) => s.budgetId && s.budgetAmount === null && isInBudgetPeriod(s, counted.period))
+      .map((s) => s.budgetId),
+  );
   const spendingOf = (budget: Budget) =>
-    counted && under ? budgetSpending(budget, under, counted.period).unwrapOr(null) : null;
+    counted && under && !unknown.has(budget.id)
+      ? budgetSpending(budget, under, counted.period).unwrapOr(null)
+      : null;
 
   const unpriced = new Set(summary.unconvertible.map((b) => b.name));
   const codes = new Set<string>();
@@ -127,14 +137,15 @@ export function buildBudgetTab(input: BudgetTabInput): BudgetTab | undefined {
   });
 
   return {
+    pending,
     period,
     days: period ? daysBetween(period.from, today) + 1 : 0,
     known,
     lines,
     later: summary.later,
     ended: summary.ended,
-    left: known && lines.length > 0 ? (sum(amounts) ?? null) : null,
-    recorded: known ? (sum(recorded) ?? null) : null,
+    left: known && !unknown.size && lines.length > 0 ? (sum(amounts) ?? null) : null,
+    recorded: known && !unknown.size ? (sum(recorded) ?? null) : null,
     loose: !known || (loose.length > 0 && priced.length === 0) ? null : (sum(priced) ?? null),
     unpriced: [...unpriced],
     codes: [...codes],

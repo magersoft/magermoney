@@ -129,16 +129,17 @@ const validAmount = computed(
     new Decimal(amount.value).isPositive() &&
     !new Decimal(amount.value).isZero(),
 );
-const { price, way, shown, formatted, effect, tooMuch, rates, prompt } = usePurchaseDecision({
-  account,
-  amount,
-  code,
-  date,
-  validAmount: computed(() => validAmount.value && !badDate.value),
-  answer,
-  busy,
-  budgetCurrency: computed(() => budget.value?.currency),
-});
+const { price, budgetPrice, way, shown, formatted, effect, tooMuch, rates, prompt } =
+  usePurchaseDecision({
+    account,
+    amount,
+    code,
+    date,
+    validAmount: computed(() => validAmount.value && !badDate.value),
+    answer,
+    busy,
+    budgetCurrency: computed(() => budget.value?.currency),
+  });
 const accountError = computed(() => {
   if (!accounts.isLoaded.value) return;
   if (error.value === 'accountGone' || (accountId.value && !account.value))
@@ -292,7 +293,7 @@ async function submit() {
   const cost = price.value;
   error.value = '';
   try {
-    const saved = await purchase.create(input, cost);
+    const saved = await purchase.create(input, cost, budgetPrice.value);
     hold.done();
     emit('saved', id);
     if (here()) emit('update:open', false);

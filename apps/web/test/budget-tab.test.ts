@@ -150,3 +150,24 @@ describe('the Budgets tab', () => {
     expect(model.lines.map((l) => l.spending)).toEqual([null, null, null, null]);
   });
 });
+
+it('includes a queued purchase in its own budget and an unassigned one only in loose spending', () => {
+  const purchase = { ...spendDto(7, { budgetId: FOOD, amount: '18' }), pending: true };
+  const loose = { ...spendDto(8, { amount: '9' }), pending: true };
+  const model = tab({ spends: [...SPENDS, purchase, loose] });
+  expect(text(model.left)).toBe('447.33');
+  expect(text(model.recorded)).toBe('512.67');
+  expect(text(model.loose)).toBe('9');
+  expect(model.pending).toEqual(new Set([FOOD, null]));
+});
+it('does not count a queued purchase that has no price in its budget as zero', () => {
+  const purchase = {
+    ...spendDto(7, { budgetId: FOOD, currency: 'GEL', budgetAmount: null }),
+    pending: true,
+  };
+  const model = tab({ spends: [...SPENDS, purchase] });
+  expect(model.left).toBeNull();
+  expect(model.recorded).toBeNull();
+  expect(model.lines.find((l) => l.budget.id === FOOD)?.spending).toBeNull();
+  expect(text(model.lines.find((l) => l.budget.id === OUT)?.spending?.left)).toBe('136.23');
+});

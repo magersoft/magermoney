@@ -21,4 +21,4 @@ export {
 export { CREATE_SPEND_KEY, SPENDS_KEY, type CreateSpendVars } from './offline';
 export { useDistribution } from './application/use-distribution';
 export { useStatement, useLastSpendAccount, useQuickSpend } from './application/use-quick-spend';
-export { usePendingDebit } from './application/waiting-spends';
+export { usePendingDebit, useWaitingSpends } from './application/waiting-spends';

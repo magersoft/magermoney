@@ -1,5 +1,6 @@
 {
   "spends": {
+    "waiting": "Waiting to send",
     "left": "Left in budgets",
     "until": "until {date}",
     "expired": "Ran out on {date}",

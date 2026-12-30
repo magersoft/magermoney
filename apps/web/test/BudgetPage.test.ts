@@ -2,6 +2,9 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils';
 import { QueryClient } from '@tanstack/vue-query';
+import { CREATE_SPEND_KEY } from '../src/modules/spends/offline';
+import { putSpend } from '../src/modules/spends/application/spend-lists';
+import { pendingId, rememberSentId } from '../src/shared/api/pending-ids';
 import BudgetPage from '../src/modules/plan/ui/BudgetPage.vue';
 import BudgetsSegment from '../src/modules/plan/ui/BudgetsSegment.vue';
 import LooseSpendsPage from '../src/modules/plan/ui/LooseSpendsPage.vue';
@@ -180,6 +183,49 @@ describe('BudgetPage', () => {
     expect(rows('spends-now')).toEqual([spendId(8), spendId(1)]);
     expect(rows('spends-past')).toEqual([old.id]);
     expect(said('budget-page')).toContain('Не удалось обновить');
+  });
+
+  it('counts the day price once through the handoff from the journal, with no edit before it', async () => {
+    const client = new QueryClient();
+    const key = spendId(975);
+    const input = spendDto(8, {
+      budgetId: OUT,
+      currency: 'USD',
+      amount: '2345.67',
+      note: 'tea 234567',
+      spentOn: '2026-12-30',
+    });
+    const saved = { ...input, budgetAmount: '1765.89' };
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => (finish = resolve));
+    const variables = { idempotencyKey: key, input, budgetAmount: '1765.89' };
+    const write = client
+      .getMutationCache()
+      .build<void, Error, typeof variables, unknown>(client, {
+        mutationKey: CREATE_SPEND_KEY,
+        mutationFn: () => wait,
+      })
+      .execute(variables);
+    try {
+      await open(OUT, {}, client);
+      expect(said('budget-left')).toContain('1 629,66');
+      expect(said('spend-waiting')).toContain('Ждёт отправки');
+      expect(at('spend-waiting').attributes('href')).toBeUndefined();
+      amountsSwitch(true);
+      await settled();
+      expect(leaks(document, ['234567', '176589', '162966'])).toEqual([]);
+      expect(said('spend-waiting')).not.toContain('tea');
+      amountsSwitch(false);
+      rememberSentId(client, pendingId(key), saved.id);
+      putSpend(client, saved);
+      await settled();
+      expect(has('spend-waiting')).toBe(false);
+      expect(said('budget-left')).toContain('1 629,66');
+      expect(rows('spends-now')).toContain(saved.id);
+    } finally {
+      finish();
+      await write;
+    }
   });
 
   it('says that there is no such Budget', async () => {
