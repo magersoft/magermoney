@@ -26,13 +26,17 @@ const isNear = (event: MouseEvent, { x, y }: Place) =>
  *
  * With `only` it is one way: just a tap with that aim is let go, whatever comes
  * right after it goes through.
+ *
+ * How far apart two taps are is asked twice, of the finger and of the page, and the
+ * shorter answer counts. On a busy page a quick second tap is heard late, and one made
+ * right after a late first one is on something nobody has seen yet.
  */
 export function doubleTapGuard(
   aim: (event: MouseEvent) => string | null | undefined,
   only?: string,
 ): (event: MouseEvent) => void {
-  let last = { aim: '', at: Number.NEGATIVE_INFINITY, x: 0, y: 0 };
-  const forget = () => (last.at = Number.NEGATIVE_INFINITY);
+  let last = { aim: '', at: Number.NEGATIVE_INFINITY, heard: Number.NEGATIVE_INFINITY, x: 0, y: 0 };
+  const forget = () => (last.at = last.heard = Number.NEGATIVE_INFINITY);
   const pressed = (event: PointerEvent) => {
     if (!isNear(event, last)) forget();
   };
@@ -47,13 +51,14 @@ export function doubleTapGuard(
   return (event) => {
     const now = aim(event);
     if (!now || event.detail === 0) return;
-    const at = performance.now();
+    const at = event.timeStamp;
+    const heard = performance.now();
     const stray =
       now !== last.aim &&
-      at - last.at < DOUBLE_TAP_MS &&
+      Math.min(at - last.at, heard - last.heard) < DOUBLE_TAP_MS &&
       isNear(event, last) &&
       (only === undefined || now === only);
-    last = { aim: stray ? last.aim : now, at, x: event.clientX, y: event.clientY };
+    last = { aim: stray ? last.aim : now, at, heard, x: event.clientX, y: event.clientY };
     if (!stray) return;
     event.preventDefault();
     event.stopPropagation();

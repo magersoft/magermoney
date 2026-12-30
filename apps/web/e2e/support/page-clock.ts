@@ -26,6 +26,14 @@ export const pageClock = (page: Page) =>
     let ahead = 0;
     performance.now = () => now() + ahead;
     Date.now = () => today() + ahead;
+    /* An event is read as it comes, so it is ahead by as much. */
+    const stamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp')!.get!;
+    Object.defineProperty(Event.prototype, 'timeStamp', {
+      configurable: true,
+      get() {
+        return stamp.call(this) + ahead;
+      },
+    });
 
     interface Timer {
       at: number;

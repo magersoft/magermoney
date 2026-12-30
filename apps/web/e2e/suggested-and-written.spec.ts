@@ -12,6 +12,8 @@ import { expectUncovered } from './support/uncovered';
  */
 
 const TODAY = new SystemClock().today();
+/** As in `shared/layout/double-tap.ts`: two taps further apart than this are two. */
+const DOUBLE_TAP_MS = 350;
 const field = (page: Page, id: string) => page.locator(`[data-testid="${id}"] input`);
 const pick = (page: Page, id: string) => page.locator(`[data-testid="${id}"] select`);
 const amountOf = (page: Page) => page.locator('[data-slot="quick-action-amount"] input');
@@ -575,13 +577,22 @@ test('a second tap on «Записать» with no connection does not open an e
   person,
   whileOffline,
 }) => {
+  test.slow();
   const ids = [await account(person, 'Alpha', 'USD'), await account(person, 'Beta', 'USD')];
   await page.setViewportSize({ width: 390, height: 844 });
   await enter(page, person);
+  /* When the last two taps were made, by the browser's own account. */
+  await page.evaluate(() => {
+    const taps: number[] = Object.assign(window, { taps: [] }).taps;
+    addEventListener('click', (e) => taps.push(e.timeStamp), true);
+  });
+  const apart = () =>
+    page.evaluate(() => {
+      const [one, two] = (window as unknown as { taps: number[] }).taps.slice(-2);
+      return two! - one!;
+    });
   await whileOffline(async () => {
-    await open(page, 'balance');
-    await KINDS[0]!.fill(page, ids);
-    await amountOf(page).fill('150');
+    const forms = page.locator('[data-testid$="-form"]');
     const plus = await page.getByTestId('quick-add').boundingBox();
     const [x, y] = [plus!.x + plus!.width / 2, plus!.y + plus!.height / 2];
     const on = (selector: string) =>
@@ -590,13 +601,28 @@ test('a second tap on «Записать» with no connection does not open an e
           Boolean(document.elementFromPoint(left as number, top as number)?.closest(`${wanted}`)),
         [x, y, selector] as const,
       );
-    /* The button of the sheet is where the «+» will be. */
-    await expect.poll(() => on('[data-slot="quick-action-confirm"]')).toBe(true);
-    await page.mouse.click(x, y);
-    await expect.poll(() => on('[data-testid="quick-add"]'), { intervals: [10] }).toBe(true);
-    await page.mouse.click(x, y);
+    const twice = async () => {
+      await open(page, 'balance');
+      await KINDS[0]!.fill(page, ids);
+      await amountOf(page).fill('150');
+      /* The button of the sheet is where the «+» will be. */
+      await expect.poll(() => on('[data-slot="quick-action-confirm"]')).toBe(true);
+      await page.mouse.click(x, y);
+      await expect.poll(() => on('[data-testid="quick-add"]'), { intervals: [10] }).toBe(true);
+      await page.mouse.click(x, y);
+      return apart();
+    };
+    /* A busy machine may take longer over it than a double tap lasts. Those were two taps,
+       and the second one opens a sheet rightly: it says nothing here, and the gesture is made again. */
+    let gap = await twice();
+    for (let more = 0; more < 9 && gap >= DOUBLE_TAP_MS; more++) {
+      await page.keyboard.press('Escape');
+      await expect(forms).toHaveCount(0);
+      gap = await twice();
+    }
+    expect(gap).toBeLessThan(DOUBLE_TAP_MS);
     await expect(toastOf(page)).toContainText('Сохранено на устройстве');
-    await expect(page.locator('[data-testid$="-form"]')).toHaveCount(0);
+    await expect(forms).toHaveCount(0);
     /* Pressed on purpose it opens. */
     await page.waitForTimeout(400);
     await page.mouse.click(x, y);

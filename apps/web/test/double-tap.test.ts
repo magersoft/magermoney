@@ -40,6 +40,40 @@ it('lets go a tap on what has come under the finger, and the third one of them',
   ).toEqual(['a', 'a', 'b']);
 });
 
+/** A tap that waited `late` ms for its handler while the page was busy. */
+function tapped(guard: (event: MouseEvent) => void, at: number, late: number): boolean {
+  now = at + late;
+  const event = new MouseEvent('click', { cancelable: true, detail: 1 });
+  Object.defineProperty(event, 'timeStamp', { value: at });
+  guard(event);
+  return !event.defaultPrevented;
+}
+
+describe('on a page too busy to answer at once', () => {
+  const guarding = () => {
+    let taps = 0;
+    return doubleTapGuard(() => (taps++ === 0 ? 'a' : 'b'));
+  };
+
+  it('two quick taps are one gesture though the second was heard late', () => {
+    const guard = guarding();
+    expect(tapped(guard, 1000, 0)).toBe(true);
+    expect(tapped(guard, 1300, 100)).toBe(false);
+  });
+
+  it('a tap that comes just after the first was heard is on what nobody has seen yet', () => {
+    const guard = guarding();
+    expect(tapped(guard, 1000, 200)).toBe(true);
+    expect(tapped(guard, 1400, 0)).toBe(false);
+  });
+
+  it('one that is later by both is meant', () => {
+    const guard = guarding();
+    expect(tapped(guard, 1000, 100)).toBe(true);
+    expect(tapped(guard, 1450, 100)).toBe(true);
+  });
+});
+
 describe('what is not one gesture', () => {
   const tapAt = (guard: (event: MouseEvent) => void, x: number, press = true) => {
     if (press) window.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: 20 }));
