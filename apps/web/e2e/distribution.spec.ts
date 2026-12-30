@@ -380,6 +380,7 @@ test('a budget without a rate cannot take part, the remaining rows still split e
   await expect(page.getByRole('textbox', { name: /Поездки/ })).toBeDisabled();
   await field(page).fill('80');
   const second = page.getByRole('button', { name: /Рестораны/ });
+  await expect(second).toContainText('Остальное');
   await second.press('Space');
   const said = page.getByTestId('distribution-said');
   await expect(said).toHaveAttribute('aria-live', 'polite');

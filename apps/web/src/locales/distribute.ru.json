@@ -31,7 +31,7 @@
     "undoFailed": "Не удалось отменить запись остатка.",
     "checked": "{budget}, {amount}. Не из бюджетов {rest}.",
     "all": "Всё",
-    "restTo": "Остаток",
+    "restTo": "Остальное",
     "clear": "Убрать",
     "picked": "{budget}, {amount}."
   }
