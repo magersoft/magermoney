@@ -372,7 +372,7 @@ describe('how a write ended after its form was let go of', () => {
   it('says of a record its list does not have yet that it is saved, and once', async () => {
     const read = vi.spyOn(qc, 'invalidateQueries');
     inScope(useWriteWords);
-    tellLate({ kind: 'budget', unlisted: true });
+    tellLate({ kind: 'budget', unlisted: ref(true) });
     await nextTick();
     expect(words()).toEqual(['Бюджет: запись сохранена', why.unlisted]);
     /* The list is being asked for already, or has just refused. */
@@ -381,6 +381,48 @@ describe('how a write ended after its form was let go of', () => {
     tellLate({ kind: 'budget' });
     await nextTick();
     expect(words(toast.mock.calls.length - 1)).toEqual(['Бюджет: запись сохранена', why.unlisted]);
+  });
+
+  it('takes back what it says of a list once that list is read, and of nothing else', async () => {
+    toast.mockReturnValueOnce('first').mockReturnValueOnce('second').mockReturnValueOnce('third');
+    inScope(useWriteWords);
+    const unlisted = ref(true);
+    tellLate({ kind: 'budget', unlisted });
+    await nextTick();
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    unlisted.value = false;
+    await nextTick();
+    expect(toast.dismiss.mock.calls).toEqual([['first']]);
+
+    /* Told together with a refusal, which stays in sight. */
+    const other = ref(true);
+    tellLate({ kind: 'goal', unlisted: other });
+    tellLate({ kind: 'asset', failure: no(500) });
+    await nextTick();
+    expect(words(1)[1]).toContain('Цель: запись сохранена');
+    toast.dismiss.mockClear();
+    other.value = false;
+    await nextTick();
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    expect(words(1)).toEqual(['Актив: изменения не сохранены', why.failed]);
+    /* What comes next is added to what is left. */
+    tellLate({ kind: 'account' });
+    await nextTick();
+    expect(words(2)[1]).not.toContain('Цель');
+    expect(words(2)[1]).toContain('Актив: изменения не сохранены');
+  });
+
+  it('says nothing behind the lock of a list that has been read by the time it opens', async () => {
+    closed.value = true;
+    inScope(useWriteWords);
+    const unlisted = ref(true);
+    tellLate({ kind: 'budget', unlisted });
+    await nextTick();
+    unlisted.value = false;
+    closed.value = false;
+    await nextTick();
+    expect(toast).not.toHaveBeenCalled();
+    expect(lateAnswers.value).toEqual([]);
   });
 
   it('names the closed month an inflow has gone into, for its result is another one now', async () => {

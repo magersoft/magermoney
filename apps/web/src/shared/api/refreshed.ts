@@ -1,4 +1,5 @@
-import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/vue-query';
+import { shallowRef, type Ref } from 'vue';
+import { hashKey, onlineManager, type QueryClient, type QueryKey } from '@tanstack/vue-query';
 import { kindOf, tellsUnlisted } from './late-answers';
 import { isReplayed } from './replayed';
 import { afterWaiting, LET_GO_AFTER } from './write-time';
@@ -85,7 +86,7 @@ export async function reread(
     const own = answered[0]!;
     const tell = tellsUnlisted(kindOf(`/${own.join('/')}`));
     await readFirst(client, [...answered, ...unknown]);
-    if (!isRead(client, own)) tell();
+    if (!isRead(client, own)) tell(untilRead(client, own));
     return;
   }
   void refreshed(client, ...answered);
@@ -118,3 +119,21 @@ const isRead = (client: QueryClient, queryKey: QueryKey): boolean =>
     .getQueryCache()
     .findAll({ queryKey, exact: true })
     .every(({ state }) => state.status === 'success' && !state.isInvalidated);
+
+/**
+ * True until the server has answered with the list, whoever asks for it. What a write puts
+ * into it meanwhile (`manual`) is no such answer. A list that is thrown away is not waited for.
+ */
+function untilRead(client: QueryClient, queryKey: QueryKey): Readonly<Ref<boolean>> {
+  const unread = shallowRef(true);
+  const hash = hashKey(queryKey);
+  const stop = client.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash !== hash) return;
+    const read =
+      event.type === 'updated' && event.action.type === 'success' && !event.action.manual;
+    if (!read && event.type !== 'removed') return;
+    stop();
+    unread.value = false;
+  });
+  return unread;
+}

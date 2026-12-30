@@ -65,7 +65,9 @@ export function useReadRegion(options: {
   failed?: () => boolean;
   /**
    * For the screen of one record: whether the list has it. One it lacks may have been
-   * written since, so «no such record» is said only by a list that has been read.
+   * written since, here or on another device, so «no such record» is said only by a list
+   * that is not being asked for again. Once that has been read it is final: a later reading
+   * behind the screen does not take it back.
    */
   has?: () => boolean;
 }) {
@@ -73,6 +75,7 @@ export function useReadRegion(options: {
   const cache = client.getQueryCache();
   const connection = connectionOf(client);
   const version = shallowRef(0);
+  const opened = Date.now();
   onScopeDispose(
     cache.subscribe(() => {
       version.value += 1;
@@ -93,10 +96,16 @@ export function useReadRegion(options: {
     void version.value;
     return cache.findAll(filters());
   });
+  /** Read before this screen was opened, too long ago, and asked for again. */
+  const outdated = (q: Query) =>
+    q.state.fetchStatus !== 'idle' && q.state.dataUpdatedAt < opened && q.isStale();
   /** What there is to say of a record that the lists here lack: nothing, while they are old. */
   const lacking = (queries: readonly Query[]): ScreenState | undefined => {
-    const old = queries.filter((q) => q.state.isInvalidated || q.state.status === 'error');
-    if (options.has?.() !== false || old.length === 0) return undefined;
+    if (options.has?.() !== false) return undefined;
+    const old = queries.filter(
+      (q) => q.state.isInvalidated || q.state.status === 'error' || outdated(q),
+    );
+    if (old.length === 0) return undefined;
     if (old.some((q) => q.state.fetchStatus === 'paused' || isLate(client, q))) return 'offline';
     if (old.some((q) => q.state.fetchStatus === 'fetching')) return 'loading';
     return old.some((q) => q.state.error && !isNetworkFailure(q.state.error))

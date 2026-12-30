@@ -1,4 +1,4 @@
-import { onScopeDispose, watch } from 'vue';
+import { onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQueryClient } from '@tanstack/vue-query';
 import { untilNextSheet, useToast } from '@magermoney/ui';
@@ -100,10 +100,10 @@ export function useWriteWords(): void {
 
   /** The notice in sight, and what it tells: the next answer is added to it. */
   let id: string | number | undefined;
-  let told: readonly LateAnswer[] = [];
+  const told = shallowRef<readonly LateAnswer[]>([]);
   const over = () => {
     id = undefined;
-    told = [];
+    told.value = [];
   };
   /* It names what one person has been writing. */
   onScopeDispose(() => void (id !== undefined && toast.dismiss(id)));
@@ -123,6 +123,9 @@ export function useWriteWords(): void {
     wordsOf(one).title === 'write.saved' &&
     all.some((other) => other.unlisted && other.kind === one.kind);
 
+  /* The list that was promised is here, and the record in it if there still is one. */
+  const listed = (one: LateAnswer) => one.unlisted?.value === false;
+
   /* What the reason is depends on the mask, so it is asked for where it is drawn. */
   const title = (one: LateAnswer) => t(wordsOf(one).title, { what: t(`write.kind.${one.kind}`) });
   const why = (one: LateAnswer) => {
@@ -133,40 +136,63 @@ export function useWriteWords(): void {
     return t(key, { month: month ?? '' });
   };
 
+  /** Where all it tells is done, the next sheet takes it away. */
+  const passes = () => {
+    if (told.value.every((one) => one.failure === undefined && !one.overtook && !one.unlisted))
+      untilNextSheet(id!);
+  };
+
   watch(
     () => (closed.value ? [] : lateAnswers.value),
-    (now) => {
-      if (now.length === 0) return;
+    (came) => {
+      if (came.length === 0) return;
       lateAnswers.value = [];
+      const now = came.filter((one) => !listed(one));
+      if (now.length === 0) return;
       if (!now.every((one) => one.unlisted)) void qc.invalidateQueries();
-      const all = [...told.filter((one) => !outdated(one, now)), ...now].filter(
+      const all = [...told.value.filter((one) => !outdated(one, now)), ...now].filter(
         (one, i, both) => !again(one, i, both) && !twice(one, both),
       );
       if (id !== undefined) toast.dismiss(id);
-      told = all;
-      const [only] = all;
-      const mine =
-        all.length === 1 && only
-          ? toast(() => title(only), {
-              duration: TO_READ,
-              ...(why(only) ? { description: () => why(only) } : {}),
-              onDismiss: end,
-              onAutoClose: end,
-            })
-          : toast(() => t('write.many'), {
-              duration: TO_READ * Math.min(all.length, 4),
+      told.value = all;
+      /* Drawn from what is still to be told: a list may be read while the notice is in sight. */
+      const left = () => {
+        const some = all.filter((one) => !listed(one));
+        return some.length ? some : all;
+      };
+      const mine = toast(() => (left().length === 1 ? title(left()[0]!) : t('write.many')), {
+        duration: TO_READ * Math.min(all.length, 4),
+        ...(all.length > 1 || why(all[0]!)
+          ? {
               description: () =>
-                all.map((one) => [title(one), why(one)].filter(Boolean).join('. ')).join('\n'),
-              onDismiss: end,
-              onAutoClose: end,
-            });
+                left().length === 1
+                  ? why(left()[0]!)
+                  : left()
+                      .map((one) => [title(one), why(one)].filter(Boolean).join('. '))
+                      .join('\n'),
+            }
+          : {}),
+        onDismiss: end,
+        onAutoClose: end,
+      });
       function end() {
         if (id === mine) over();
       }
       id = mine;
-      if (all.every((one) => one.failure === undefined && !one.overtook && !one.unlisted))
-        untilNextSheet(mine);
+      passes();
     },
     { immediate: true },
+  );
+
+  watch(
+    () => told.value.some(listed),
+    (some) => {
+      if (!some) return;
+      told.value = told.value.filter((one) => !listed(one));
+      if (id === undefined) return;
+      if (told.value.length) return passes();
+      toast.dismiss(id);
+      over();
+    },
   );
 }

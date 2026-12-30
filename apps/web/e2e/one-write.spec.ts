@@ -186,8 +186,11 @@ test('a repeat is in no list and in no total while the list cannot be read', asy
   await expect(page.getByTestId('budgets-total')).toHaveText(total);
   await expect(page.locator('main')).toContainText('Other');
   await expect(page.locator('main')).not.toContainText('Before');
-  /* The server is back, and there is no such record. */
+  /* The server is back, and there is no such record. The list is what was promised. */
   broken = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Бюджет: запись сохранена')).toHaveCount(0, { timeout: 3000 });
+  await expect(page.locator('main')).not.toContainText('Before');
   await page.reload();
   await expect(page.locator('main')).toContainText('Other');
   await expect(page.locator('main')).not.toContainText('Before');
@@ -221,7 +224,41 @@ test('a saved record whose list is silent is told as saved, and never as not ans
   await lists.free();
   await expect(page.locator('main')).toContainText('Before');
   await expect(page.getByTestId('budgets-total')).not.toHaveText(total);
+  /* It has promised the list, and the list is here. By itself it would stay ten seconds. */
+  await expect(page.getByText('Бюджет: запись сохранена')).toHaveCount(0, { timeout: 3000 });
   expect(post.tries()).toBe(2);
+});
+
+test('a record made elsewhere is not told as deleted while an old list is read again', async ({
+  page,
+  person,
+  environment,
+}) => {
+  const source = (name: string) =>
+    person.api('POST', '/income-sources', {
+      name,
+      grossAmount: '600',
+      currency: 'USD',
+      payDays: [12],
+      activeFrom: '2026-01-01',
+    });
+  await source('First');
+  await enter(page, person, '/plan?tab=income');
+  await expect(page.locator('main')).toContainText('First');
+  /* The list goes to the device, and two minutes pass. */
+  await page.waitForTimeout(2500);
+  const { id } = (await (await source('Current')).json()) as { id: string };
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 120_000;
+  });
+  const lists = await hold(page, `${environment.api}/income-sources`, 'GET');
+  await page.goto(`/plan/income/${id}`);
+  await expect.poll(() => lists.waiting()).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('Источник не найден')).toHaveCount(0);
+  await lists.free();
+  await expect(page.locator('main')).toContainText('Current');
 });
 
 test('a list that was asked for before the record was made does not hide it', async ({

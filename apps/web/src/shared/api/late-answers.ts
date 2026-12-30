@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import { onAccountChange } from '@/shared/cache/client-caches';
 
 /** What was being written, as the person calls it: `write.kind` has the words. */
@@ -48,8 +48,8 @@ export interface LateAnswer {
   deletes?: boolean;
   /** It is written, but newer values were sent since, and it may lie over them. */
   overtook?: boolean;
-  /** It is saved, and its list could not be read since: nobody here can show it yet. */
-  unlisted?: boolean;
+  /** It is saved, and its list could not be read since: nobody here can show it, until this turns false. */
+  unlisted?: Readonly<Ref<boolean>>;
   /** The address of what was written over, for one record to be told of once. Never shown. */
   record?: string;
   /** It is written into a month that was closed, and has changed its result: `YYYY-MM`. */
@@ -80,10 +80,10 @@ export function tellsLate(kind: WriteKind, deletes = false): (failure?: unknown)
 }
 
 /** The same for a record that is saved and that its list does not show yet (`reread`). */
-export function tellsUnlisted(kind: WriteKind): () => void {
+export function tellsUnlisted(kind: WriteKind): (unlisted: Readonly<Ref<boolean>>) => void {
   const from = account;
-  return () => {
-    if (from === account) tellLate({ kind, unlisted: true });
+  return (unlisted) => {
+    if (from === account) tellLate({ kind, unlisted });
   };
 }
 

@@ -248,6 +248,8 @@ async function over(
   await flushPromises();
   return {
     before,
+    client,
+    key,
     reads,
     done,
     state: () => observer.getCurrentResult(),
@@ -288,7 +290,8 @@ describe('the answer to a repeated create', () => {
       expect(done).toHaveBeenCalledOnce();
       expect(list()).toEqual([other]);
       expect(state().isStale).toBe(true);
-      expect(lateAnswers.value).toEqual([{ kind: kind.late, unlisted: true }]);
+      expect(lateAnswers.value).toEqual([{ kind: kind.late, unlisted: expect.anything() }]);
+      expect(lateAnswers.value[0]!.unlisted!.value).toBe(true);
     },
   );
 
@@ -302,10 +305,33 @@ describe('the answer to a repeated create', () => {
     expect(done).toHaveBeenCalledOnce();
     expect(list()).toEqual([]);
     expect(lateAnswers.value).toHaveLength(1);
+    const { unlisted } = lateAnswers.value[0]!;
+    expect(unlisted!.value).toBe(true);
     const after = { id: ID, name: 'After' };
     reads.at(-1)!.answer([after]);
     await flushPromises();
     expect(list()).toEqual([after]);
+    expect(unlisted!.value).toBe(false);
+  });
+
+  it('is unlisted until the list itself is read, and not when something is put into it', async () => {
+    const { reads, client, key } = await over(KINDS[0]!, { replayed: true, list: [] });
+    reads.at(-1)!.fail();
+    await flushPromises();
+    const { unlisted } = lateAnswers.value[0]!;
+    /* Another record is written, and its answer goes into the list. */
+    client.setQueryData(key, [{ id: OTHER }]);
+    expect(unlisted!.value).toBe(true);
+    void client.invalidateQueries({ queryKey: key });
+    await flushPromises();
+    reads.at(-1)!.fail();
+    await flushPromises();
+    expect(unlisted!.value).toBe(true);
+    void client.refetchQueries({ queryKey: key });
+    await flushPromises();
+    reads.at(-1)!.answer([{ id: OTHER }, { id: ID }]);
+    await flushPromises();
+    expect(unlisted!.value).toBe(false);
   });
 
   it('says nothing more once the list has been read, without the record as well', async () => {

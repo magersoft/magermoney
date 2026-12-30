@@ -74,4 +74,54 @@ describe('the screen of a record that its list lacks', () => {
     await flushPromises();
     expect(wrapper.text()).toContain(words);
   });
+
+  /** The list was read a while ago, and is asked for again as the screen opens. */
+  async function overOld([, page, at, path, key]: (typeof SCREENS)[number]) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 1 } } });
+    qc.setQueryData(key, [], { updatedAt: Date.now() - 120_000 });
+    const reads: ((answer: Response) => void)[] = [];
+    const fetch = apiOf((to) =>
+      to === path ? new Promise<Response>((done) => reads.push(done)) : undefined,
+    );
+    ({ wrapper } = (await mountAt(page, at, fetch, {}, true, qc)) as never);
+    await flushPromises();
+    const answer = async (response: Response) => {
+      expect(reads.length).toBeGreaterThan(0);
+      for (const done of reads.splice(0)) done(response.clone());
+      await flushPromises();
+    };
+    return { qc, reads, answer };
+  }
+
+  it.each(SCREENS)('waits for an old list to be read again: %s', async (...screen) => {
+    const [, , , , key, words] = screen;
+    const { qc, reads, answer } = await overOld(screen);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(wrapper.text()).not.toContain(words);
+
+    await answer(json([]));
+    expect(wrapper.text()).toContain(words);
+    /* It has been read since the screen was opened: reading it once more takes nothing back. */
+    await new Promise((later) => setTimeout(later, 5));
+    void qc.refetchQueries({ queryKey: key, exact: true });
+    await flushPromises();
+    expect(reads.length).toBeGreaterThan(0);
+    expect(wrapper.text()).toContain(words);
+  });
+
+  it.each(SCREENS)('says that an old list could not be read again: %s', async (...screen) => {
+    const { answer } = await overOld(screen);
+    await answer(json({ code: 'internal', message: 'no' }, 500));
+    expect(wrapper.text()).not.toContain(screen[5]);
+    expect(wrapper.text()).toContain(ru.readState.retry);
+  });
+
+  it.each(SCREENS)(
+    'says that there is no connection to read an old list: %s',
+    async (...screen) => {
+      onlineManager.setOnline(false);
+      await overOld(screen);
+      expect(wrapper.text()).not.toContain(screen[5]);
+    },
+  );
 });
