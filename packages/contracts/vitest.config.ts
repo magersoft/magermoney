@@ -6,6 +6,7 @@ const include = ['test/**/*.test.ts'];
 /** The API reads the schemas with `@hono/zod-openapi`, the web build without it: both check alike. */
 export default defineConfig({
   test: {
+    fsModuleCachePath: fileURLToPath(new URL('./node_modules/.vitest-cache', import.meta.url)),
     projects: [
       { test: { name: 'api', include } },
       {

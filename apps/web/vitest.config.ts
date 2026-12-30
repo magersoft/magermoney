@@ -16,6 +16,7 @@ export default defineConfig({
     },
   },
   test: {
+    fsModuleCachePath: fileURLToPath(new URL('./node_modules/.vitest-cache', import.meta.url)),
     environment: 'happy-dom',
     // Several runs share one machine. `--maxWorkers` still has the last word.
     maxWorkers: Math.max(1, Math.min(8, availableParallelism() - 1)),
