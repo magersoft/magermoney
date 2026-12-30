@@ -55,5 +55,5 @@ export const standingOf = (
   ...account,
   balance: journal[0]?.amount ?? null,
   balanceRecordedAt: journal[0]?.recordedAt ?? null,
-  balanceDeclaredAt: journal.find((e) => e.origin === 'manual')?.recordedAt ?? null,
+  balanceDeclaredAt: journal.find((e) => e.origin === 'manual' && !e.bySpend)?.recordedAt ?? null,
 });

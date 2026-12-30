@@ -157,12 +157,15 @@ describe('the day a balance was written down', () => {
     expect(day(qc)).toEqual([recordedAt, recordedAt]);
   });
 
-  it('falls back past a transfer to the balance written before it', async () => {
+  it.each([
+    { by: 'a transfer', over: { origin: 'transfer', transferId: TRANSFER_ID } as const },
+    { by: 'a Spend', over: { bySpend: true, spendId: TRANSFER_ID } as const },
+  ])('falls back past the entry of $by to the balance written before it', async ({ over }) => {
     const { qc, run } = start({ balanceDeclaredAt: MOVED });
     const between = '2026-09-05T00:00:00.000Z';
     qc.setQueryData(balancesKey(A), [
       journal[0]!,
-      { ...entry(TRANSFER_ID, '110', between), origin: 'transfer', transferId: TRANSFER_ID },
+      { ...entry(TRANSFER_ID, '110', between), ...over },
       journal[1]!,
     ]);
     void run(DELETE_BALANCE_KEY, { ownerId: OWNER, accountId: A, entryId: NEWEST });

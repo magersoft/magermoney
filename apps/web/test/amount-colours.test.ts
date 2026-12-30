@@ -207,8 +207,8 @@ const SCREENS: Record<string, () => Promise<unknown>> = {
   'Home with fresh balances': () => {
     const fresh = '2026-12-15T08:00:00.000Z';
     return open(DashboardPage, '/', undefined, undefined, [
-      acc(ACC_USD, 'USD', { balance: '8900', balanceRecordedAt: fresh }),
-      acc(ACC_EUR, 'EUR', { balance: '1000', balanceRecordedAt: fresh }),
+      acc(ACC_USD, 'USD', { balance: '8900', hasSpends: false, balanceRecordedAt: fresh }),
+      acc(ACC_EUR, 'EUR', { balance: '1000', hasSpends: false, balanceRecordedAt: fresh }),
     ]);
   },
   'a day of the calendar': async () => {

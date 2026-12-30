@@ -155,6 +155,20 @@ const NOT_ENTERED = new Set([
   'quote',
   'source',
   'date',
+  // What the Spends of an account, a balance or a budget come to, and what one took (ADR 0040).
+  'hasSpends',
+  'spends',
+  'current',
+  'stated',
+  'bySpend',
+  'spendId',
+  'spent',
+  'fell',
+  'way',
+  'accountAmount',
+  'budgetAmount',
+  'knownAt',
+  'updatedAt',
 ]);
 const AMOUNTS = ['amount', 'targetAmount', 'monthlyLimit', 'grossAmount', 'purchasePrice', 'value'];
 

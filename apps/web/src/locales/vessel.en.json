@@ -56,6 +56,7 @@
         "moreMoney": "The accounts hold more than was recorded. An inflow may be missing.",
         "noRate": "No rate for {codes}, so the amount spent is unknown",
         "notLoaded": "Not everything loaded, so the amount spent is unknown",
+        "spendsNotLoaded": "Spends didn’t load, so the amount spent is unknown",
         "inflowRecorded": "Pay day has passed with nothing received for it: {names}. A similar inflow is recorded on another date, so check it.",
         "moreRecorded": "The accounts hold more than was recorded. An inflow may have the wrong date.",
         "inflowUnsaved": "The inflow is recorded but not saved yet. Once it is, you’ll see how much was spent.",

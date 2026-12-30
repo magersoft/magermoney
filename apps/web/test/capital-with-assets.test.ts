@@ -64,6 +64,7 @@ const input = (assets: Asset[]) => ({
   budgets: [],
   inflows: [],
   transfers: [],
+  spends: [],
   snapshots: [],
   table,
   registry: reg,

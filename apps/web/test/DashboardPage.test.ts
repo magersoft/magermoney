@@ -2,6 +2,7 @@ import { leaks } from '@magermoney/ui/test/leaks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query';
+import { nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -15,6 +16,8 @@ import { API_KEY, OWNER_KEY } from '../src/shared/api/use-api.js';
 import { resetDisplayCurrency } from '../src/modules/rates/application/use-display-currency.js';
 import { keepToday } from '../src/shared/dates/today.js';
 import { UNSAVED_KEY } from '../src/shared/api/unsaved-writes.js';
+import { pendingId, rememberSentId } from '../src/shared/api/pending-ids.js';
+import { CREATE_SPEND_KEY } from '../src/modules/spends/offline.js';
 import { useSessionStore } from '../src/modules/auth/infrastructure/session-store.js';
 import * as dashboard from '../src/modules/dashboard/application/build-dashboard.js';
 import type { DashboardInput } from '../src/modules/dashboard/application/build-dashboard.js';
@@ -93,6 +96,7 @@ const account = {
   goalId: null,
   balance: '800',
   balanceRecordedAt: '2026-09-17T08:00:00.000Z',
+  hasSpends: false,
 };
 const sourceDto = {
   id: SRC,
@@ -216,6 +220,8 @@ function mountPage(
     budgets?: unknown[];
     transfers?: unknown[];
     journal?: unknown[];
+    /** The pages of `/spends`, by the cursor each is asked for with; the first by none. */
+    spends?: Record<string, { items: unknown[]; next: string | null }>;
   },
   failsOn?: string,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -242,6 +248,10 @@ function mountPage(
     if (path === '/assets') return json(data.assets ?? []);
     if (path === '/snapshots') return json(data.snapshots ?? []);
     if (path.startsWith('/transfers')) return json(data.transfers ?? []);
+    if (path.startsWith('/spends')) {
+      const before = new URLSearchParams(path.split('?')[1]).get('before') ?? '';
+      return data.spends ? json(data.spends[before]) : new Response('{}', { status: 404 });
+    }
     return json([]); // expense-categories
   });
   const blank = { template: '<div />' };
@@ -911,6 +921,246 @@ describe('DashboardPage', () => {
     });
   });
 
+  describe('the vessel and the recorded Spends', () => {
+    const vessel = (w: ReturnType<typeof mountPage>) => w.get('[data-testid="dash-vessel"]');
+    const reason = (w: ReturnType<typeof mountPage>) => vessel(w).attributes('data-reason');
+    const free = (w: ReturnType<typeof mountPage>) => at(w, 'vessel-headline');
+    const asked = () => paths.filter((p) => p.startsWith('/spends'));
+    const id = (n: number) => `30303030-3030-4303-8303-${String(n).padStart(12, '0')}`;
+    const spend = (n: number, amount: string, over: object = {}) => ({
+      id: id(n),
+      version: '1',
+      accountId: ACCOUNT,
+      way: 'counted',
+      amount,
+      currency: 'USD',
+      accountAmount: amount,
+      budgetId: null,
+      budgetAmount: null,
+      spentOn: '2026-09-16',
+      note: null,
+      createdAt: '2026-09-16T09:00:00.123456Z',
+      knownAt: '2026-09-16T09:00:00.123456Z',
+      updatedAt: '2026-09-16T09:00:00.123456Z',
+      ...over,
+    });
+    /*
+     * 2000 at the close and 1500 now; 500 of rent was due on the 15th and 1000 are for
+     * groceries. The 500 that have gone may be the rent, and then 1000 are free. Where
+     * they are known to be groceries the rent is still to go, and 500 are.
+     */
+    const card = { ...account, balance: '1500', hasSpends: true };
+    const bought = {
+      ...month,
+      accounts: [card],
+      expenses: [{ ...rent, billingDay: 15 }],
+      budgets: [{ ...groceries, monthlyLimit: '1000' }],
+      snapshots: [
+        { ...augustClosed, balances: [{ accountId: ACCOUNT, amount: '2000', currency: 'USD' }] },
+      ],
+    };
+    const pages = {
+      '': { items: [spend(1, '300')], next: 'one more' },
+      'one more': { items: [spend(1, '300'), spend(2, '150')], next: 'last' },
+      last: { items: [spend(3, '50')], next: null },
+    };
+    beforeEach(() => void (paths.length = 0));
+
+    it('asks for none where no account has any, and Home is as it was', async () => {
+      const none = { ...bought, accounts: [{ ...card, hasSpends: false }] };
+      const w = await open(none);
+      expect(asked()).toEqual([]);
+      expect(free(w)).toContain('1 000,00');
+    });
+
+    it('reads all the pages, and counts one that is on two of them once', async () => {
+      const w = mountPage({ ...bought, spends: pages });
+      await settle();
+      expect(asked().map((p) => new URLSearchParams(p.split('?')[1]).get('before'))).toEqual([
+        null,
+        'one more',
+        'last',
+      ]);
+      expect(asked()[0]).toContain('from=2026-08-01&knownAfter=2026-07-31T00%3A00%3A00.000Z');
+      expect(free(w)).toContain('500,00');
+      expect(at(w, 'vessel-gone')).toContain('500');
+    });
+
+    it('shows no number until the last page is here', async () => {
+      inFlight = (path) => path.includes('before=last');
+      const w = mountPage({ ...bought, spends: pages });
+      await settle();
+      expect(asked()).toHaveLength(3);
+      expect(w.find('[data-testid="dash-vessel"]').exists()).toBe(false);
+    });
+
+    it.each([
+      '/spends?',
+      '/spends?from=2026-08-01&knownAfter=2026-07-31T00%3A00%3A00.000Z&limit=200&before=last',
+    ])('says that they did not load, and asks again from the first page: %s', async (path) => {
+      const w = mountPage({ ...bought, spends: pages }, path);
+      await settle();
+      expect(reason(w)).toBe('spends-not-loaded');
+      expect(at(w, 'vessel-state')).toBe('План, без факта');
+      expect(at(w, 'vessel-as-of')).toBe('Траты не загрузились, поэтому неизвестно, сколько ушло');
+      expect(at(w, 'vessel-action')).toBe('Повторить');
+      failing = undefined;
+      await w.get('[data-testid="vessel-action"]').trigger('click');
+      await settle();
+      expect(free(w)).toContain('500,00');
+    });
+
+    it('says so without a connection too, and the number comes with it', async () => {
+      const client = appClient();
+      const w = mountPage({ ...bought, spends: pages }, undefined, client);
+      unreachable = (path) => path.startsWith('/spends');
+      await settle();
+      onlineManager.setOnline(false);
+      await settle();
+      expect(reason(w)).toBe('spends-not-loaded');
+      unreachable = () => false;
+      onlineManager.setOnline(true);
+      await settle();
+      if (reason(w)) {
+        await w.get('[data-testid="vessel-action"]').trigger('click');
+        await settle();
+      }
+      expect(free(w)).toContain('500,00');
+    });
+
+    it('leaves the number alone while the first one of another device is on its way', async () => {
+      const client = appClient();
+      const data = { ...bought, accounts: [{ ...card, hasSpends: false }], spends: pages };
+      const w = mountPage(data, undefined, client);
+      await settle();
+      expect(free(w)).toContain('1 000,00');
+      inFlight = (path) => path.startsWith('/spends');
+      data.accounts = [{ ...card, balance: '1400', hasSpends: true }];
+      await client.refetchQueries({ queryKey: ['accounts'], exact: true });
+      await settle();
+      expect(asked()).toHaveLength(1);
+      expect(free(w)).toContain('1 000,00');
+      inFlight = () => false;
+      await client.cancelQueries({ queryKey: ['accounts', 'spends'] });
+      await client.refetchQueries({ queryKey: ['accounts', 'spends'] });
+      await settle();
+      /* 600 gone, 500 of them for groceries: 100 may be of the rent, and 400 of it are ahead. */
+      expect(free(w)).toContain('500,00');
+      expect(at(w, 'vessel-gone')).toContain('600');
+    });
+
+    it('reads them again with the balances, for either may be news of the other', async () => {
+      const client = appClient();
+      const w = mountPage({ ...bought, spends: pages }, undefined, client);
+      await settle();
+      expect(free(w)).toContain('500,00');
+      paths.length = 0;
+      await client.invalidateQueries({ queryKey: ['accounts'] });
+      expect(asked()).toHaveLength(3);
+    });
+
+    it('takes a server of before the Spends for one without any', async () => {
+      const old = { ...card, hasSpends: undefined };
+      const w = await open({ ...bought, accounts: [old] });
+      await settle();
+      expect(asked()).toHaveLength(1);
+      expect(reason(w)).toBeUndefined();
+      expect(free(w)).toContain('1 000,00');
+    });
+
+    it('keeps a reason that has nothing to do with them', async () => {
+      const w = mountPage({ ...bought, snapshots: [], spends: pages }, '/spends');
+      await settle();
+      expect(reason(w)).toBe('no-close');
+    });
+
+    it('is one page with the amounts hidden, whatever they would tell', async () => {
+      const hidden = amountsSwitch(true);
+      stillClock();
+      const seen = [];
+      for (const balance of ['1500', '1400', '9000']) {
+        const w = mountPage({ ...bought, accounts: [{ ...card, balance }] }, '/spends');
+        await settle();
+        expect(reason(w)).toBe('spends-not-loaded');
+        seen.push(vessel(w).html());
+        w.unmount();
+      }
+      expect(new Set(seen).size).toBe(1);
+      hidden.value = false;
+    });
+
+    describe('one that waits in the queue', () => {
+      /** Made as the sheet will make it: in the journal's queue, and off the account at once. */
+      const wait = (client: QueryClient, amount: string, sent?: Promise<string>) => {
+        const key = `key-${amount}`;
+        const mutation = client.getMutationCache().build(client, {
+          mutationKey: [...CREATE_SPEND_KEY],
+          networkMode: 'online',
+          scope: { id: 'journal' },
+          mutationFn: async () => {
+            rememberSentId(client, pendingId(key), (await sent)!);
+          },
+          onSettled: () => client.invalidateQueries({ queryKey: ['accounts'] }),
+        });
+        return mutation.execute({
+          ownerId: profile.id,
+          idempotencyKey: key,
+          input: {
+            way: 'debit',
+            accountId: ACCOUNT,
+            amount,
+            currency: 'USD',
+            spentOn: '2026-09-17',
+            seen: { current: null, stated: null },
+          },
+        });
+      };
+
+      it('is counted at once, before any is on the server', async () => {
+        const client = appClient();
+        const none = { ...bought, accounts: [{ ...card, hasSpends: false }] };
+        const w = mountPage(none, undefined, client);
+        await settle();
+        expect(free(w)).toContain('1 000,00');
+        onlineManager.setOnline(false);
+        void wait(client, '500');
+        await settle();
+        expect(asked()).toEqual([]);
+        expect(free(w)).toContain('500,00');
+      });
+
+      it('joins the ones on the server, and is not counted twice as it lands there', async () => {
+        const client = appClient();
+        const items = [spend(1, '300')];
+        const data = { ...bought, spends: { '': { items, next: null } } };
+        const w = mountPage(data, undefined, client);
+        await settle();
+        /* 300 of the 500 are known: the other 200 may be of the rent, and 300 of it are ahead. */
+        expect(free(w)).toContain('700,00');
+        onlineManager.setOnline(false);
+        let answer!: (id: string) => void;
+        const landed = wait(client, '100', new Promise((r) => (answer = r)));
+        client.setQueryData(['accounts'], [{ ...card, balance: '1400' }]);
+        await settle();
+        expect(free(w)).toContain('600,00');
+        data.accounts = [{ ...card, balance: '1400' }];
+        items.push(spend(2, '100', { way: 'debit' }));
+        const shown = new Set<string>();
+        const stop = client
+          .getQueryCache()
+          .subscribe(() => void nextTick(() => shown.add(free(w))));
+        onlineManager.setOnline(true);
+        answer(id(2));
+        await landed;
+        await settle();
+        stop();
+        expect(shown.size).toBeGreaterThan(0);
+        expect([...shown].filter((x) => !x.includes('600,00'))).toEqual([]);
+        expect(free(w)).toContain('600,00');
+      });
+    });
+  });
+
   /* The findings of the independent review of TASK-180: the main figure never lies. */
   describe('the vessel, in the order things were written down', () => {
     const vessel = (w: ReturnType<typeof mountPage>) => w.get('[data-testid="dash-vessel"]');
@@ -1416,6 +1666,12 @@ describe('DashboardPage', () => {
         {
           what: 'the balance was moved by a transfer',
           over: { journal: [entry(3, '2026-09-16', '940', 'transfer'), ...journal.slice(1)] },
+        },
+        {
+          what: 'the money came back with a Spend that was deleted',
+          over: {
+            journal: [{ ...entry(3, '2026-09-16', '940'), bySpend: true }, ...journal.slice(1)],
+          },
         },
         {
           what: 'the pay is recorded',

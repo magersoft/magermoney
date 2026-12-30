@@ -11,7 +11,7 @@ import {
 } from '@magermoney/domain';
 
 /** A list the fact is worked out from never came: nothing is wrong with what the person wrote. */
-export type VesselReason = NoFactReason | { code: 'not-loaded' };
+export type VesselReason = NoFactReason | { code: 'not-loaded' | 'spends-not-loaded' };
 export type VesselPlan = Omit<PlanWithoutFact, 'why'> & { why: VesselReason };
 export type VesselProgress = Exclude<PlanProgress, PlanWithoutFact> | VesselPlan;
 
@@ -92,7 +92,7 @@ const TOLD_BY_AMOUNTS = new Set<VesselReason['code']>([
   'mixed-days',
   'more-money',
 ]);
-const toldByAmounts = (why: VesselReason) =>
+export const toldByAmounts = (why: VesselReason) =>
   TOLD_BY_AMOUNTS.has(why.code) ||
   /* A recorded Inflow is not taken for the pay because it is smaller. */
   (why.code === 'missing-inflow' && why.inflows.length > 0);

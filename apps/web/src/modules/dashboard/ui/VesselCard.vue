@@ -133,6 +133,8 @@ const whyText = computed(() => {
       return say('noOrder');
     case 'no-rate':
       return say('noRate', { codes: reason.currencies.join(', ') });
+    case 'spends-not-loaded':
+      return say('spendsNotLoaded');
     default:
       return say('notLoaded');
   }
@@ -229,6 +231,7 @@ const action = computed<Action | null>(() => {
     case 'no-rate':
       return { icon: RefreshCwIcon, label: label('rates'), to: { name: 'rates' } };
     case 'not-loaded':
+    case 'spends-not-loaded':
       return {
         icon: RefreshCwIcon,
         label: t('dashboard.error.retry'),
@@ -367,7 +370,7 @@ const paceAmount = computed(() => {
       :label="action.label"
       :sub="action.sub"
       :to="action.to"
-      :pending="why?.code === 'not-loaded' && retrying"
+      :pending="!!why?.code.endsWith('not-loaded') && retrying"
       :pending-label="t('readState.retrying')"
       @click="action.press?.()"
     />

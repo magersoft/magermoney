@@ -58,6 +58,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   acquiredOn: 'date',
   valuedOn: 'date',
   receivedOn: 'date',
+  spentOn: 'date',
   activeFrom: 'date',
   activeTo: 'date',
   cardExpires: 'date',
@@ -116,6 +117,8 @@ const LABELS: Readonly<Record<string, string>> = {
   accountId: 'accounts.balance.account',
   creditedAmount: 'inflows.credited',
   receivedOn: 'inflows.date',
+  spentOn: 'inflows.date',
+  budgetId: 'write.kind.budget',
   realisedRateToUsd: 'inflows.usdRate',
   balance: 'write.kind.balance',
   incomeSourceId: 'write.kind.source',
@@ -149,7 +152,7 @@ const flowOf = (field: string, record: Fields): Flow | undefined => {
   if (field === 'grossAmount' || field === 'creditedAmount') return 'in';
   if (field !== 'amount') return undefined;
   if ('incomeSourceId' in record) return 'in';
-  return 'period' in record ? 'out' : undefined;
+  return 'period' in record || 'spentOn' in record ? 'out' : undefined;
 };
 const labelOf = (field: string) => LABELS[field] ?? `form.changed.field.${field}`;
 /** What a transfer within one currency has cost. */

@@ -101,6 +101,7 @@ const input = (over: Partial<DashboardInput> = {}): DashboardInput => {
     budgets: [budget],
     inflows: [],
     transfers: [],
+    spends: [],
     snapshots: [november],
     table,
     registry: reg,
@@ -147,7 +148,10 @@ describe('the plan and the recorded Spends', () => {
   });
 
   it('has no fact while the list of them never came: an empty one would be a guess', () => {
-    expect(progress({ spends: null })).toMatchObject({ kind: 'plan', why: { code: 'not-loaded' } });
+    expect(progress({ spends: null })).toMatchObject({
+      kind: 'plan',
+      why: { code: 'spends-not-loaded' },
+    });
   });
 });
 

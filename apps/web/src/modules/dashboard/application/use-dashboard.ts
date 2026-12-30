@@ -36,6 +36,7 @@ import {
   useMonthSavings,
   useSnapshots,
 } from '@/modules/snapshots';
+import { useSpendsSince } from '@/modules/spends';
 import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
@@ -107,6 +108,8 @@ export function useDashboard(): {
   // A receipt can also explain a rise before payday. Only personal money can do that.
   const receipts = computed(() => personalInflows(sources.sources.value, inflows.inflows.value));
   const transfers = useTransfers();
+  /* The period began with a close, last month at the earliest. */
+  const spends = useSpendsSince(() => firstOfMonth(addDays(firstOfMonth(today.value), -1)));
   const rates = useRates();
   const registry = useCurrencyRegistry();
   const { current } = useDisplayCurrency();
@@ -149,8 +152,11 @@ export function useDashboard(): {
    * answer is on its way, so the vessel does not empty in front of the person.
    * Ones that failed or wait for a connection leave the plan without a fact,
    * and Home is never held back by them.
+   *
+   * That there are Spends at all may be news from another device, after the
+   * numbers are on the screen: they stand as they were until the list is here.
    */
-  const known = computed<DashboardInput | undefined>(() =>
+  const known = computed<DashboardInput | undefined>((shown) =>
     snapshots.isLoading.value ||
     transfers.isLoading.value ||
     !assets.isLoaded.value ||
@@ -159,24 +165,27 @@ export function useDashboard(): {
     !budgets.isLoaded.value ||
     !inflows.isLoaded.value
       ? undefined
-      : {
-          capital: capital.summary.value,
-          accounts: accounts.accounts.value.map((a) => dated(a, registry.value)),
-          assets: assets.assets.value,
-          sources: sources.sources.value,
-          expenses: expenses.expenses.value,
-          budgets: budgets.budgets.value,
-          inflows: receipts.value,
-          transfers: moved.value,
-          snapshots: snapshots.isLoaded.value ? snapshots.snapshots.value : null,
-          table: rates.table.value,
-          registry: registry.value,
-          display: current.value,
-          today: today.value,
-          oldAfter: OLD_AFTER,
-          savings: savings.months.value,
-          months: months.value ?? [],
-        },
+      : spends.isLoading.value
+        ? shown
+        : {
+            capital: capital.summary.value,
+            accounts: accounts.accounts.value.map((a) => dated(a, registry.value)),
+            assets: assets.assets.value,
+            sources: sources.sources.value,
+            expenses: expenses.expenses.value,
+            budgets: budgets.budgets.value,
+            inflows: receipts.value,
+            transfers: moved.value,
+            spends: spends.spends.value,
+            snapshots: snapshots.isLoaded.value ? snapshots.snapshots.value : null,
+            table: rates.table.value,
+            registry: registry.value,
+            display: current.value,
+            today: today.value,
+            oldAfter: OLD_AFTER,
+            savings: savings.months.value,
+            months: months.value ?? [],
+          },
   );
   /*
    * Asked for only in the days before a pay day, when a balance has just been
@@ -194,7 +203,8 @@ export function useDashboard(): {
           amount: Money.of(e.amount, currencies.get(id)!),
           on: localDay(e.recordedAt),
           at: e.recordedAt,
-          byHand: e.origin === 'manual',
+          /* What a Spend took, or gave back when it was deleted, is no balance the person wrote. */
+          byHand: e.origin === 'manual' && !e.bySpend,
         })),
       ]),
     );

@@ -36,7 +36,7 @@ import {
 import type { CapitalSummary } from '@/modules/accounts';
 import type { CapitalMonth, MonthSaving } from '@/modules/snapshots';
 import { debtsOf } from './debts';
-import type { VesselProgress } from './vessel';
+import { toldByAmounts, type VesselProgress } from './vessel';
 
 export const CALENDAR_WEEKS = 5;
 /** As many months as are told apart at a glance. */
@@ -61,7 +61,7 @@ export interface DashboardInput {
    * Every Spend learnt of since the close; null when the list never came whole.
    * Without them a purchase would pass for a charge that has gone.
    */
-  spends?: readonly SpendOnAccount[] | null;
+  spends: readonly SpendOnAccount[] | null;
   /** The journals of the accounts `payJournals` names; absent until every one of them has come. */
   journals?: Journals | undefined;
   /** Today's rates. */
@@ -248,13 +248,20 @@ function progressOf(
   plan: Omit<Parameters<typeof planProgress>[0], 'snapshots' | 'transfers'>,
 ): VesselProgress {
   const { snapshots, transfers, spends } = input;
-  if (snapshots && transfers && spends !== null)
-    return planProgress({ ...plan, snapshots, transfers, spends });
+  if (snapshots && transfers) {
+    const progress = planProgress({ ...plan, snapshots, transfers, spends: spends ?? [] });
+    /* Without the Spends a fact would be a guess, and so would a reason the amounts tell. */
+    if (
+      spends ||
+      (progress.kind === 'plan' ? !toldByAmounts(progress.why) : progress.kind !== 'fact')
+    )
+      return progress;
+  }
   const alone = planProgress({ ...plan, snapshots: [], transfers: [] });
   return alone.kind === 'plan'
     ? {
         ...alone,
-        why: { code: 'not-loaded' },
+        why: { code: snapshots && transfers ? 'spends-not-loaded' : 'not-loaded' },
         closable: null,
         upcoming: snapshots && upcomingClose(snapshots, plan.today),
       }

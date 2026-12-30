@@ -51,6 +51,7 @@ it('knows the records that can be deleted', () => {
     'IncomeSource',
     'Inflow',
     'Rate',
+    'Spend',
     'Transfer',
     'Valuation',
   ]);
