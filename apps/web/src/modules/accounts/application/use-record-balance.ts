@@ -1,15 +1,11 @@
+import { useJournalCreate } from '@/shared/api/journal-create';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
   BalanceEntryDto,
   RecordBalanceInput,
   UpdateBalanceInput,
 } from '@magermoney/contracts';
-import {
-  answeredOrParked,
-  pendingUnlessParked,
-  sendRegistered,
-  settledOrParked,
-} from '@/shared/api/offline-write';
+import { pendingUnlessParked, sendRegistered, settledOrParked } from '@/shared/api/offline-write';
 import { deletionOver, editOver, type SeenRecord } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
@@ -36,9 +32,7 @@ export function useRecordBalance() {
   const qc = useQueryClient();
   const ownerId = useOwnerId();
   registerAccountMutations(qc, useApi(), ownerId);
-  const m = useMutation<BalanceEntryDto, Error, RecordBalanceVars>({
-    mutationKey: RECORD_BALANCE_KEY,
-  });
+  const m = useJournalCreate<BalanceEntryDto, RecordBalanceVars>(qc, RECORD_BALANCE_KEY, ownerId);
   /* When it was pressed is not what was written: a repeat is the same balance, and goes out as it was. */
   const intent = useIntent<{ id: string; input: RecordBalanceInput }>('balance', (typed) => ({
     ...typed,
@@ -48,16 +42,13 @@ export function useRecordBalance() {
     /** Resolves with the entry, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     record: (accountId: string, typed: RecordBalanceInput) =>
       intent.send({ id: accountId, input: typed }, (idempotencyKey, { id, input }) =>
-        answeredOrParked(
-          m.mutateAsync({
-            ownerId: ownerId(),
-            id,
-            input,
-            idempotencyKey,
-            ...madeAfter(qc, JOURNAL_SCOPE),
-          }),
-          m,
-        ),
+        m.send({
+          ownerId: ownerId(),
+          id,
+          input,
+          idempotencyKey,
+          ...madeAfter(qc, JOURNAL_SCOPE),
+        }),
       ),
     /** Takes back the entry just made, for its owner alone, when the sheet may be long gone. */
     undoOf: (made: BalanceEntryDto) => {
@@ -66,7 +57,7 @@ export function useRecordBalance() {
     },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
-    isPending: pendingUnlessParked(m),
+    isPending: m.isPending,
   };
 }
 

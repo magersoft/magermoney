@@ -874,3 +874,61 @@ test('after the primary ends the plus records personal income without changing t
   const rows = await (await person.api('GET', '/inflows')).json();
   expect(rows).toMatchObject([{ incomeSourceId: own.id }]);
 });
+
+for (const op of ['balance', 'inflow', 'transfer'] as const)
+  test(
+    'a journal sheet leaves with its answer before the lists return: ' + op,
+    async ({ page, person, environment }) => {
+      const a = await person.createAccount('First');
+      const b = await person.createAccount('Second');
+      await person.api('POST', '/income-sources', {
+        name: 'Work',
+        grossAmount: '50',
+        currency: 'USD',
+        defaultAccountId: a.id,
+      });
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      await page.goto('/accounts');
+      const row = (id: string) =>
+        page.getByTestId('account-row-' + id).getByTestId('account-row-own');
+      await expect(row(a.id)).toContainText('734,29');
+      await plus(page);
+      if (op === 'balance') await page.getByTestId('balance-pick-' + a.id).click();
+      else await kind(page, op);
+      if (op === 'transfer') {
+        await page.getByTestId('transfer-from').locator('select').selectOption(a.id);
+        await page.getByTestId('transfer-to').locator('select').selectOption(b.id);
+      }
+      if (op === 'inflow')
+        await expect(page.getByTestId('inflow-account').locator('select')).toHaveValue(a.id);
+      await amountOf(page).fill(op === 'balance' ? '800' : '11');
+      const hold = Promise.withResolvers<void>();
+      let written = false,
+        reading = false;
+      await page.route(environment.api + '/**', async (route) => {
+        const method = route.request().method();
+        if (method === 'POST') {
+          const res = await route.fetch();
+          written = res.ok();
+          return route.fulfill({ response: res });
+        }
+        if (written && method === 'GET') {
+          reading = true;
+          await hold.promise;
+        }
+        return route.continue();
+      });
+      try {
+        await confirmOf(page).click();
+        await expect.poll(() => reading).toBe(true);
+        await expect(sheetOf(page)).toBeHidden({ timeout: 2000 });
+        await expect(row(a.id)).toContainText(
+          op === 'balance' ? '800,00' : op === 'inflow' ? '745,29' : '723,29',
+        );
+        if (op === 'transfer') await expect(row(b.id)).toContainText('745,29');
+      } finally {
+        hold.resolve();
+      }
+    },
+  );

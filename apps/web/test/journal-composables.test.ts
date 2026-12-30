@@ -198,3 +198,37 @@ describe('an edit or a delete from a sheet', () => {
     expect(fetch.mock.calls.filter(([, init]) => init?.method !== 'GET')).toHaveLength(1);
   });
 });
+
+it('a second sheet can open at the first receipt but sends once and only after its turn', async () => {
+  const sent: string[] = [];
+  const { write, queryClient } = mountWrite(useCreateInflow, async (_, init) => {
+    const { amount } = JSON.parse(String(init?.body)) as { amount: string };
+    sent.push(amount);
+    return json({ ...inflowDto, amount, id: sent.length === 1 ? INFLOW_ID : ENTRY_ID });
+  });
+  const held = Promise.withResolvers<void>();
+  const reread = vi.spyOn(queryClient, 'invalidateQueries').mockReturnValueOnce(held.promise);
+  const post = (amount: string) =>
+    write().create({
+      incomeSourceId: inflowDto.incomeSourceId,
+      amount,
+      currency: 'USD',
+      receivedOn: inflowDto.receivedOn,
+    });
+  try {
+    await expect(post('11')).resolves.toMatchObject({ amount: '11' });
+    expect(reread).toHaveBeenCalled();
+    expect(write().isPending.value).toBe(false);
+    write().fresh();
+    const next = post('13');
+    await flushPromises();
+    expect(sent).toEqual(['11']);
+    held.resolve();
+    await expect(next).resolves.toMatchObject({ amount: '13' });
+    await flushPromises();
+    expect(sent).toEqual(['11', '13']);
+    expect(queryClient.isMutating()).toBe(0);
+  } finally {
+    held.resolve();
+  }
+});

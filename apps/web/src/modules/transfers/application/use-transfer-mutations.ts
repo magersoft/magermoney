@@ -1,12 +1,16 @@
+import { Decimal } from '@magermoney/domain';
+import type { QueryClient } from '@tanstack/vue-query';
+import { TRANSFERS_KEY } from './use-transfers';
+import { useJournalCreate } from '@/shared/api/journal-create';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import type { CreateTransferInput, TransferDto, UpdateTransferInput } from '@magermoney/contracts';
-import { JOURNAL_SCOPE } from '@/modules/accounts/offline';
-import {
-  answeredOrParked,
-  pendingUnlessParked,
-  sendRegistered,
-  settledOrParked,
-} from '@/shared/api/offline-write';
+import type {
+  AccountDto,
+  CreateTransferInput,
+  TransferDto,
+  UpdateTransferInput,
+} from '@magermoney/contracts';
+import { ACCOUNTS_KEY, shiftBalances, JOURNAL_SCOPE } from '@/modules/accounts/offline';
+import { pendingUnlessParked, sendRegistered, settledOrParked } from '@/shared/api/offline-write';
 import { deletionOver, editOver } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
@@ -23,6 +27,36 @@ import {
 } from './mutation-defaults';
 import { transferMoves } from './optimistic-transfer';
 
+// A transfer has no optimistic row. Apply both sides once, and only to
+// balances that have not been read or changed since this press.
+function confirmedTransfer(qc: QueryClient) {
+  const then = qc.getQueryState(ACCOUNTS_KEY)?.dataUpdateCount;
+  return (saved: TransferDto) => {
+    if (qc.getQueryState(ACCOUNTS_KEY)?.dataUpdateCount !== then) return false;
+    const { fromAccountId, toAccountId, amountSent, amountReceived } = saved;
+    void qc.cancelQueries({ queryKey: ACCOUNTS_KEY, fetchStatus: 'fetching' });
+    void qc.cancelQueries({ queryKey: TRANSFERS_KEY, fetchStatus: 'fetching' });
+    qc.setQueryData<AccountDto[]>(
+      ACCOUNTS_KEY,
+      (list) =>
+        list &&
+        shiftBalances(list, [
+          { accountId: fromAccountId, by: new Decimal(amountSent).negated() },
+          { accountId: toAccountId, by: new Decimal(amountReceived) },
+        ]),
+    );
+    for (const [key, list] of qc.getQueriesData<TransferDto[]>({ queryKey: TRANSFERS_KEY })) {
+      if (
+        Array.isArray(list) &&
+        (key[1] === 'all' || key[1] === fromAccountId || key[1] === toAccountId) &&
+        !list.some((t) => t.id === saved.id)
+      )
+        qc.setQueryData(key, [saved, ...list]);
+    }
+    return true;
+  };
+}
+
 /**
  * What a new transfer does lives in the client's mutation defaults, so one made
  * offline can be restored from IndexedDB and replayed without this screen.
@@ -31,22 +65,20 @@ export function useCreateTransfer() {
   const qc = useQueryClient();
   const ownerId = useOwnerId();
   registerTransferMutations(qc, useApi(), ownerId);
-  const m = useMutation<TransferDto, Error, CreateTransferVars>({
-    mutationKey: CREATE_TRANSFER_KEY,
-  });
+  const m = useJournalCreate<TransferDto, CreateTransferVars>(qc, CREATE_TRANSFER_KEY, ownerId);
   const intent = useIntent<CreateTransferInput>('transfer');
   return {
     /** Resolves with the transfer, or `'parked'` when it is waiting for a connection, so the sheet can close. */
     create: (typed: CreateTransferInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(
-          m.mutateAsync({
+        m.send(
+          {
             ownerId: ownerId(),
             input,
             idempotencyKey,
             ...madeAfter(qc, JOURNAL_SCOPE),
-          }),
-          m,
+          },
+          confirmedTransfer(qc),
         ),
       ),
     /** Takes back the transfer just made, for its owner alone, when the sheet may be long gone. */
@@ -56,7 +88,7 @@ export function useCreateTransfer() {
     },
     fresh: intent.fresh,
     // A parked transfer is not pending on anything the person should wait for.
-    isPending: pendingUnlessParked(m),
+    isPending: m.isPending,
   };
 }
 /** Correcting a transfer parks offline and waits its turn in the journal's queue, like making one. */

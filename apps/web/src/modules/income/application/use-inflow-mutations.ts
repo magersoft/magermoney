@@ -1,3 +1,4 @@
+import { useJournalCreate } from '@/shared/api/journal-create';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type {
   CreatedInflowDto,
@@ -6,12 +7,7 @@ import type {
   UpdateInflowInput,
 } from '@magermoney/contracts';
 import { JOURNAL_SCOPE } from '@/modules/accounts/offline';
-import {
-  answeredOrParked,
-  pendingUnlessParked,
-  sendRegistered,
-  settledOrParked,
-} from '@/shared/api/offline-write';
+import { pendingUnlessParked, sendRegistered, settledOrParked } from '@/shared/api/offline-write';
 import { deletionOver, editOver } from '@/shared/api/edits';
 import { useIntent } from '@/shared/api/idempotency';
 import { useApi, useOwnerId } from '@/shared/api/use-api';
@@ -38,23 +34,18 @@ export function useCreateInflow() {
   const qc = useQueryClient();
   const ownerId = useOwnerId();
   registerIncomeMutations(qc, useApi(), ownerId);
-  const m = useMutation<CreatedInflowDto, Error, CreateInflowVars>({
-    mutationKey: CREATE_INFLOW_KEY,
-  });
+  const m = useJournalCreate<CreatedInflowDto, CreateInflowVars>(qc, CREATE_INFLOW_KEY, ownerId);
   const intent = useIntent<CreateInflowInput>('inflow');
   return {
     /** Resolves with the inflow, or `'parked'` when the write is waiting for a connection, so the sheet can close. */
     create: (typed: CreateInflowInput) =>
       intent.send(typed, (idempotencyKey, input) =>
-        answeredOrParked(
-          m.mutateAsync({
-            ownerId: ownerId(),
-            input,
-            idempotencyKey,
-            ...madeAfter(qc, JOURNAL_SCOPE),
-          }),
-          m,
-        ),
+        m.send({
+          ownerId: ownerId(),
+          input,
+          idempotencyKey,
+          ...madeAfter(qc, JOURNAL_SCOPE),
+        }),
       ),
     /** Takes back the inflow just made, for its owner alone, when the sheet may be long gone. */
     undoOf: (created: CreatedInflowDto) => {
@@ -72,7 +63,7 @@ export function useCreateInflow() {
     },
     fresh: intent.fresh,
     // A parked write is not pending on anything the person should wait for; a queued one is.
-    isPending: pendingUnlessParked(m),
+    isPending: m.isPending,
   };
 }
 
