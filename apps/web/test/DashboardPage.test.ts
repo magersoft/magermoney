@@ -1059,6 +1059,102 @@ describe('DashboardPage', () => {
       expect(asked()).toHaveLength(3);
     });
 
+    /*
+     * The findings of the review of TASK-219. On another device 400 more were spent and
+     * the balance is 1500 now: 500 have gone, all of them known, so the rent is still
+     * ahead and 500 are free. With the list of before it the 900 of yesterday stood there.
+     */
+    describe('a new balance beside a list of before it', () => {
+      const entry = (n: number) => ({ id: id(900 + n), version: String(n) });
+      const before = { ...card, balance: '1900', current: entry(1) };
+      const after = { ...card, balance: '1500', current: entry(2) };
+      const listed = { '': { items: [spend(1, '100')], next: null } };
+      const both = { '': { items: [spend(2, '400'), spend(1, '100')], next: null } };
+      const opened = async () => {
+        const client = appClient();
+        const data = { ...bought, accounts: [before], spends: listed as typeof pages | object };
+        const w = mountPage(data as never, undefined, client);
+        await settle();
+        expect(free(w)).toContain('900,00');
+        data.accounts = [after];
+        return { client, data, w };
+      };
+
+      it.each(['/spends', '/spends?from=2026-08-01'])(
+        'gives no number once the new list has failed, and the right one after «Retry»: %s',
+        async (path) => {
+          const { client, data, w } = await opened();
+          failing = path;
+          await client.invalidateQueries({ queryKey: ['accounts'] });
+          await settle();
+          expect(reason(w)).toBe('spends-not-loaded');
+          expect(at(w, 'vessel-action')).toBe('Повторить');
+          data.spends = both;
+          failing = undefined;
+          await w.get('[data-testid="vessel-action"]').trigger('click');
+          await settle();
+          expect(free(w)).toContain('500,00');
+        },
+      );
+
+      it('nor after a second page that failed or that the server gives over and over', async () => {
+        const { client, data, w } = await opened();
+        const first = { items: [spend(2, '400')], next: 'more' };
+        data.spends = { '': first };
+        unreachable = (path) => path.includes('before=more');
+        await client.invalidateQueries({ queryKey: ['accounts'] });
+        await settle();
+        expect(reason(w)).toBe('spends-not-loaded');
+        unreachable = () => false;
+        data.spends = { '': first, more: { items: [], next: 'more' } };
+        await w.get('[data-testid="vessel-action"]').trigger('click');
+        await settle();
+        expect(reason(w)).toBe('spends-not-loaded');
+      });
+
+      it('leaves the numbers of before both while the list is on its way', async () => {
+        const { client, data, w } = await opened();
+        data.spends = both;
+        inFlight = (path) => path.startsWith('/spends');
+        await client.refetchQueries({ queryKey: ['accounts'], exact: true });
+        await settle();
+        expect(free(w)).toContain('900,00');
+        expect(at(w, 'vessel-gone')).toContain('100');
+        inFlight = () => false;
+        await client.cancelQueries({ queryKey: ['accounts', 'spends'] });
+        await client.refetchQueries({ queryKey: ['accounts', 'spends'] });
+        await settle();
+        expect(free(w)).toContain('500,00');
+      });
+
+      it('reads the list again where it was answered before the balance', async () => {
+        const { client, data, w } = await opened();
+        /* The list came first, with nothing new in it; then the purchase, then the balance. */
+        await client.refetchQueries({ queryKey: ['accounts', 'spends'] });
+        data.spends = both;
+        await client.refetchQueries({ queryKey: ['accounts'], exact: true });
+        await settle();
+        expect(free(w)).toContain('500,00');
+      });
+
+      it('keeps one list on the device, however often the balance changes', async () => {
+        const { client } = await opened();
+        await client.refetchQueries({ queryKey: ['accounts'], exact: true });
+        await settle();
+        expect(client.getQueryCache().findAll({ queryKey: ['accounts', 'spends'] })).toHaveLength(
+          1,
+        );
+      });
+
+      it('takes no list for a failure where the server says that there are some', async () => {
+        const { client, data, w } = await opened();
+        delete (data as { spends?: unknown }).spends;
+        await client.invalidateQueries({ queryKey: ['accounts'] });
+        await settle();
+        expect(reason(w)).toBe('spends-not-loaded');
+      });
+    });
+
     it('takes a server of before the Spends for one without any', async () => {
       const old = { ...card, hasSpends: undefined };
       const w = await open({ ...bought, accounts: [old] });
@@ -1157,6 +1253,33 @@ describe('DashboardPage', () => {
         expect(shown.size).toBeGreaterThan(0);
         expect([...shown].filter((x) => !x.includes('600,00'))).toEqual([]);
         expect(free(w)).toContain('600,00');
+      });
+
+      it('is not forgotten once it is on the server and the list cannot be read', async () => {
+        const client = appClient();
+        const entry = (n: number) => ({ id: id(900 + n), version: String(n) });
+        const items = [spend(1, '100')];
+        const data = {
+          ...bought,
+          accounts: [{ ...card, balance: '1900', current: entry(1) }],
+          spends: { '': { items, next: null } },
+        };
+        const w = mountPage(data, undefined, client);
+        await settle();
+        expect(free(w)).toContain('900,00');
+        onlineManager.setOnline(false);
+        let answer!: (id: string) => void;
+        const landed = wait(client, '400', new Promise((r) => (answer = r)));
+        client.setQueryData(['accounts'], [{ ...card, balance: '1500', current: entry(1) }]);
+        await settle();
+        expect(free(w)).toContain('500,00');
+        data.accounts = [{ ...card, balance: '1500', current: entry(2) }];
+        failing = '/spends';
+        onlineManager.setOnline(true);
+        answer(id(2));
+        await landed;
+        await settle();
+        expect(reason(w)).toBe('spends-not-loaded');
       });
     });
   });

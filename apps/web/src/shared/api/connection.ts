@@ -115,6 +115,23 @@ export const tellWhoAsks: QueryPersister = (read, context, query) => {
   }
 };
 
+/**
+ * For a read of several requests, called before it waits for anything: what is asked
+ * through the answer is known as the same query's, however late it goes out.
+ */
+export function sameRead(): <T>(ask: () => T) => T {
+  const query = asking;
+  return (ask) => {
+    const before = asking;
+    asking = query;
+    try {
+      return ask();
+    } finally {
+      asking = before;
+    }
+  };
+}
+
 /** For `createApiClient`: a read that waits too long is known here without being ended. */
 export function watchReads(client: QueryClient): () => ReadWatch {
   const { online, silent, late } = follow(client);

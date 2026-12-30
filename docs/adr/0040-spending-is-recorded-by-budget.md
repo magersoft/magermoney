@@ -74,8 +74,9 @@ calendar month.
 **Free (ADR 0033) goes by when the app learnt of a Spend**, not by its day. `known_at` is the moment its amount or way
 was last written. Every Spend learnt of after the close, whole, is money whose reason is known, and is taken off what
 an Account lacks before a planned charge is called gone, in both places that look for one (`chargesBetween` and
-`unpaid`). No list of Spends, no Plan with fact. The pace compares the plan of the day with Outflows less the known
-Spends of later days.
+`unpaid`). No list of Spends, no Plan with fact; and a list counts only beside the balances it was asked for after, so
+one that is older than the latest entry of an Account with Spends is no list until it has been read again. The pace
+compares the plan of the day with Outflows less the known Spends of later days.
 
 **Several Spends in one request** are ordinary Spends, with no group and no undo of it. Every check comes before the
 first insert, because a returned error does not roll back.

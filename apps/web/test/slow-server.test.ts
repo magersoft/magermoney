@@ -7,6 +7,7 @@ import { ASK_EVERY, HIDE_AFTER, OLD_AFTER, SHOW_AFTER } from '../src/app/connect
 import { defaultQueryOptions } from '../src/app/query.js';
 import { followShellReads, ScreenReads } from '../src/app/screen-reads.js';
 import { ACCOUNTS_KEY, useNamedAccounts } from '../src/modules/accounts/index.js';
+import { spendsApi } from '../src/modules/spends/infrastructure/spends-api.js';
 import { createApiClient } from '../src/shared/api/client.js';
 import { connectionOf, watchReads } from '../src/shared/api/connection.js';
 import { useReadRegion } from '../src/shared/query/screen-state.js';
@@ -452,6 +453,52 @@ describe('old data and a server that refuses', () => {
     await pass(OLD_AFTER + 5 * MINUTE);
     expect(gaps(minutes()).slice(0, 2)).toEqual([1, 2]);
   });
+});
+
+/* A list of Spends is several requests, and a later one may be the one that hangs. */
+it('a second page that hangs says so as a first one does, and «Повторить» joins it', async () => {
+  const qc = new QueryClient({ defaultOptions: defaultQueryOptions });
+  connectionOf(qc);
+  const api = createApiClient('http://api.test', async () => null, undefined, watchReads(qc));
+  const page = (next: string | null) =>
+    new Response(JSON.stringify({ items: [], next })).body as ReadableStream;
+  server = () =>
+    count('/spends') === 0
+      ? { body: () => page('two') }
+      : { after: 30_000, body: () => page(null) };
+  const { wrapper } = await mountAt(
+    defineComponent({
+      setup() {
+        useQuery({
+          queryKey: ['spends'],
+          queryFn: () =>
+            spendsApi(api).since({ from: '2026-11-01', knownAfter: '2026-11-01T00:00:00Z' }, true),
+        });
+        const { state, retry, retrying } = useReadRegion({ keys: () => [['spends']] });
+        return () => h('button', { disabled: retrying.value, onClick: retry }, state.value);
+      },
+    }),
+    '/',
+    api.fetch,
+    {},
+    false,
+    qc,
+  );
+  unmount = () => {
+    wrapper.unmount();
+    qc.clear();
+  };
+  const button = () => wrapper.get('button');
+  await pass(11_900);
+  expect(count('/spends')).toBe(2);
+  expect(button().text()).toBe('loading');
+  await pass(300);
+  expect(button().text()).toBe('offline');
+  await button().trigger('click');
+  expect(button().attributes('disabled')).toBeDefined();
+  await pass(18_000);
+  expect(button().text()).toBe('ready');
+  expect(count('/spends')).toBe(2);
 });
 
 /* The list on the device does not know the account a form names, and the server is slow to tell. */
