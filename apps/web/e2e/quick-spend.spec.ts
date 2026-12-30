@@ -207,6 +207,45 @@ test('B7: a changed account asks for a fresh decision before writing', async ({ 
   await record(page);
   expect(await model.balance()).toBe('1182.00');
 });
+test('a second purchase waits for the account read of the first', async ({ page, person }) => {
+  const model = await setup(person, 3);
+  await enter(page, person);
+  await open(page);
+  await amount(page).fill('18');
+  let posts = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/spends') && r.method() === 'POST') posts++;
+  });
+  const hold = Promise.withResolvers<void>();
+  let waiting = false;
+  await page.route('**/accounts', async (route) => {
+    if (posts !== 1 || route.request().method() !== 'GET') return route.continue();
+    waiting = true;
+    await hold.promise;
+    await route.continue();
+  });
+  try {
+    await save(page).click();
+    await expect.poll(() => waiting).toBe(true);
+    await page.locator('[data-slot=spend-nav] [data-slot=quick-action-close]').click();
+    await expect(form(page)).toBeHidden();
+    await page.getByTestId('quick-add').click();
+    await page.getByTestId('segment-spend').click();
+    await expect(form(page)).toBeVisible();
+    await amount(page).fill('7');
+    await expect(save(page)).toBeDisabled();
+    expect(posts).toBe(1);
+  } finally {
+    hold.resolve();
+  }
+  await expect(save(page)).toBeEnabled();
+  await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+  await record(page);
+  expect(posts).toBe(2);
+  expect(await model.list()).toHaveLength(2);
+  expect(await model.balance()).toBe('1387.90');
+});
+
 test('a second tap cannot accept the new balance after a 409', async ({ page, person }) => {
   const model = await setup(person, 3);
   await enter(page, person);

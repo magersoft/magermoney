@@ -22,7 +22,14 @@ import { useSnapshots } from '@/modules/snapshots';
 import { useExpenses } from '@/modules/expenses';
 import { usePurchaseDecision } from './use-purchase-decision';
 import PurchaseQuestion from './PurchaseQuestion.vue';
-import { seenOf, useLastSpendAccount, useQuickSpend, useStatement } from '@/modules/spends';
+import {
+  seenOf,
+  useLastSpendAccount,
+  useQuickSpend,
+  useStatement,
+  useWaitingSpends,
+} from '@/modules/spends';
+import { queueStuck } from '@/shared/api/offline-write';
 import { ApiError, isUnanswered } from '@/shared/api/client';
 import { useOnline } from '@/shared/api/online';
 import { isPendingId } from '@/shared/api/pending-ids';
@@ -100,6 +107,16 @@ const error = ref('');
 const correcting = ref(false);
 const retry = shallowRef<CreateSpendInput>();
 const busy = hold.held;
+// The previous debit stays pending through the read that supplies its new
+// balance stamp. Offline and parked writes still go through the queue.
+const waiting = useWaitingSpends();
+const awaitingBalance = computed(
+  () =>
+    online.value &&
+    !queueStuck.value &&
+    !busy.value &&
+    waiting.value.some(({ input }) => input.accountId === accountId.value && input.way === 'debit'),
+);
 const code = computed(
   () =>
     chosen.value ||
@@ -259,7 +276,7 @@ function typeAmount(value: string) {
   amount.value = value;
 }
 async function submit() {
-  if (early() || !revealFirst() || busy.value) return;
+  if (early() || !revealFirst() || busy.value || awaitingBalance.value) return;
   tried.value = true;
   const a = account.value;
   if (
@@ -362,7 +379,7 @@ async function submit() {
     :busy="busy"
     :frozen="!!retry"
     :busy-label="t('pending.recording')"
-    :waits="state !== 'ready'"
+    :waits="state !== 'ready' || awaitingBalance"
     data-testid="spend-form"
     @shown="opened"
     @update:open="!early() && emit('update:open', $event)"
