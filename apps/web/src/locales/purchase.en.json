@@ -8,6 +8,7 @@
     "day": "Date",
     "note": "Note",
     "save": "Record",
+    "updatingBalance": "Updating the balance after your last purchase",
     "plan": "Don’t record a planned payment here. Update the balance instead.",
     "ask": "When you recorded {balance} on “{account}”, had these {amount} already been taken?",
     "yes": "Already taken, stays at {amount}",

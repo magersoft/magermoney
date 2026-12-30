@@ -234,11 +234,14 @@ test('a second purchase waits for the account read of the first', async ({ page,
     await expect(form(page)).toBeVisible();
     await amount(page).fill('7');
     await expect(save(page)).toBeDisabled();
+    await expect(save(page)).toHaveAccessibleDescription('Обновляем остаток после прошлой траты');
+    await expect(form(page).getByText('Обновляем остаток после прошлой траты')).toBeInViewport();
     expect(posts).toBe(1);
   } finally {
     hold.resolve();
   }
   await expect(save(page)).toBeEnabled();
+  await expect(save(page)).toHaveAccessibleDescription('');
   await page.waitForTimeout(DOUBLE_TAP_MS + 50);
   await record(page);
   expect(posts).toBe(2);

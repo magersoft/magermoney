@@ -110,12 +110,24 @@ const busy = hold.held;
 // The previous debit stays pending through the read that supplies its new
 // balance stamp. Offline and parked writes still go through the queue.
 const waiting = useWaitingSpends();
-const awaitingBalance = computed(
-  () =>
-    online.value &&
-    !queueStuck.value &&
-    !busy.value &&
-    waiting.value.some(({ input }) => input.accountId === accountId.value && input.way === 'debit'),
+const awaitingBalance = ref(false);
+const BALANCE_WAIT_MS = 10_000;
+watch(
+  () => {
+    if (!props.open || !online.value || queueStuck.value || busy.value) return;
+    return waiting.value.findLast(
+      ({ input }) => input.accountId === accountId.value && input.way === 'debit',
+    )?.at;
+  },
+  (at, _, cleanup) => {
+    // Switching accounts must not restart the wait. After it the server checks seen.
+    const elapsed = at ? Math.max(0, Date.now() - Date.parse(at)) : BALANCE_WAIT_MS;
+    awaitingBalance.value = elapsed < BALANCE_WAIT_MS;
+    if (!awaitingBalance.value) return;
+    const timer = setTimeout(() => (awaitingBalance.value = false), BALANCE_WAIT_MS - elapsed);
+    cleanup(() => clearTimeout(timer));
+  },
+  { immediate: true },
 );
 const code = computed(
   () =>
@@ -379,7 +391,8 @@ async function submit() {
     :busy="busy"
     :frozen="!!retry"
     :busy-label="t('pending.recording')"
-    :waits="state !== 'ready' || awaitingBalance"
+    :waits="state !== 'ready'"
+    :held-by="awaitingBalance ? t('purchase.updatingBalance') : undefined"
     data-testid="spend-form"
     @shown="opened"
     @update:open="!early() && emit('update:open', $event)"

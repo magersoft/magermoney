@@ -655,6 +655,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
               variant="ghost"
               class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
               :disabled="props.waits || Boolean(props.heldBy)"
+              :aria-describedby="props.heldBy ? heldId : undefined"
               :pending="props.busy"
               :pending-label="props.busyLabel"
               @mousedown="byTouch() && $event.preventDefault()"
