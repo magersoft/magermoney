@@ -256,6 +256,10 @@ test('the plan, a goal, an asset and a closed month come to the figures worked o
   await holds(plan, income.minus(outgo));
   await holds(page.getByTestId('plan-remainder-caption'), outgo);
   await holds(page.getByTestId('plan-remainder-caption'), income);
+  await page.getByRole('tab', { name: 'Расходы' }).click();
+  await holds(page.getByTestId('expenses-planned'), sum('821.45', inCode(insurance, 'USD', 'EUR')));
+  await holds(page.getByTestId('plan-remainder-caption'), outgo);
+  await holds(plan, income.minus(outgo));
   await page.goto(`/goals/${goal}`);
   await holds(page.getByTestId('goal-funded'), inCode('2100.55', 'USD', 'EUR'));
 

@@ -148,7 +148,7 @@ for (const [width, text] of [
     await person.openSession(page);
     for (const [tab, rowsOf] of [
       ['income', 2],
-      ['expenses', 8],
+      ['expenses', 7],
       ['budgets', 1],
     ] as const) {
       await page.goto(`/plan?tab=${tab}`);
@@ -527,7 +527,11 @@ test('the ring reaches even the smallest category and opens its folded block in 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openExpenses(page, person);
   const arcs = page.locator('[data-segment-id]');
-  await expect(arcs).toHaveCount(5);
+  await expect(arcs).toHaveCount(4);
+  await expect(page.getByTestId('expenses-centre')).toContainText('Всего расходов');
+  await expect(page.getByTestId('expenses-blocks')).not.toContainText('Plan food');
+  await expect(page.getByTestId('plan-remainder-caption')).toContainText('Расходы и бюджеты');
+  await expect(page.getByTestId('plan-remainder-caption')).not.toHaveClass(/sr-only/);
   const lengths = await arcs.evaluateAll((items) =>
     items.map((el) => parseFloat(el.getAttribute('stroke-dasharray')!)),
   );
@@ -543,8 +547,8 @@ test('the ring reaches even the smallest category and opens its folded block in 
   await expect(page.getByTestId('expenses-centre')).toContainText('Подписки');
   await expect(rows(page).filter({ hasText: 'Музыка' })).toHaveCount(1);
   await expect(arcs.last()).toHaveAttribute('data-active', 'true');
-  await page.getByTestId('expenses-share-limits').click();
-  await expect(page.getByTestId('expenses-centre')).toContainText('Лимиты бюджетов');
+  await page.getByRole('tab', { name: 'Бюджеты' }).click();
+  await expect(page.locator('[data-testid^="budget-row-"]')).toContainText('Plan food');
   await page.locator('[data-testid^="budget-row-"]').click();
   await expect(page).toHaveURL(/\/plan\/budgets\/[^/]+\/edit$/);
 });
@@ -768,4 +772,26 @@ test('a preset created elsewhere stays selected for the next press', async ({ pa
   expect(await (await person.api('GET', '/expenses')).json()).toContainEqual(
     expect.objectContaining({ name: 'Музыка', categoryId: id }),
   );
+});
+
+test('a budget alone leaves expenses empty and keeps the combined plan visible', async ({
+  page,
+  person,
+}) => {
+  const since = { currency: 'USD', activeFrom: '2024-01-01' };
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  await person.api('POST', '/income-sources', { ...since, name: 'Studio', grossAmount: '840' });
+  await person.api('POST', '/budgets', { ...since, name: 'Books', monthlyLimit: '130' });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan?tab=expenses');
+  await expect(page.getByTestId('expenses-empty')).toContainText('«Бюджеты»');
+  await expect(page.getByTestId('expenses-add')).toBeVisible();
+  await expect(page.getByTestId('expenses-ring')).toHaveCount(0);
+  await expect(page.getByTestId('plan-remainder-caption')).toContainText(
+    /Расходы и бюджеты.*130,00.*840,00/,
+  );
+  await expect(page.getByTestId('plan-remainder-rule')).toContainText('710,00');
+  await page.getByRole('tab', { name: 'Бюджеты' }).click();
+  await expect(page.locator('[data-testid^="budget-row-"]')).toContainText('Books');
 });
