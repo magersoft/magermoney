@@ -478,6 +478,14 @@ async function correct() {
 .split-field {
   width: min(39%, 11rem);
 }
+@container (min-width: 16.5rem) and (max-width: 20rem) {
+  .split-row {
+    column-gap: 0.5rem;
+  }
+  .split-field {
+    width: 31%;
+  }
+}
 @container (max-width: 16.5rem) {
   .split-row > button,
   .split-field {

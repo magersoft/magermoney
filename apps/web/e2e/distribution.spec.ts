@@ -619,3 +619,26 @@ test('a budget deleted elsewhere is named among the two selected', async ({
   await expect(sheet(page)).toHaveCount(0);
   expect(await model.list()).toHaveLength(1);
 });
+
+test('the remainder fits beside the budget name over a 320px phone keyboard', async ({
+  page,
+  person,
+  environment,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await withKeyboard(page, 240);
+  const model = await setup(person, environment.api);
+  await open(page, person);
+  await field(page).fill('80');
+  await keyboardStands(page, 240);
+  const give = page.getByText('Остальное', { exact: true });
+  await expect(give).toBeInViewport({ ratio: 1 });
+  expect(await give.evaluate((el) => el.clientWidth >= el.scrollWidth - 1)).toBe(true);
+  await give.tap();
+  await save(page).tap();
+  await expect(sheet(page)).toHaveCount(0);
+  expect((await model.list()).map((s) => new Decimal(s.amount).toFixed()).sort()).toEqual([
+    '40',
+    '80',
+  ]);
+});
