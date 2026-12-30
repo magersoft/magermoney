@@ -311,7 +311,7 @@
     }
   },
   "close": {
-    "opens": "{month} можно закрыть с {date}.",
+    "opens": "{month} можно закрыть с {date}.",
     "screenTitle": "Закрытие",
     "title": "Закрыть {month}",
     "retakeTitle": "Закрыть {month} заново",
