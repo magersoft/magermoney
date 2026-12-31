@@ -126,7 +126,9 @@ describe('monthPlan', () => {
     const rates = new RateTable(today, [rate('EUR', eur)], reg);
     const sources = amounts.map((amount) => source({ grossAmount: Money.of(amount, c('USD')) }));
     for (const list of [sources, [...sources].reverse(), [sources[1]!, sources[2]!, sources[0]!]]) {
-      const all = { sources: list, table: rates, display: c('EUR') };
+      const outside = source({ separate: true });
+      const past = source({ activeFrom: '2025-01-01', activeTo: '2025-12-31' });
+      const all = { sources: [outside, ...list, past], table: rates, display: c('EUR') };
       const plan = monthPlan({ ...all, expenses: [], budgets: [], today });
       expect(plan.netIncome.round().toString()).toBe(whole);
       expect(plan.remainder.round().toString()).toBe(whole);
