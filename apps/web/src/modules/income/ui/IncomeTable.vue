@@ -53,18 +53,20 @@ const lockup = (money: Money) => ({
   scale: money.currency.scale,
   locale: amountLocale.value,
 });
-/** The plus of the own column, and the fraction that stops at 11 px, are on the wide side of it. */
+/** On the wide side: with the plus of the own column, and a fraction that does not get under 11 px. */
 const ems = computed(() =>
   Math.max(
     ...sums.value.rows
       .flatMap((row) => [row.net, row.gross])
-      .map((money) => 0.68 + amountEms(formatAmountLockup(money.toString(), lockup(money)), 0.85)),
+      .map((money) => 0.68 + amountEms(formatAmountLockup(money.toString(), lockup(money)), 1)),
   ).toFixed(2),
 );
 /* 14rem is the room of two columns: a 320px phone has 16.5rem, and 8 to 10 in text twice as large. */
-const LABEL = 'hidden text-muted-foreground @max-[14rem]/income:inline';
+const LABEL = 'hidden font-normal text-muted-foreground @max-[14rem]/income:block';
+/** In a sentence, and on one line there too. */
+const NOTED = 'text-[length:min(1em,calc(100cqi/var(--ems)))] whitespace-nowrap';
 const CELL =
-  'border-t border-line py-2.5 ps-2 text-end @max-[14rem]/income:flex @max-[14rem]/income:flex-wrap @max-[14rem]/income:items-baseline @max-[14rem]/income:justify-between @max-[14rem]/income:gap-x-2 @max-[14rem]/income:border-0 @max-[14rem]/income:p-0';
+  'border-t border-line py-2.5 ps-2 text-end @max-[14rem]/income:block @max-[14rem]/income:border-0 @max-[14rem]/income:p-0 @max-[14rem]/income:pt-1 @max-[14rem]/income:text-start';
 </script>
 
 <template>
@@ -79,16 +81,17 @@ const CELL =
         v-model="chosen"
         :options="options"
         :aria-label="t('incomeTable.whose')"
+        class="@max-[14rem]/income:flex-col @max-[14rem]/income:items-stretch"
       />
       <!-- The roles are said aloud: a table laid out as blocks loses its own. -->
       <table
         role="table"
         :aria-label="t(all ? 'incomeTable.together' : 'incomeTable.own')"
-        class="w-full table-fixed border-separate border-spacing-0 text-sm [--size:min(0.9375rem,calc(35cqi/var(--ems)))] @max-[14rem]/income:block @max-[14rem]/income:[--size:min(0.9375rem,calc(100cqi/var(--ems)))]"
+        class="w-full table-fixed border-separate border-spacing-0 text-sm [--label:3.75rem] [--size:min(0.9375rem,calc((50cqi-var(--label)/2-0.5rem)/var(--ems)))] @min-[22rem]/income:[--label:6.25rem] @max-[14rem]/income:block @max-[14rem]/income:[--size:min(0.9375rem,calc(100cqi/var(--ems)))]"
       >
         <thead role="rowgroup" class="@max-[14rem]/income:sr-only">
           <tr role="row" class="text-xs text-muted-foreground">
-            <th scope="col" role="columnheader" class="w-[26%]">
+            <th scope="col" role="columnheader" class="w-(--label)">
               <span class="sr-only">{{ t('incomeTable.period') }}</span>
             </th>
             <th scope="col" role="columnheader" class="pb-1.5 ps-2 text-end font-normal">
@@ -150,7 +153,7 @@ const CELL =
           data-testid="income-table-outside"
         >
           <template #amount>
-            <AmountLockup v-bind="lockup(all.outside)" variant="in" class="whitespace-nowrap" />
+            <AmountLockup v-bind="lockup(all.outside)" variant="in" :class="NOTED" />
           </template>
         </i18n-t>
         <i18n-t
@@ -161,7 +164,7 @@ const CELL =
           data-testid="income-table-taken"
         >
           <template #amount>
-            <AmountLockup v-bind="lockup(sums.taken)" class="whitespace-nowrap" />
+            <AmountLockup v-bind="lockup(sums.taken)" :class="NOTED" />
           </template>
         </i18n-t>
         <p v-if="table.together.kind === 'noRate'" data-testid="income-table-no-rate">

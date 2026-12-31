@@ -186,7 +186,7 @@ const schedule = (payDays: number[]) => {
               :locale="amountLocale"
             />
             <span
-              class="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-primary ring-1 ring-line-strong ring-inset"
+              class="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-accent-foreground ring-1 ring-line-strong ring-inset"
             >
               <ChevronDownIcon
                 aria-hidden="true"
