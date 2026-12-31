@@ -3,7 +3,12 @@ import { QueryClient, dehydrate, onlineManager } from '@tanstack/vue-query';
 import { ref, shallowRef } from 'vue';
 import { sharedWithOtherTabs } from '../src/shared/api/other-tabs';
 import { answeredOrParked } from '../src/shared/api/offline-write';
-import { bindDeviceWrites, deviceWarning, retryDeviceWrites } from '../src/shared/api/device-save';
+import {
+  bindDeviceWrites,
+  deviceWarning,
+  retryDeviceWrites,
+  retryingDevice,
+} from '../src/shared/api/device-save';
 
 const stored = shallowRef(new Set<unknown>());
 const save = vi.fn(async () => {});
@@ -53,6 +58,23 @@ it('only confirms a committed copy of this write, even across a timeout and retr
   await vi.runAllTimersAsync();
   expect(deviceWarning.value).toBe(false);
   expect(a.done).toHaveBeenCalledTimes(1);
+});
+
+it('acknowledges Retry without starting another write while the first is silent', async () => {
+  const disk = Promise.withResolvers<void>();
+  save.mockReturnValueOnce(disk.promise);
+  const a = press();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(deviceWarning.value).toBe(true);
+  expect(retryingDevice.value).toBe(false);
+  retryDeviceWrites();
+  expect(retryingDevice.value).toBe(true);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(a.done).not.toHaveBeenCalled();
+  disk.reject(new Error('full'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(retryingDevice.value).toBe(false);
+  expect(deviceWarning.value).toBe(true);
 });
 
 it('keeps refused writes separate and retries only the local save', async () => {

@@ -38,7 +38,11 @@ export function bindDeviceWrites(save: () => Promise<void>, has: (variables: unk
 }
 
 export function retryDeviceWrites() {
-  if (!device || !waiting.size || flushing) return;
+  if (!device || !waiting.size) return;
+  if (flushing) {
+    retryingDevice.value = deviceWarning.value;
+    return;
+  }
   const local = device;
   clearTimeout(retry);
   flushing = true;

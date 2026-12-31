@@ -818,6 +818,9 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
       } else {
         if (mode === 'late') {
           await page.getByRole('button', { name: 'Повторить' }).click();
+          await expect(
+            page.getByRole('alertdialog').locator('button[aria-busy="true"]'),
+          ).toContainText('Повторяем…');
           await expect(warning).toBeVisible();
         }
         if (mode === 'full') await retryOnRecovery(page);
