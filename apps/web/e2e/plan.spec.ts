@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { pageStands, textWithReducedMotion } from './support/phone-keyboard';
 
@@ -882,3 +882,172 @@ test('expense selection at 1024 keeps every checkbox in reach at double text siz
   await checks.first().check();
   await expect(checks.first()).toBeChecked();
 });
+
+/** A source of the plan with a tax, and one beside it (ADR 0034). 3480 of 4000 net, and 1000 more. */
+async function earn(person: Person) {
+  const since = { currency: 'EUR', activeFrom: '2026-01-01' };
+  const sources = [
+    { ...since, name: 'Зарплата', grossAmount: '4000.00', taxRate: '0.13', payDays: [10] },
+    { ...since, name: 'Подработка', grossAmount: '1000.00', separate: true },
+  ];
+  for (const source of sources) await person.api('POST', '/income-sources', source);
+  await person.api('POST', '/budgets', { ...since, name: 'Еда', monthlyLimit: '400.00' });
+}
+/** Every figure under a place as it is drawn, without the words a screen reader gets. */
+const figures = (place: Locator) =>
+  place
+    .locator('[data-amount] > [aria-hidden]')
+    .evaluateAll((all) => all.map((one) => one.textContent.replace(/\s/g, '')));
+
+test('the large sum opens the income over a year, a day and an hour, and nothing else moves', async ({
+  page,
+  person,
+}) => {
+  await earn(person);
+  await person.createAccount('Счёт');
+  await page.goto('/');
+  await person.openSession(page);
+  await page.goto('/');
+  const main = page.locator('main');
+  /* The total, the vessel of the plan and the pay day with its net are all on the page. */
+  await expect
+    .poll(async () => (await figures(main)).filter((one) => /€400,00|\+€3480/.test(one)).length)
+    .toBe(3);
+  const home = await figures(main);
+
+  await page.locator('nav a[href="/plan"]').filter({ visible: true }).click();
+  const toggle = page.getByTestId('income-table-toggle');
+  const table = page.getByTestId('income-table');
+  const cells = () => figures(table.locator('tbody'));
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAccessibleName(/3.?480.*Год, день, час и до налогов/);
+  await expect(page.getByTestId('plan-remainder')).toContainText('остаётся');
+  const around = async () => {
+    const [all, own] = [await figures(main), await figures(table)];
+    return all.join(' ').replace(own.join(' '), '').replace(/\s+/g, ' ');
+  };
+  const closed = await around();
+
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(await cells()).toEqual([
+    '+€41760,00',
+    '€48000,00',
+    '+€3480,00',
+    '€4000,00',
+    '+€160,62',
+    '€184,62',
+    '+€20,08',
+    '€23,08',
+  ]);
+  await expect(table.getByRole('row')).toHaveCount(5);
+  await expect(table.getByRole('columnheader')).toHaveText(['Период', 'На руки', 'До налогов']);
+  await expect(page.getByTestId('income-table-taken')).toContainText('Налог забирает');
+  expect(await around()).toBe(closed);
+
+  await page.getByTestId('segment-own').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('segment-together')).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Вместе' })).toBeChecked();
+  await expect
+    .poll(cells)
+    .toEqual([
+      '€53760,00',
+      '€60000,00',
+      '€4480,00',
+      '€5000,00',
+      '€206,77',
+      '€230,77',
+      '€25,85',
+      '€28,85',
+    ]);
+  await expect(page.getByTestId('income-table-outside')).toContainText('вне плана');
+  expect(await around()).toBe(closed);
+
+  /* The other currency of the profile: the table is counted again with the sum above it. */
+  await page.getByTestId('segment-own').click();
+  await page.getByTestId('display-currency').filter({ visible: true }).click();
+  await page.getByRole('menuitemradio', { name: 'USD' }).click();
+  await expect(page.getByTestId('income-net')).toContainText('$');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect((await cells())[2]).toBe((await figures(page.getByTestId('income-net')))[0]);
+  expect((await cells())[2]).not.toBe('+$3480,00');
+  await page.getByTestId('display-currency').filter({ visible: true }).click();
+  await page.getByRole('menuitemradio', { name: 'EUR' }).click();
+  await expect.poll(async () => (await cells())[2]).toBe('+€3480,00');
+
+  /* It is gone with the screen, and Home has never heard of it. */
+  await page.getByTestId('segment-together').click();
+  await page.locator('nav a[href="/"]').filter({ visible: true }).click();
+  await expect.poll(() => figures(main)).toEqual(home);
+  await page.locator('nav a[href="/plan"]').filter({ visible: true }).click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(table).toHaveCount(0);
+  await toggle.press('Space');
+  await expect(page.getByRole('radio', { name: 'Мой' })).toBeChecked();
+  await toggle.press('Space');
+  await expect(table).toHaveCount(0);
+});
+
+for (const width of [320, 390, 1280])
+  test(`every figure of the income's table is whole at ${width}, in both themes and in large text`, async ({
+    page,
+    person,
+  }) => {
+    await earn(person);
+    /* A year of it has eight figures before the kopecks: rubles and yen do get there. */
+    const more = { currency: 'EUR', activeFrom: '2026-01-01', name: 'Контракт', payDays: [5] };
+    await person.api('POST', '/income-sources', { ...more, grossAmount: '1234567.89' });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await person.openSession(page);
+    await page.goto('/plan');
+    for (const colorScheme of ['light', 'dark'] as const)
+      for (const text of ['100%', '200%']) {
+        await page.emulateMedia({ colorScheme });
+        await textWithReducedMotion(page, text);
+        await expect(page.getByTestId('income-table')).toHaveCount(0);
+        const toggle = page.getByTestId('income-table-toggle');
+        expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await toggle.click();
+        for (const who of ['own', 'together']) {
+          await page.getByTestId(`segment-${who}`).click();
+          await expect(page.getByTestId(`segment-${who}`)).toBeChecked();
+          const broken = await page.getByTestId('income-segment').evaluate((segment) => {
+            const found: string[] = [];
+            const inside = '[data-testid=income-table], [data-testid=income-table-toggle]';
+            for (const amount of segment.querySelectorAll('[data-amount]')) {
+              if (!amount.closest(inside)) continue;
+              const lines: number[] = [];
+              const texts = document.createTreeWalker(amount, NodeFilter.SHOW_TEXT);
+              while (texts.nextNode()) {
+                if (texts.currentNode.parentElement!.closest('.sr-only')) continue;
+                const range = document.createRange();
+                range.selectNodeContents(texts.currentNode);
+                for (const { width, bottom } of range.getClientRects())
+                  if (width) lines.push(bottom);
+              }
+              /* Kopecks are set small on the same line: the bottoms are close, never a line apart. */
+              const size = parseFloat(getComputedStyle(amount).fontSize);
+              if (!lines.length || Math.max(...lines) - Math.min(...lines) > size / 2)
+                found.push(`in two: ${amount.textContent}`);
+              const place = amount.closest('td, p, button')!.getBoundingClientRect();
+              const { left, right } = amount.getBoundingClientRect();
+              if (left < place.left - 1 || right > place.right + 1)
+                found.push(`outside: ${amount.textContent}`);
+            }
+            for (const word of segment.querySelectorAll(
+              '[data-testid=income-table] :is([role=radio], th, td, p)',
+            ))
+              if (word.scrollWidth > word.clientWidth + 1) found.push(`cut: ${word.textContent}`);
+            return found;
+          });
+          expect(broken, `${colorScheme} ${text} ${who}`).toEqual([]);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(
+            0,
+          );
+        }
+        await toggle.click();
+      }
+  });
