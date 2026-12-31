@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
 import { client } from './support/demo-user';
+import { closedAt } from './support/spends';
 import { monthBack } from './support/sheet-months';
 
 /**
@@ -788,18 +789,82 @@ test.describe('concurrent pay dates', () => {
   });
 });
 
+async function holdDeviceWrite(page: Page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    let hold = true;
+    document.addEventListener('release-write', () => (hold = false), { once: true });
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === 'REACT_QUERY_OFFLINE_CACHE' && hold) {
+        const wait = () => {
+          if (hold) this.get('wait').onsuccess = wait;
+        };
+        wait();
+      }
+      return put.call(this, value, key);
+    };
+  });
+}
+
+test('the receipt in the budget breakdown stays open until saved offline', async ({
+  page,
+  person,
+  whileOffline,
+}) => {
+  await page.clock.setSystemTime(new Date('2026-09-16T12:00:00Z'));
+  await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+  const { id } = await person.createAccount('Daily', '2026-09-10T10:00:00Z');
+  await closedAt(
+    person,
+    new Date('2026-09-13T10:00:00Z'),
+    [{ account: id, amount: '1000', currency: 'USD' }],
+    { planned_outgo_usd: '600' },
+  );
+  await person.api('POST', '/budgets', {
+    name: 'Everything',
+    monthlyLimit: '600',
+    currency: 'USD',
+    activeFrom: '2024-01-01',
+  });
+  await person.api('POST', '/income-sources', {
+    name: 'Work',
+    grossAmount: '200',
+    currency: 'USD',
+    activeFrom: '2026-09-01',
+  });
+  await person.api('POST', '/accounts/' + id + '/balances', {
+    amount: '1100',
+    recordedAt: '2026-09-16T10:00:00Z',
+  });
+  await page.goto('/sign-in');
+  await person.openSession(page);
+  await page.goto('/plan?tab=budgets');
+  await page.getByTestId('gone-action').click();
+  await page.locator('[data-slot="quick-action-amount"] input').fill('200');
+  await whileOffline(async () => {
+    await holdDeviceWrite(page);
+    await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('gone-from-accounts')).toContainText('100');
+    await expect(page.getByTestId('inflow-form')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('release-write')));
+    await expect(page.getByTestId('inflow-form')).toBeHidden();
+  });
+});
+
 test('a final early receipt and its mark travel together from the offline sheet', async ({
   page,
   person,
   whileOffline,
 }) => {
-  await person.createAccount('Daily');
-  const last = today(inDays(1));
+  await page.clock.setSystemTime(new Date('2026-09-16T12:00:00Z'));
+  await person.createAccount('Daily', '2026-09-12T10:00:00Z');
+  const last = '2026-09-17';
   await person.api('POST', '/income-sources', {
     name: 'Work',
     grossAmount: '60',
     currency: 'USD',
-    payDays: [inDays(1).getDate()],
+    payDays: [17],
+    activeFrom: '2026-09-01',
     activeTo: last,
   });
   const through = async () =>
@@ -816,7 +881,13 @@ test('a final early receipt and its mark travel together from the offline sheet'
   await expect(choice).toHaveValue('received');
   await whileOffline(async () => {
     await choice.selectOption({ label: 'Уже получена' });
+    // Marking the final date optimistically removes every further option.
+    // The form must live until the write itself is safe on the device.
+    await holdDeviceWrite(page);
     await page.locator('[data-slot="quick-action-confirm"]').click();
+    await expect(page.getByTestId('dash-payday-setup')).toContainText('Ближайших выплат нет');
+    await expect(page.getByTestId('inflow-form')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('release-write')));
     await expect(page.getByTestId('inflow-form')).toBeHidden();
     await expect(page.getByTestId('dash-payday-setup')).toContainText('Ближайших выплат нет');
     expect(await through()).toBeNull();

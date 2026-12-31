@@ -226,19 +226,21 @@ defineExpose({ asking: computed(() => !!pending.value) });
         {{ t('income.receivedOn', { date: short(options[0]!.value) }) }}
       </Button>
     </template>
-    <InflowSheet
-      v-if="sheet"
-      :open="true"
-      :source-id="row.id"
-      :report="report"
-      :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
-      :settling="sheet.question.kind === 'missing' ? settles : undefined"
-      :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"
-      @update:open="sheet = null"
-      @saved="recorded"
-    />
   </div>
   <p v-else-if="chooseNext" class="text-sm text-muted-foreground">
     {{ t('income.noneAhead') }}
   </p>
+  <!-- The optimistic mark can exhaust the schedule before IndexedDB
+       commits. Keep the form and its saved event alive until then. -->
+  <InflowSheet
+    v-if="sheet"
+    :open="true"
+    :source-id="row.id"
+    :report="report"
+    :day="sheet.question.kind === 'missing' ? sheet.question.date : undefined"
+    :settling="sheet.question.kind === 'missing' ? settles : undefined"
+    :mark-through="sheet.question.kind === 'confirm' ? sheet.through : undefined"
+    @update:open="sheet = null"
+    @saved="recorded"
+  />
 </template>

@@ -152,11 +152,12 @@ const inflowSource = computed(() =>
         @click="retry"
       />
     </template>
-    <InflowSheet
-      v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"
-      v-model:open="inflowOpen"
-      :held="t('dashboard.vessel.held.any')"
-      v-bind="inflowSource ? { sourceId: inflowSource } : {}"
-    />
   </div>
+  <!-- A receipt can explain the rise before its write has finished. -->
+  <InflowSheet
+    v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"
+    v-model:open="inflowOpen"
+    :held="t('dashboard.vessel.held.any')"
+    v-bind="inflowSource ? { sourceId: inflowSource } : {}"
+  />
 </template>
