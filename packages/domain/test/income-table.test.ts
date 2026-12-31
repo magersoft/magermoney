@@ -69,6 +69,26 @@ describe('incomeTable', () => {
     expect(rows[0]!.net.round().toString()).toBe('10418.13');
   });
 
+  it('rounds half a cent up in every period of three currencies with their taxes', () => {
+    /* By hand: 835.48 USD, 211.15 EUR and 106458.40 RUB net make 2118.025 EUR a month to the last
+     * digit, and 97.755 a working day. Divided one by one they come to 97.75 a day. */
+    const own = [
+      source(m('1621.66'), { taxRate: rate('0.44'), commissionRate: rate('0.08') }),
+      source(m('457.03', 'EUR'), { taxRate: rate('0.16'), commissionRate: rate('0.45') }),
+      source(m('106458.40', 'RUB')),
+    ];
+    for (const list of orders([...own, source(m('228.75'), separate)])) {
+      const table = of(list, 'EUR', tableOf('1.136'));
+      expect(shown(table.own)).toEqual([
+        ['year', '25416.3', '36671.58'],
+        ['month', '2118.03', '3055.96'],
+        ['day', '97.76', '141.04'],
+        ['hour', '12.22', '17.63'],
+      ]);
+      expect(table.together).toMatchObject({ kind: 'known', tax: true, commission: true });
+    }
+  });
+
   it('never has more net than gross, however small a part of a cent the amount has', () => {
     const { own } = of([source(m('0.005'))]);
     expect(shown(own)[0]).toEqual(['year', '0.12', '0.12']);
