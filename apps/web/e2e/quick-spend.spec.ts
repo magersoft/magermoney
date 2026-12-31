@@ -391,6 +391,55 @@ test('a second tap on the purchase close button cannot open the profile', async 
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+for (const size of ['100%', '200%'])
+  test(
+    'the spend header keeps its action and fits the wait at 320px and ' + size,
+    async ({ page, person }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await setup(person);
+      await enter(page, person);
+      await open(page);
+      await amount(page).fill('18');
+      await textWithReducedMotion(page, size);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const button = save(page);
+      const before = (await button.boundingBox())!;
+      if (size === '100%') expect(before.x).toBeGreaterThan(160);
+      const header = page.locator('[data-slot=spend-nav]');
+      const close = header.locator('[data-slot=quick-action-close]');
+      const cross = (await close.boundingBox())!;
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/spends', async (route) => {
+        if (route.request().method() === 'POST') await hold;
+        await route.continue();
+      });
+      try {
+        await button.click();
+        const label = button.locator('[data-slot=button-pending]');
+        await expect(label).toHaveText('Записываем…');
+        await expect(label.locator('[data-slot=pending-ring]')).toBeVisible();
+        expect(await button.boundingBox()).toEqual(before);
+        expect(await close.boundingBox()).toEqual(cross);
+        const bounds = await label.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const { left, right, top, bottom } = words.getBoundingClientRect();
+          return { left, right, top, bottom };
+        });
+        expect(bounds.left).toBeGreaterThanOrEqual(cross.x + cross.width);
+        expect(bounds.right).toBeLessThanOrEqual(320);
+        expect(bounds.top).toBeGreaterThanOrEqual(before.y);
+        expect(bounds.bottom).toBeLessThanOrEqual(before.y + before.height);
+      } finally {
+        release();
+      }
+      await expect(form(page)).toBeHidden();
+    },
+  );
+
 test('a write freeze preserves both the input and the key', async ({ page, person }) => {
   const model = await setup(person);
   await enter(page, person);

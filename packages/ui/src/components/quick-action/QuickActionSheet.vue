@@ -634,7 +634,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
           <header
             v-if="props.barAction"
             data-slot="spend-nav"
-            class="border-border order-first flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
+            class="border-border @container order-first flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
           >
             <button
               type="button"
@@ -713,3 +713,30 @@ defineExpose({ resumeAmount, startOver, showAccount });
     </DialogPortal>
   </DialogRoot>
 </template>
+
+<style>
+/* Let the wait extend towards the empty middle of the bar. The action
+   itself keeps the same target before, during and after the press. */
+[data-slot='spend-nav'] [data-pending-look='words'] {
+  background-color: transparent;
+}
+
+[data-slot='spend-nav'] [data-slot='button-pending'] {
+  left: auto;
+  width: max-content;
+  min-width: 100%;
+  border-radius: inherit;
+  background-color: var(--muted);
+}
+
+/* At large text sizes the ring fits above the word within the same row. */
+@container (width < 13rem) {
+  [data-slot='spend-nav'] [data-slot='button-pending'] {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125em;
+    padding-inline: 0;
+    font-size: min(1em, 9.375cqw);
+  }
+}
+</style>
