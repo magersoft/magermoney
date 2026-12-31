@@ -42,6 +42,10 @@ from a rollback to old answers.
   application (TASK-231). The previous window can then send a queued write
   or retry a refusal even after activation removes its release's scripts from
   the cache and the server. No reload or change of queue ownership is needed.
+  For a window already open before this change the installing worker copies
+  the old `/assets/send-spend-<hash>.js` from the outgoing precache, if present,
+  to `legacy-spend-sender`. It serves only matching same-origin script requests
+  with that exact URL. New builds add nothing. No API responses are copied.
 - On startup, seed TanStack's online manager with an offline browser's
   reported state before restoring writes. The new document may receive no
   offline event. Reconnecting resumes the queue without a manual retry.

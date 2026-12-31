@@ -1,4 +1,4 @@
-import { clientsClaim } from 'workbox-core';
+import { cacheNames, clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, getCacheKeyForURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { serveShell } from './shell';
@@ -22,9 +22,36 @@ self.addEventListener('message', (event) => {
 // Include the first visit among the clients an update waits for.
 clientsClaim();
 
+// Windows opened before TASK-231 still import their own sender on reconnect.
+// Keep that exact public module before Workbox prunes the previous manifest.
+// Its imports are already in the window. New builds have no separate sender.
+const legacyCache = 'legacy-spend-sender';
+const legacySender = (url: URL) =>
+  url.origin === self.location.origin &&
+  !url.search &&
+  /^\/assets\/send-spend-[\w-]+\.js$/.test(url.pathname);
+
+async function keepLegacySender() {
+  const shell = await caches.open(cacheNames.precache);
+  for (const key of await shell.keys()) {
+    if (!legacySender(new URL(key.url))) continue;
+    const script = await shell.match(key);
+    if (script) await (await caches.open(legacyCache)).put(key, script);
+  }
+}
+
 // Register before Workbox: its default route would otherwise take '/' as
 // well as the scripts and styles. Never retry a private URL or cache a reply.
 if (import.meta.env.PROD) {
+  self.addEventListener('install', (event) => {
+    // A missing old cache must never prevent this version from installing.
+    if (self.registration.active) event.waitUntil(keepLegacySender().catch(() => undefined));
+  });
+  registerRoute(
+    ({ url, request }) => request.destination === 'script' && legacySender(url),
+    async ({ request }) =>
+      (await caches.match(request, { cacheName: legacyCache })) ?? fetch(request),
+  );
   registerRoute(new NavigationRoute(() => serveShell('/index.html', true)));
   registerRoute(
     ({ url }) => !!getCacheKeyForURL(url.href),

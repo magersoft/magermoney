@@ -925,11 +925,24 @@ test.describe('installed app', () => {
       const other = await context.newPage();
       await other.goto(server.origin + '/');
       for (const p of [page, other]) await expect(p.getByTestId('capital-total')).toBeVisible();
-      const entry = () => other.locator('script[type=module][src]').first().getAttribute('src');
-      const old = await entry();
+      const entry = other.locator('script[type=module][src]').first();
+      const old = await entry.getAttribute('src');
       await open(page);
       await budget(page).selectOption(model.food.id);
       await amount(page).fill('18');
+      // A window from before TASK-231 still imports this one file after
+      // activation. Only the outgoing worker has a copy.
+      const legacy = '/assets/send-spend-previous.js';
+      await page.evaluate(async (path) => {
+        const name = (await caches.keys()).find((key) => key.includes('precache'))!;
+        const cache = await caches.open(name);
+        await cache.put(
+          path,
+          new Response('window.legacySender = true', {
+            headers: { 'Content-Type': 'text/javascript' },
+          }),
+        );
+      }, legacy);
       server.replaceScripts();
       expect((await context.request.get(server.origin + old)).status()).toBe(404);
       await page.evaluate(async () => {
@@ -948,14 +961,19 @@ test.describe('installed app', () => {
         .getByRole('alertdialog')
         .getByRole('button', { name: 'Обновить', exact: true })
         .click();
-      await expect(other.locator('script[type=module][src]').first()).toHaveAttribute(
-        'src',
-        /^\/next\//,
-        { timeout: 20000 },
-      );
+      await expect(entry).toHaveAttribute('src', /^\/next\//, { timeout: 20000 });
       await expect(other.getByTestId('capital-total')).toBeVisible();
       await expect(amount(page)).toHaveValue('23');
       expect((await queue(other))?.count).toBe(1);
+      expect((await context.request.get(server.origin + legacy)).status()).toBe(404);
+      await page.addScriptTag({ url: server.origin + legacy, type: 'module' });
+      expect(await page.evaluate(() => 'legacySender' in window)).toBe(true);
+      // A new build must not rely on that one-time compatibility copy.
+      let senderRequests = 0;
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/assets/send-')) senderRequests++;
+      });
+      await expect(page.getByTestId('dash-capital')).toContainText(/примерно/i);
       await find(page);
       await find(other);
       await expect.poll(async () => (await model.list()).length, { timeout: 10000 }).toBe(1);
@@ -966,6 +984,7 @@ test.describe('installed app', () => {
         await expect(p.getByTestId('capital-total')).toContainText('1 394,90');
       }
       expect(server.asked('/__api/spends')).toBe(1);
+      expect(senderRequests).toBe(0);
       expect(await model.list()).toHaveLength(1);
     } finally {
       server.close();
