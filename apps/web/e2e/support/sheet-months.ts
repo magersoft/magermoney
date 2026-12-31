@@ -22,8 +22,7 @@ const NAMES = [
   'декабрь',
 ];
 export const capital = (name: string) => name.replace(/^./, (c) => c.toUpperCase());
-export const monthBack = (back: number) => {
-  const now = new Date();
+export const monthBack = (back: number, now = new Date()) => {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
   const key = d.toISOString().slice(0, 7);
   return { key, firstDay: `${key}-01`, name: NAMES[d.getUTCMonth()]! };
@@ -35,11 +34,12 @@ export async function openWithMonths(
   person: Person,
   last: 1 | 2,
   reportingCurrencies = ['USD'],
+  now = new Date(),
 ) {
   await person.createAccount('Results account');
   await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies });
   const admin = client('E2E_SUPABASE_SERVICE_ROLE_KEY');
-  const months = Array.from({ length: 13 }, (_, i) => ({ ...monthBack(last + i), at: i }));
+  const months = Array.from({ length: 13 }, (_, i) => ({ ...monthBack(last + i, now), at: i }));
   const rows = months.map((m) => ({ ...m, id: crypto.randomUUID() }));
   const { error } = await admin.from('snapshots').insert(
     rows.map((m) => ({
