@@ -9,6 +9,7 @@ import type {
 import { BROWSER_DEATH } from './browser-death';
 import { CLOSED_SCREEN } from './closed-screen';
 import { failureSummary } from './failure';
+import { FIGURE_FAULT, faultLine } from './figure-faults';
 import { requiredScenarios } from './required-scenarios';
 import { stepTimes } from './step-times';
 import { STRANDED_INSTALL } from './worker-proxy';
@@ -57,6 +58,8 @@ export default class LocalReporter implements Reporter {
       for (const line of stepTimes(result.startTime, result.steps)) console.log(line);
       for (const { type, description } of result.annotations) {
         if (type === CLOSED_SCREEN) console.log(`  closed screen: ${description}`);
+        if (type === FIGURE_FAULT && faultLine(description))
+          console.log(`  figure: ${description}`);
         if (
           type === 'balance-replay' &&
           description &&

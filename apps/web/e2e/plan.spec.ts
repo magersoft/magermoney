@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Person } from './fixtures/local';
+import { figureFaults, type FigureFault } from './support/figure-faults';
 import { pageStands, textWithReducedMotion } from './support/phone-keyboard';
 
 /**
@@ -1022,9 +1023,16 @@ for (const [width, gross] of [
           await page.getByTestId(`segment-${who}`).click();
           await expect(page.getByTestId(`segment-${who}`)).toBeChecked();
           const broken = await page.getByTestId('income-segment').evaluate((segment) => {
-            const found: string[] = [];
+            const found: FigureFault[] = [];
+            const seen = (amount: Element) =>
+              amount.querySelector(':scope > [aria-hidden]')!.textContent;
             const inside = '[data-testid=income-table], [data-testid=income-table-toggle]';
             for (const amount of segment.querySelectorAll('[data-amount]')) {
+              const sum = seen(amount);
+              const { left, right } = amount.getBoundingClientRect();
+              /* What stands under the table too: the total of a group, and what is left of the plan. */
+              if (right > innerWidth)
+                found.push({ sum, fault: 'past the window', px: right - innerWidth });
               if (!amount.closest(inside)) continue;
               const lines: number[] = [];
               const texts = document.createTreeWalker(amount, NodeFilter.SHOW_TEXT);
@@ -1037,35 +1045,31 @@ for (const [width, gross] of [
               }
               /* Kopecks are set small on the same line: the bottoms are close, never a line apart. */
               const size = parseFloat(getComputedStyle(amount).fontSize);
-              if (size < 11) found.push(`${size}px: ${amount.textContent}`);
+              if (size < 11) found.push({ sum, fault: 'small', px: size });
               const small = amount.querySelector('[data-slot=amount-fraction]');
               if (small && amount.closest('[data-testid=income-table]')) {
                 const least = parseFloat(getComputedStyle(small).fontSize);
-                if (least < 11 || least > size) found.push(`kopecks ${least}px: ${size}px`);
+                if (least < 11 || least > size) found.push({ sum, fault: 'kopecks', px: least });
               }
-              if (!lines.length || Math.max(...lines) - Math.min(...lines) > size / 2)
-                found.push(`in two: ${amount.textContent}`);
+              const apart = lines.length ? Math.max(...lines) - Math.min(...lines) : 0;
+              if (!lines.length || apart > size / 2)
+                found.push({ sum, fault: 'in two', px: apart });
               const place = amount.closest('td, p, button')!.getBoundingClientRect();
-              const { left, right } = amount.getBoundingClientRect();
-              if (left < place.left - 1 || right > place.right + 1)
-                found.push(`outside: ${amount.textContent}`);
+              const out = Math.max(place.left - left, right - place.right);
+              if (out > 1) found.push({ sum, fault: 'outside', px: out });
             }
             for (const word of segment.querySelectorAll(
               '[data-testid=income-table] :is([role=radio], th, td, p)',
-            ))
-              if (word.scrollWidth > word.clientWidth + 1) found.push(`cut: ${word.textContent}`);
+            )) {
+              const amount = word.querySelector('[data-amount]');
+              const px = word.scrollWidth - word.clientWidth;
+              if (px > 1) found.push({ sum: amount && seen(amount), fault: 'cut', px });
+            }
             return found;
           });
-          expect(broken, `${colorScheme} ${text} ${who}`).toEqual([]);
-          /* What stands under the table too: the total of a group, and what is left of the plan. */
-          const past = await page
-            .getByTestId('income-segment')
-            .evaluate((segment) =>
-              [...segment.querySelectorAll('[data-amount]')]
-                .filter((amount) => amount.getBoundingClientRect().right > innerWidth)
-                .map((amount) => amount.textContent),
-            );
-          expect(past, `${colorScheme} ${text} ${who}`).toEqual([]);
+          const where = `${width} ${colorScheme} ${text} ${who}`;
+          test.info().annotations.push(...figureFaults(where, broken));
+          expect(broken, where).toEqual([]);
           expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(
             0,
           );
