@@ -16,6 +16,7 @@ export * from './calendar.js';
 export * from './moment.js';
 export * from './active-period.js';
 export * from './income-source.js';
+export * from './income-table.js';
 export * from './inflow.js';
 export * from './expense.js';
 export * from './budget.js';
