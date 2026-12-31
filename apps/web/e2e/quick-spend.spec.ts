@@ -840,10 +840,124 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
     },
   );
 
-// After the restart the sheet is never opened. Only the restored queue can send
-// the purchase, and the worker has to supply its sender even after the API returns.
+test('a refused purchase can be retried after the old scripts disappear', async ({
+  page,
+  context,
+  environment,
+  person,
+}) => {
+  const model = await setup(person);
+  await canLose(context, environment.api);
+  await enter(page, person);
+  await open(page);
+  await budget(page).selectOption(model.food.id);
+  await amount(page).fill('18');
+  await lose(page);
+  await record(page);
+  // A lost request leaves the same network card as an old missing module.
+  await page.route('**/spends', (route) => route.abort());
+  await find(page);
+  const notice = page.getByTestId('unsaved-notice');
+  await expect(notice).toBeVisible({ timeout: 20000 });
+  expect(await model.list()).toHaveLength(0);
+  await page.unroute('**/spends');
+  // Drop the module map. Retry must work in an already open list too.
+  await page.reload();
+  await notice.click();
+  const retry = page
+    .getByTestId('unsaved-sheet')
+    .getByRole('button', { name: 'Повторить', exact: true });
+  await expect(retry).toBeVisible();
+  await page.route('**/assets/*.js*', (route) => route.fulfill({ status: 404 }));
+  let posts = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/spends')) posts++;
+  });
+  await retry.click();
+  await expect.poll(async () => (await model.list()).length).toBe(1);
+  await expect(notice).toHaveCount(0);
+  expect(posts).toBe(1);
+  expect(await model.balance()).toBe('1394.90');
+});
+
 test.describe('installed app', () => {
   test.use({ serviceWorkers: 'allow' });
+
+  test('a parked purchase survives the other window replacing every script', async ({
+    page,
+    context,
+    environment,
+    person,
+  }) => {
+    test.setTimeout(60000);
+    const model = await setup(person);
+    const server = await silentServer(environment.api, () => undefined);
+    try {
+      await throughServer(context, environment.api);
+      await canLose(context, environment.api);
+      // Keep both windows visible so the updated one cannot take over a
+      // write while the first is still using its original code.
+      await context.addInitScript(() => {
+        Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+        Object.defineProperty(document, 'hidden', { get: () => false });
+      });
+      await page.addInitScript(
+        ({ name, value }) => localStorage.setItem(name, value),
+        storageState(await person.session()).origins[0]!.localStorage[0]!,
+      );
+      await page.goto(server.origin + '/');
+      await expect
+        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
+        .toBe(true);
+      const other = await context.newPage();
+      await other.goto(server.origin + '/');
+      for (const p of [page, other]) await expect(p.getByTestId('capital-total')).toBeVisible();
+      const entry = () => other.locator('script[type=module][src]').first().getAttribute('src');
+      const old = await entry();
+      await open(page);
+      await budget(page).selectOption(model.food.id);
+      await amount(page).fill('18');
+      server.replaceScripts();
+      expect((await context.request.get(server.origin + old)).status()).toBe(404);
+      await page.evaluate(async () => {
+        await (await navigator.serviceWorker.getRegistration())!.update();
+      });
+      const update = other.getByRole('button', { name: 'Обновить', exact: true });
+      await expect(update).toBeVisible({ timeout: 20000 });
+      await lose(page);
+      await lose(other);
+      await record(page);
+      expect((await queue(page))?.count).toBe(1);
+      await open(page);
+      await amount(page).fill('23');
+      await update.click({ timeout: 20000 });
+      await other
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Обновить', exact: true })
+        .click();
+      await expect(other.locator('script[type=module][src]').first()).toHaveAttribute(
+        'src',
+        /^\/next\//,
+        { timeout: 20000 },
+      );
+      await expect(other.getByTestId('capital-total')).toBeVisible();
+      await expect(amount(page)).toHaveValue('23');
+      expect((await queue(other))?.count).toBe(1);
+      await find(page);
+      await find(other);
+      await expect.poll(async () => (await model.list()).length, { timeout: 10000 }).toBe(1);
+      await expect.poll(async () => (await queue(page))?.count).toBe(0);
+      await expect(amount(page)).toHaveValue('23');
+      for (const p of [page, other]) {
+        await expect(p.getByTestId('unsaved-notice')).toHaveCount(0);
+        await expect(p.getByTestId('capital-total')).toContainText('1 394,90');
+      }
+      expect(server.asked('/__api/spends')).toBe(1);
+      expect(await model.list()).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
 
   for (const lastRead of [false, true])
     test(

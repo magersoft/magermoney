@@ -43,6 +43,7 @@ export async function silentServer(
   hold: (path: string, nth: number) => Promise<void> | Broken | undefined | void,
 ) {
   const asked = new Map<string, number>();
+  let replaced = false;
   const page = readFileSync(join(build, 'index.html'), 'utf8');
   const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     ([, code]) => `'sha256-${createHash('sha256').update(code!).digest('base64')}'`,
@@ -50,6 +51,7 @@ export async function silentServer(
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://local');
     if (url.pathname.startsWith('/__api/')) {
+      if (request.method === 'POST') asked.set(url.pathname, (asked.get(url.pathname) ?? 0) + 1);
       const parts: Buffer[] = [];
       for await (const part of request) parts.push(part as Buffer);
       const answer = await fetch(api + url.pathname.slice('/__api'.length) + url.search, {
@@ -73,9 +75,24 @@ export async function silentServer(
     const broken = await hold(path, nth);
     if (broken === 'refused') return void response.writeHead(500).end();
     if (broken === 'cut') return void request.socket.destroy();
-    const file = extname(path) ? join(build, path) : join(build, 'index.html');
+    if (replaced && path.startsWith('/assets/') && path.endsWith('.js'))
+      return void response.writeHead(404).end();
+    const file = extname(path)
+      ? join(build, replaced ? path.replace(/^\/next\//, '/assets/') : path)
+      : join(build, 'index.html');
     if (!existsSync(file)) return void response.writeHead(404).end();
-    const body = readFileSync(file);
+    // A second release with a different asset directory. All old script
+    // URLs really disappear, including those in the first worker's manifest.
+    const raw = readFileSync(file);
+    const body =
+      replaced && /\.(html|js)$/.test(file)
+        ? Buffer.from(
+            raw
+              .toString()
+              .replaceAll(/assets\/([\w.-]+\.js)\b/g, 'next/$1')
+              .replaceAll('"revision":"', '"revision":"next-'),
+          )
+        : raw;
     const etag = `"${createHash('sha1').update(body).digest('hex')}${broken ?? ''}"`;
     const headers = {
       'cache-control': 'public, max-age=0, must-revalidate',
@@ -90,6 +107,9 @@ export async function silentServer(
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {
     origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    replaceScripts: () => {
+      replaced = true;
+    },
     asked: (path: string) => asked.get(path) ?? 0,
     close: () => {
       server.close();

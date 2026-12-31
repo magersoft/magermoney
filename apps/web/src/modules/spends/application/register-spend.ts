@@ -5,6 +5,7 @@ import { ACCOUNTS_KEY, JOURNAL_SCOPE, shiftBalances } from '@/modules/accounts/o
 import { ApiError, type ApiClient } from '@/shared/api/client';
 import { PARKED_OFFLINE, assertOwner } from '@/shared/api/offline-write';
 import { invalidateWhenDrained } from '@/shared/api/write-queue';
+import { keepSpend, sendSpend } from './send-spend';
 import { CREATE_SPEND_KEY, type CreateSpendVars } from './waiting-spends';
 
 interface Patch {
@@ -39,14 +40,10 @@ export function registerSpendMutations(
     },
     mutationFn: async (vars: CreateSpendVars, { meta }): Promise<SpendDto> => {
       assertOwner(vars.ownerId, owner());
-      const { sendSpend } = await import('./send-spend');
       return sendSpend(qc, api, vars, meta);
     },
-    onSuccess: async (saved: SpendDto, vars: CreateSpendVars, patch: Patch | undefined) => {
-      if (vars.ownerId === owner()) {
-        const { keepSpend } = await import('./send-spend');
-        if (vars.ownerId === owner()) keepSpend(qc, saved, vars, patch);
-      }
+    onSuccess: (saved: SpendDto, vars: CreateSpendVars, patch: Patch | undefined) => {
+      if (vars.ownerId === owner()) keepSpend(qc, saved, vars, patch);
     },
     onError: (_e: unknown, vars: CreateSpendVars, patch: Patch | undefined) => {
       if (vars.ownerId !== owner()) return;

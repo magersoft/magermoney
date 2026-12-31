@@ -38,6 +38,10 @@ from a rollback to old answers.
   active writes before reloading. A failed save prevents the reload. Paused
   writes can cross the release. Other windows keep running their own code
   and forms even after the controller changes.
+- Every offline write loads its sender and its success handler with the
+  application (TASK-231). The previous window can then send a queued write
+  or retry a refusal even after activation removes its release's scripts from
+  the cache and the server. No reload or change of queue ownership is needed.
 - On startup, seed TanStack's online manager with an offline browser's
   reported state before restoring writes. The new document may receive no
   offline event. Reconnecting resumes the queue without a manual retry.
