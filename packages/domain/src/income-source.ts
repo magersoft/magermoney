@@ -32,11 +32,16 @@ export interface Payout {
 /** How far ahead `nextPayday` looks: two full months always contain the next pay day of a monthly schedule. */
 export const PAYDAY_LOOKAHEAD_DAYS = 62;
 
-/** gross × (1 − tax) × (1 − commission), rounded to the currency scale. Derived, never stored. */
+/**
+ * gross × (1 − tax) × (1 − commission), rounded to the currency scale. Derived, never stored.
+ * The gross is rounded first, as it is shown: with a part of a cent in it the net
+ * could be the larger of the two.
+ */
 export function netMonthly(
   s: Pick<IncomeSource, 'grossAmount' | 'taxRate' | 'commissionRate'>,
 ): Money {
   return s.grossAmount
+    .round()
     .multiply(new Decimal(1).minus(s.taxRate))
     .multiply(new Decimal(1).minus(s.commissionRate))
     .round();

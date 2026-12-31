@@ -166,6 +166,18 @@ describe('the table of the income', () => {
     expect(rows()[1]).toEqual([whole, whole.slice(1)]);
   });
 
+  it('never shows more net than gross for a part of a cent', async () => {
+    await open([source(1, { ...untaxed, grossAmount: '0.005' })]);
+    useDisplayCurrency().set('USD');
+    await flushPromises();
+    await press(toggle());
+    expect(rows().slice(0, 2)).toEqual([
+      ['+$0,12', '$0,12'],
+      ['+$0,01', '$0,01'],
+    ]);
+    expect(drawn(get('income-net'))).toBe('+$0,01');
+  });
+
   it('has no choice of whose income it is while there is nothing outside the plan', async () => {
     const past = { ...beside, activeFrom: '2020-01-01', activeTo: '2021-01-01' };
     const later = { ...beside, activeFrom: '2099-01-01' };

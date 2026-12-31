@@ -69,6 +69,15 @@ describe('incomeTable', () => {
     expect(rows[0]!.net.round().toString()).toBe('10418.13');
   });
 
+  it('never has more net than gross, however small a part of a cent the amount has', () => {
+    const { own } = of([source(m('0.005'))]);
+    expect(shown(own)[0]).toEqual(['year', '0.12', '0.12']);
+    const taxed = of([source(m('100.005'), { taxRate: rate('0.1') })]).own;
+    // 100.01 before tax, and 90.009 of it is 90.01
+    expect(month(taxed)).toEqual(['90.01', '100.01']);
+    expect(taxed.taken.toString()).toBe('10');
+  });
+
   it('puts several currencies together in the one on show', () => {
     // 1000 USD, 1000 EUR at 1.25 and 80000 RUB at 0.0125
     const sources = [source(m('1000')), source(m('1000', 'EUR')), source(m('80000', 'RUB'))];

@@ -67,7 +67,8 @@ export function sumIncome(
     }
     const own = from === display.code ? rate : table.rateOf(from)._unsafeUnwrap();
     net = net.plus(exact(netMonthly(source).amount).times(own));
-    gross = gross.plus(exact(source.grossAmount.amount).times(own));
+    /* Rounded as the net is, or a part of a cent would leave less before tax than after it. */
+    gross = gross.plus(exact(source.grossAmount.round().amount).times(own));
     tax ||= !source.taxRate.isZero();
     commission ||= !source.commissionRate.isZero();
   }
