@@ -35,7 +35,7 @@ import {
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { createApiClient } from '@/shared/api/client';
 import { watchReads } from '@/shared/api/connection';
-import { DEVICE_SAVE_KEY } from '@/shared/api/device-save';
+import { DEVICE_SAVE_KEY, bindDeviceWrites } from '@/shared/api/device-save';
 import { API_KEY, OWNER_KEY } from '@/shared/api/use-api';
 import '@/app/styles/fonts';
 import { onAccountChange, dropLegacyApiCache } from '@/shared/cache/client-caches';
@@ -154,6 +154,25 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data === 'refresh-subscription') refreshNotifications();
 });
 app.provide(OWNER_KEY, ownerId);
+app.onUnmount(
+  bindDeviceWrites(
+    async () => {
+      await saveNow();
+      if (!persister.shared.lastSaveSucceeded()) throw new Error('Device save failed');
+    },
+    (variables) =>
+      // An optimistic patch can stamp the same variables a second time.
+      // Wait for that snapshot too, or Home restores the previous balance.
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .some(
+          ({ state }) =>
+            state.variables === variables &&
+            persister.shared.hasStored(variables, state.submittedAt),
+        ),
+  ),
+);
 app.provide(DEVICE_SAVE_KEY, { succeeded: persister.shared.lastSaveSucceeded, save: saveNow });
 // A refused save means this tab missed a change of session. Reading the token
 // is how a tab catches up (ADR 0014), and the open screen goes with it (ADR 0017).

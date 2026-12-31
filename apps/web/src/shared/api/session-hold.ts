@@ -4,6 +4,7 @@ import {
   type MutationCacheNotifyEvent,
   type NetworkMode,
 } from '@tanstack/vue-query';
+import { noLongerWaiting } from './device-save';
 import { noteWrite } from './last-write';
 import { PARKED_OFFLINE } from './offline-write';
 import { writeMade, writeOver, writeTaken } from './use-write-wait';
@@ -55,6 +56,7 @@ export class SessionMutationCache extends MutationCache {
       /* The first to hear of an answer: what the write does with it, reading its lists again too, comes after. */
       onSuccess: (...answer) => {
         noteWrite();
+        noLongerWaiting(answer[1]);
         writeTaken(answer[3]);
         return config.onSuccess?.(...answer);
       },
@@ -115,8 +117,10 @@ export class SessionMutationCache extends MutationCache {
       mutation &&
       (event.type === 'removed' ||
         (event.type === 'updated' && ['success', 'error'].includes(event.action.type)))
-    )
+    ) {
+      noLongerWaiting(mutation.state.variables);
       writeOver(mutation);
+    }
     if (mutation && mayWait(mutation)) {
       if (event.type === 'added') {
         const { submittedAt, variables } = mutation.state;

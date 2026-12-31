@@ -75,6 +75,22 @@ Added during the work, not by the owner:
   a pending id that only that tab saw answered.
 - **Without Web Locks nothing changes**: no tab, no turns, ADR 0016 as it was.
 
+### What “saved on this device” means (TASK-229)
+
+A parked write counts on screen at once. The form confirms that the device
+has it only after the IndexedDB transaction completes. The first snapshot
+can precede the optimistic update to the balance. The confirmation matches
+both the variables object and its current submission time, which changes
+when the update is applied. Another write's successful save proves nothing
+about this one.
+
+After three seconds without confirmation, or on refusal, the form keeps its
+input and warns against closing the app. Retry flushes the same cache through
+the same serialized writer. It never submits the form again. The original
+transaction can still confirm the write. A server answer takes precedence
+if it arrives first. Closing the app before either confirmation can lose the
+write.
+
 ## Considered options
 
 - **Leave the parked writes of a tab in the background to that tab.** They

@@ -702,6 +702,74 @@ test('an offline currency without a quote is kept unpriced across a restart', as
   expect(await model.balance()).toBe(new Decimal('1412.90').minus(item.accountAmount).toFixed(2));
 });
 
+for (const mode of ['full', 'late', 'reconnect', 'online before commit'] as const)
+  test(
+    'an offline purchase stays in memory while the device is ' + mode,
+    async ({ page, context, environment, person }) => {
+      await canLose(context, environment.api);
+      const model = await setup(person);
+      await enter(page, person);
+      let posts = 0;
+      page.on('request', (r) => {
+        if (r.url().endsWith('/spends') && r.method() === 'POST') posts++;
+      });
+      const row = page.getByTestId('budget-row-' + model.food.id);
+      if (mode === 'full') {
+        await page.goto('/plan?tab=budgets');
+        await expect(row).toBeVisible();
+      }
+      await open(page);
+      await budget(page).selectOption(model.food.id);
+      await amount(page).fill('18');
+      await lose(page);
+      await page.evaluate((mode) => {
+        let blocked = true;
+        document.addEventListener('free-device', () => (blocked = false));
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (blocked && key === 'REACT_QUERY_OFFLINE_CACHE') {
+            if (mode === 'full' || mode === 'reconnect')
+              throw new DOMException('Full', 'QuotaExceededError');
+            // Keep the transaction alive after the put, before commit.
+            const hold = () => {
+              if (blocked) this.get('wait').onsuccess = hold;
+            };
+            hold();
+          }
+          return put.call(this, value, key);
+        };
+      }, mode);
+      await save(page).click();
+      const warning = page.getByText('Запись пока только в приложении', { exact: true });
+      await expect(warning).toBeVisible();
+      await expect(page.getByText(/Сохранено на устройстве/)).toHaveCount(0);
+      await expect(amount(page)).toHaveValue('18');
+      if (mode === 'full') await expect(row).toContainText('Ждёт отправки');
+      expect(await model.list()).toHaveLength(0);
+      if (mode === 'reconnect' || mode === 'online before commit') {
+        await find(page);
+        if (mode === 'online before commit')
+          await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
+      } else {
+        if (mode === 'late') {
+          await page.getByRole('button', { name: 'Повторить' }).click();
+          await expect(warning).toBeVisible();
+        }
+        await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
+        if (mode === 'full') await page.getByRole('button', { name: 'Повторить' }).click();
+        await expect(page.getByText(/Сохранено на устройстве/).first()).toBeVisible();
+        expect((await queue(page))?.count).toBe(1);
+        if (mode === 'full') await expect(row).toContainText('Ждёт отправки');
+        await find(page);
+      }
+      await expect(warning).toHaveCount(0);
+      await expect(form(page)).toBeHidden();
+      await expect.poll(async () => (await model.list()).length).toBe(1);
+      expect(await model.balance()).toBe('1394.90');
+      expect(posts).toBe(1);
+    },
+  );
+
 // After the restart the sheet is never opened. Only the restored queue can send
 // the purchase, and the worker has to supply its sender even after the API returns.
 test.describe('installed app', () => {
@@ -741,12 +809,17 @@ test.describe('installed app', () => {
           // WebKit's offline flag also blocks the worker. Cutting the static
           // server above still forces it to serve the new page from its cache.
           if (browserName === 'chromium') await context.setOffline(true);
-          await record(page);
-          await expect(total).toContainText(/примерно/i);
-          // Home already shows the optimistic debit. A hard navigation now
-          // can still abort the IndexedDB transaction we want to restore.
-          await expect.poll(async () => (await queue(page))?.count).toBe(1);
-          await page.goto('about:blank');
+          // Leave in the very frame that promises the write is durable.
+          await page.evaluate(() => {
+            const watch = new MutationObserver(() => {
+              if (!document.body.textContent?.includes('Сохранено на устройстве')) return;
+              watch.disconnect();
+              location.replace('about:blank');
+            });
+            watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+          });
+          await save(page).click();
+          await page.waitForURL('about:blank', { timeout: 5000 });
           if (lastRead) {
             await page.addInitScript(() => {
               // A lost connection followed by a silent open forces the read-only

@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, shallowRef } from 'vue';
 import type { DehydratedState, Mutation, QueryClient } from '@tanstack/vue-query';
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
 import { caught } from '../errors/caught';
@@ -416,6 +416,8 @@ export interface SharedCache {
   restoreFailure(): ErrorOptions | undefined;
   /** An explicit update must not discard writes after a storage failure. */
   lastSaveSucceeded(): boolean;
+  /** Variables keep their identity from the mutation through dehydration. */
+  hasStored(variables: unknown, submittedAt: number): boolean;
   persister: Persister;
   /**
    * The writes stored that other tabs hold. `ours` are this tab's writes in
@@ -502,6 +504,7 @@ export function sharedWithOtherTabs(
   let told = '';
   /** A ref, so that a screen can say when the device refused what this tab holds. */
   const saved = ref(true);
+  const committed = shallowRef(new Map<unknown, number>());
   let protectedSnapshot: ErrorOptions | undefined;
 
   const markOf = (me: string): TabMark => ({
@@ -661,6 +664,7 @@ export function sharedWithOtherTabs(
       protectedSnapshot ??= { cause };
     },
     restoreFailure: () => protectedSnapshot,
+    hasStored: (variables, submittedAt) => committed.value.get(variables) === submittedAt,
     lastSaveSucceeded: () => !protectedSnapshot && saved.value,
     persister: {
       restoreClient: () => withinQueueDeadline(restoreClient),
@@ -702,6 +706,9 @@ export function sharedWithOtherTabs(
           owner = ours;
           claim = ours === undefined ? undefined : claimOf(written);
           saved.value = true;
+          committed.value = new Map(
+            written.clientState.mutations.map(({ state }) => [state.variables, state.submittedAt]),
+          );
           tell(written);
         } catch (error) {
           for (const kind of changes) affected.add(kind);
@@ -727,6 +734,7 @@ export function sharedWithOtherTabs(
         claim = undefined;
         leaving = undefined;
         mine = new Set();
+        committed.value = new Map();
         held.answers?.clear();
         affected.clear();
       },

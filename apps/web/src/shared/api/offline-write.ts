@@ -16,6 +16,7 @@ import {
 } from '@tanstack/vue-query';
 import { caught } from '../errors/caught';
 import { ApiError, isNetworkFailure, isSessionLost } from './client';
+import { confirmOnDevice } from './device-save';
 import { isSilentWrite } from './write-time';
 
 /** One offline failure pauses; the few retries after that are for a flaky connection, not for a busy server. */
@@ -92,6 +93,7 @@ const isListed = (error: unknown): boolean =>
 
 /** What is seen of a write from outside: TanStack's own refs, or `followWrite` for one with no screen. */
 export interface WriteState {
+  variables?: Readonly<Ref<unknown>>;
   isPaused: Readonly<Ref<boolean>>;
   /** What became of its last try. */
   failureReason: Readonly<Ref<unknown>>;
@@ -125,14 +127,17 @@ const isParked = (write: WriteState, online: boolean): boolean =>
 
 /** For a write sent with no screen behind it; `update` when the cache says that it has moved. */
 export function followWrite(mutation: {
-  state: { isPaused: boolean; failureReason: unknown };
+  state: { isPaused: boolean; failureReason: unknown; variables?: unknown };
 }): WriteState & { update(): void } {
+  const variables = shallowRef<unknown>();
   const isPaused = ref(false);
   const failureReason = shallowRef<unknown>();
   return {
+    variables,
     isPaused,
     failureReason,
     update() {
+      variables.value = mutation.state.variables;
       isPaused.value = mutation.state.isPaused;
       failureReason.value = mutation.state.failureReason;
     },
@@ -169,15 +174,17 @@ export function answeredOrParked<T>(settled: Promise<T>, write: WriteState): Pro
       online.value = isOnline;
     });
     const parked = computed(() => isParked(write, online.value));
+    let stopWaiting: (() => void) | undefined;
     const park = () => {
       finish();
-      resolve('parked');
+      stopWaiting = confirmOnDevice(write.variables?.value, () => resolve('parked'));
     };
     // Not `immediate`: a callback run during `watch` itself could not stop it yet.
     const stop = watch(parked, (now) => {
       if (now) park();
     });
     function finish() {
+      stopWaiting?.();
       stop();
       unsubscribe();
     }

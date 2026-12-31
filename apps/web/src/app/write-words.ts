@@ -2,6 +2,7 @@ import { onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQueryClient } from '@tanstack/vue-query';
 import { untilNextSheet, useToast } from '@magermoney/ui';
+import { deviceWarning } from '@/shared/api/device-save';
 import { ApiError, isUnanswered, NotSentError } from '@/shared/api/client';
 import { DeletionUnknownError } from '@/shared/api/deletion';
 import { deleteErrorKeyFor, errorKeyFor } from '@/shared/api/error-messages';
@@ -73,7 +74,7 @@ export function useWriteWords(): void {
 
   watch(
     () =>
-      closed.value
+      closed.value || deviceWarning.value
         ? undefined
         : waitedLong.value
           ? 'silent'

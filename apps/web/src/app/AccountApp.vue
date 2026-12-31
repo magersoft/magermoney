@@ -9,7 +9,18 @@
  * answer, a half-typed sheet, `quickOpen` — belongs to the account it was built
  * for and never reaches the next one.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+} from '@magermoney/ui';
+import { deviceWarning, retryDeviceWrites, retryingDevice } from '@/shared/api/device-save';
 import { useI18n } from 'vue-i18n';
 import ConnectionMark from './ConnectionMark.vue';
 import PinResetDone from './PinResetDone.vue';
@@ -75,11 +86,32 @@ const showAvatar = computed(() => route.name !== 'settings');
  * survives a walk between screens.
  */
 const quickOpen = ref(false);
+// A notice behind a modal sheet cannot receive the retry press.
+const warn = ref(false);
+watch(deviceWarning, (value) => (warn.value = value), { immediate: true });
 </script>
 
 <template>
   <!-- First, so the answer to «may amounts be shown» is there before anything is drawn. -->
   <RevealPrompt />
+  <AlertDialog v-if="deviceWarning" v-model:open="warn">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ t('offline.onlyHere') }}</AlertDialogTitle>
+        <AlertDialogDescription>{{ t('offline.keepOpen') }}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{{ t('action.back') }}</AlertDialogCancel>
+        <Button
+          :pending="retryingDevice"
+          :pending-label="t('readState.retrying')"
+          @click="retryDeviceWrites"
+        >
+          {{ t('readState.retry') }}
+        </Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
   <AppShell @quick="quickOpen = true">
     <template v-if="switchable" #currency="heading">
       <DisplayCurrencyMenu v-bind="heading" :key="route.path" />
@@ -109,6 +141,22 @@ const quickOpen = ref(false);
       just what a refused write needs, so the list of them offers it too.
     -->
     <template #notice>
+      <div
+        v-if="deviceWarning && !warn"
+        data-notice
+        class="bg-surface shadow-card mb-4 flex flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 ps-4 pe-2 text-sm"
+      >
+        <span role="alert" class="py-2">{{ t('offline.keepOpen') }}</span>
+        <Button
+          variant="link"
+          class="min-h-11"
+          :pending="retryingDevice"
+          :pending-label="t('readState.retrying')"
+          @click="retryDeviceWrites"
+        >
+          {{ t('readState.retry') }}
+        </Button>
+      </div>
       <UnsavedNotice>
         <template #update>
           <UpdateNotice in-list />
