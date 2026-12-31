@@ -8,7 +8,8 @@ import Decimal from 'decimal.js';
  * the right of the point. A precision this high is safe only because nothing
  * here divides: a sum needs no more digits than its terms already carry.
  *
- * Internal to the month model, not exported from the package.
+ * Internal to the month model and to the sum of income, which divides outside
+ * of it, once. Not exported from the package.
  */
 const Exact = Decimal.clone({ precision: 1_000 });
 

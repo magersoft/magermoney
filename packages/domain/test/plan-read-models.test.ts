@@ -119,6 +119,27 @@ describe('monthPlan', () => {
     expect(plan.remainder.toString()).toBe('5821');
     expect(plan.unconvertible).toEqual([]);
   });
+  it.each([
+    ['1.136', ['50.69', '90.43', '1090.73'], '1084.38'],
+    ['1.152', ['0.02', '9.08', '11.78'], '18.13'],
+  ])('has one net income at %s in whatever order the sources come', (eur, amounts, whole) => {
+    const rates = new RateTable(today, [rate('EUR', eur)], reg);
+    const sources = amounts.map((amount) => source({ grossAmount: Money.of(amount, c('USD')) }));
+    for (const list of [sources, [...sources].reverse(), [sources[1]!, sources[2]!, sources[0]!]]) {
+      const all = { sources: list, table: rates, display: c('EUR') };
+      const plan = monthPlan({ ...all, expenses: [], budgets: [], today });
+      expect(plan.netIncome.round().toString()).toBe(whole);
+      expect(plan.remainder.round().toString()).toBe(whole);
+      const expected = inflowsVsPlan({
+        ...all,
+        inflows: [],
+        month: { year: 2026, month: 9 },
+        history: sameHistory,
+      });
+      expect(expected.totalExpected.round().toString()).toBe(whole);
+    }
+  });
+
   it('counts only what is active today and lets the remainder go negative', () => {
     const plan = monthPlan({
       sources: [source({ activeTo: '2026-09-16' })],

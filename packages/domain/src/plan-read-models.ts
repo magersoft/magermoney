@@ -5,6 +5,7 @@ import type { Currency } from './currency.js';
 import { monthlyAmount, occurrencesBetween, type Expense } from './expense.js';
 import type { Inflow } from './inflow.js';
 import { netMonthly, payoutsBetween, type IncomeSource } from './income-source.js';
+import { sumIncome } from './income-sum.js';
 import { Money } from './money.js';
 import type { Result } from 'neverthrow';
 import type { IsoDate } from './rate.js';
@@ -43,6 +44,8 @@ class Tally {
   }
 }
 
+const sourceRef = (s: IncomeSource): PlanItemRef => ({ kind: 'source', id: s.id, name: s.name });
+
 export interface MonthPlan {
   netIncome: Money;
   plannedOutgo: Money;
@@ -64,11 +67,14 @@ export function monthPlan(input: {
 }): MonthPlan {
   const { table, display, today } = input;
   const unconvertible: PlanItemRef[] = [];
-  const income = new Tally(table, display, unconvertible);
+  const income = sumIncome(
+    input.sources.filter((s) => !s.separate && isActiveOn(s, today)),
+    table,
+    display,
+  );
+  for (const { source } of income.lost) unconvertible.push(sourceRef(source));
+  const netIncome = income.net.money();
   const outgo = new Tally(table, display, unconvertible);
-  for (const s of input.sources)
-    if (!s.separate && isActiveOn(s, today))
-      income.add(netMonthly(s), { kind: 'source', id: s.id, name: s.name });
   for (const e of input.expenses) {
     if (!isActiveOn(e, today)) continue;
     outgo.add(monthlyAmount(e), { kind: 'expense', id: e.id, name: e.name });
@@ -76,9 +82,9 @@ export function monthPlan(input: {
   for (const b of input.budgets)
     if (isActiveOn(b, today)) outgo.add(b.monthlyLimit, { kind: 'budget', id: b.id, name: b.name });
   return {
-    netIncome: income.total,
+    netIncome,
     plannedOutgo: outgo.total,
-    remainder: income.total.subtract(outgo.total)._unsafeUnwrap(),
+    remainder: netIncome.subtract(outgo.total)._unsafeUnwrap(),
     incomeFrom:
       input.sources
         .filter((s) => !s.separate)
@@ -176,7 +182,7 @@ export function inflowsVsPlan(input: {
   const first = toIso(month.year, month.month, 1);
   const last = lastOfMonth(first);
   const unconvertible: PlanItemRef[] = [];
-  const totalExpected = new Tally(table, display, unconvertible);
+  const eachExpected = new Tally(table, display, unconvertible);
   const totalReceived = new Tally(table, display, unconvertible);
   const inMonth = input.inflows.filter((i) => i.receivedOn >= first && i.receivedOn <= last);
   const rows: InflowsVsPlanRow[] = [];
@@ -185,13 +191,7 @@ export function inflowsVsPlan(input: {
     const mine = inMonth.filter((i) => i.incomeSourceId === s.id);
     const active = isActiveWithin(s, first, last);
     if (!active && mine.length === 0) continue;
-    const expected = active
-      ? totalExpected.add(netMonthly(s), {
-          kind: 'source',
-          id: s.id,
-          name: s.name,
-        })
-      : null;
+    const expected = active ? eachExpected.add(netMonthly(s), sourceRef(s)) : null;
     let received = Money.zero(display);
     for (const i of mine) {
       const converted = totalReceived.take(inflowValue(i, history, display), {
@@ -210,7 +210,11 @@ export function inflowsVsPlan(input: {
   }
   return {
     rows,
-    totalExpected: totalExpected.total,
+    totalExpected: sumIncome(
+      input.sources.filter((s) => !s.separate && isActiveWithin(s, first, last)),
+      table,
+      display,
+    ).net.money(),
     totalReceived: totalReceived.total,
     unconvertible,
   };

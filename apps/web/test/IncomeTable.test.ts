@@ -38,8 +38,22 @@ const rent = {
 };
 
 let w: VueWrapper | undefined;
-async function open(sources: unknown[], locale: 'ru' | 'en' = 'ru') {
+async function open(
+  sources: unknown[],
+  locale: 'ru' | 'en' = 'ru',
+  rates?: Record<string, string>,
+) {
   const api = apiOf((path) => {
+    if (rates && path.startsWith('/rates'))
+      return json(
+        Object.entries(rates).map(([base, value]) => ({
+          base,
+          quote: 'USD',
+          value,
+          date: '2026-09-17',
+          source: 'api',
+        })),
+      );
     if (path === '/income-sources') return json(sources);
     if (path === '/expenses') return json([rent]);
     if (path === '/expense-categories')
@@ -134,6 +148,22 @@ describe('the table of the income', () => {
     expect(drawn(get('income-net'))).toBe('+€659,48');
     expect(words(get('income-table'))).toContain('260 рабочих дней');
     expect(words(get('income-table'))).toContain('2080 часов');
+  });
+
+  it.each([
+    ['1.136', ['50.69', '90.43', '1090.73'], '+€1084,38'],
+    ['1.136', ['1090.73', '90.43', '50.69'], '+€1084,38'],
+    ['1.152', ['0.02', '9.08', '11.78'], '+€18,13'],
+    ['1.152', ['11.78', '9.08', '0.02'], '+€18,13'],
+  ])('has the large sum for its month on half a cent too: %s, %j', async (EUR, amounts, whole) => {
+    /* The first has no pay day, so the list counts it after the others. */
+    const list = amounts.map((grossAmount, i) =>
+      source(i + 1, { ...untaxed, name: `S${i}`, grossAmount, payDays: i ? [5] : [] }),
+    );
+    await open(list, 'ru', { EUR });
+    await press(toggle());
+    expect(drawn(get('income-net'))).toBe(whole);
+    expect(rows()[1]).toEqual([whole, whole.slice(1)]);
   });
 
   it('has no choice of whose income it is while there is nothing outside the plan', async () => {

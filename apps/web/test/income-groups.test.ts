@@ -61,6 +61,33 @@ describe('groupIncome', () => {
     expect(g.net.round().toString()).toBe('870');
   });
 
+  it.each([
+    ['1.136', ['50.69', '90.43', '1090.73'], '1084.38'],
+    ['1.152', ['0.02', '9.08', '11.78'], '18.13'],
+  ])('sums and subtotals round half a cent up at %s in any order', (eur, amounts, whole) => {
+    const rates = new RateTable(
+      '2026-09-17',
+      [{ base: 'EUR', quote: 'USD', value: new Decimal(eur), date: '2026-09-17', source: 'api' }],
+      reg,
+    );
+    const [a, b, c] = amounts as [string, string, string];
+    for (const list of [
+      [a, b, c],
+      [c, b, a],
+      [b, c, a],
+    ]) {
+      const dated = list.map((grossAmount, i) => src({ id: `${i}`, name: `${i}`, grossAmount }));
+      const g = groupIncome(dated, rates, reg, 'EUR', '2026-09-17')!;
+      expect(g.groups[0]!.total.round().toString()).toBe(whole);
+      expect(g.net.round().toString()).toBe(whole);
+      /* The first of them has no pay day, so it is counted in another group and last. */
+      const apart = [{ ...dated[0]!, payDays: [] }, ...dated.slice(1)];
+      expect(groupIncome(apart, rates, reg, 'EUR', '2026-09-17')!.net.round().toString()).toBe(
+        whole,
+      );
+    }
+  });
+
   it('keeps a source that has not started apart, the nearest first, and out of the total', () => {
     const g = groupIncome(
       [

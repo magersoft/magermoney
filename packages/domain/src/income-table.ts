@@ -1,7 +1,8 @@
 import type { Currency, CurrencyCode } from './currency.js';
 import { isActiveOn } from './active-period.js';
-import { netMonthly, type IncomeSource } from './income-source.js';
-import { Money } from './money.js';
+import type { IncomeSource } from './income-source.js';
+import { sumIncome, type IncomeSum } from './income-sum.js';
+import type { Money } from './money.js';
 import type { RateTable } from './rate-table.js';
 import type { IsoDate } from './rate.js';
 
@@ -59,42 +60,14 @@ export function incomeTable(
   today: IsoDate,
 ): IncomeTable {
   const active = sources.filter((s) => isActiveOn(s, today));
-  const codes = new Set<CurrencyCode>();
-  const total = (list: readonly IncomeSource[]) => {
-    let net = Money.zero(display);
-    let gross = net;
-    let tax = false;
-    let commission = false;
-    for (const s of list) {
-      const pair = table
-        .convert(netMonthly(s), display.code)
-        .andThen((n) => table.convert(s.grossAmount, display.code).map((g) => [n, g] as const));
-      if (pair.isErr()) {
-        codes.add(pair.error.code === 'RATE_MISSING' ? pair.error.base : pair.error.currency);
-        continue;
-      }
-      net = net.add(pair.value[0])._unsafeUnwrap();
-      gross = gross.add(pair.value[1])._unsafeUnwrap();
-      tax ||= !s.taxRate.isZero();
-      commission ||= !s.commissionRate.isZero();
-    }
-    return { net, gross, tax, commission };
-  };
-  type Total = ReturnType<typeof total>;
-  const sums = ({ net, gross, tax, commission }: Total): IncomeSums => ({
-    rows: PERIODS.map(([period, times, over]) => ({
-      period,
-      net: Money.of(net.amount.times(times).div(over), display),
-      gross: Money.of(gross.amount.times(times).div(over), display),
-    })),
-    taken: gross.subtract(net)._unsafeUnwrap(),
-    tax,
-    commission,
-  });
-
-  const own = total(active.filter((s) => !s.separate));
   const separate = active.filter((s) => s.separate);
-  const outside = total(separate);
+  const own = sumIncome(
+    active.filter((s) => !s.separate),
+    table,
+    display,
+  );
+  const outside = sumIncome(separate, table, display);
+  const codes = new Set([...own.lost, ...outside.lost].map(({ code }) => code));
   return {
     own: sums(own),
     together: !separate.length
@@ -103,13 +76,24 @@ export function incomeTable(
         ? { kind: 'noRate', codes: [...codes] }
         : {
             kind: 'known',
-            outside: outside.net,
+            outside: outside.net.money(),
             ...sums({
-              net: own.net.add(outside.net)._unsafeUnwrap(),
-              gross: own.gross.add(outside.gross)._unsafeUnwrap(),
+              net: own.net.plus(outside.net),
+              gross: own.gross.plus(outside.gross),
               tax: own.tax || outside.tax,
               commission: own.commission || outside.commission,
             }),
           },
   };
 }
+
+const sums = ({ net, gross, tax, commission }: Omit<IncomeSum, 'lost'>): IncomeSums => ({
+  rows: PERIODS.map(([period, times, over]) => ({
+    period,
+    net: net.money(times, over),
+    gross: gross.money(times, over),
+  })),
+  taken: gross.minus(net).money(),
+  tax,
+  commission,
+});

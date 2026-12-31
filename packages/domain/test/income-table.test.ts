@@ -30,6 +30,10 @@ const of = (sources: IncomeSource[], to = 'USD', table = tableOf()) =>
 /** As a screen shows it: rounded once, at the very end. */
 const shown = (sums: IncomeSums) =>
   sums.rows.map((r) => [r.period, r.net.round().toString(), r.gross.round().toString()]);
+const orders = <T>(all: T[]): T[][] =>
+  all.length < 2
+    ? [all]
+    : all.flatMap((one, i) => orders(all.filter((_, j) => j !== i)).map((rest) => [one, ...rest]));
 const month = (sums: IncomeSums) => shown(sums)[1]!.slice(1);
 
 describe('incomeTable', () => {
@@ -48,6 +52,21 @@ describe('incomeTable', () => {
     const rows = shown(of([source(m('1000'))], 'EUR', tableOf('1.16')).own);
     expect(rows[0]).toEqual(['year', '10344.83', '10344.83']);
     expect(rows[1]).toEqual(['month', '862.07', '862.07']);
+  });
+
+  it.each([
+    // 1231.85 / 1.136 = 1084.375, and 20.88 / 1.152 = 18.125: both stand on half a cent
+    ['1.136', ['50.69', '90.43', '1090.73'], '1084.38'],
+    ['1.152', ['0.02', '9.08', '11.78'], '18.13'],
+  ])('rounds half a cent up at %s in whatever order the sources come', (eur, amounts, whole) => {
+    for (const list of orders(amounts.map((amount) => source(m(amount)))))
+      expect(month(of(list, 'EUR', tableOf(eur)).own)).toEqual([whole, whole]);
+  });
+
+  it('counts the year from the sum and not from a month that never ends', () => {
+    // 1000.14 / 1.152 is 868.17708333…, and twelve of it are 10418.125 to the last digit
+    const { rows } = of([source(m('1000.14'))], 'EUR', tableOf('1.152')).own;
+    expect(rows[0]!.net.round().toString()).toBe('10418.13');
   });
 
   it('puts several currencies together in the one on show', () => {
@@ -190,7 +209,7 @@ describe('incomeTable', () => {
           const near = (a: Money, b: Decimal) =>
             expect(a.amount.minus(b).abs().lte('1e-20')).toBe(true);
           const mine = sources.filter((s) => !s.separate);
-          expect(own.rows[1]!.net.toString()).toBe(sum(mine).toString());
+          near(own.rows[1]!.net, sum(mine).amount);
           for (const sums of together.kind === 'known' ? [own, together] : [own]) {
             const [year, perMonth, day, hour] = sums.rows;
             near(year!.net, perMonth!.net.amount.times(12));

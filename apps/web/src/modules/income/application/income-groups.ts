@@ -1,8 +1,9 @@
 import type { IncomeSourceDto } from '@magermoney/contracts';
 import {
-  Money,
+  type Money,
   isActiveOn,
   netMonthly,
+  sumIncome,
   type CurrencyRegistry,
   type IncomeSource,
   type IsoDate,
@@ -54,12 +55,10 @@ export function groupIncome(
 ): IncomeGroups | undefined {
   const currency = registry.get(display);
   if (!table || currency.isErr()) return undefined;
-  const zero = Money.zero(currency.value);
   const all = dtos.map((d) => toIncomeSource(d, registry));
   /* Today's, by the rule of every plan figure (CONTEXT.md, Active period). */
   const current = all.filter((s) => isActiveOn(s, today));
   const unconvertible: IncomeSource[] = [];
-  let net = zero;
 
   const groups: IncomeGroup[] = [];
   for (const kind of ['scheduled', 'irregular', 'separate'] as const) {
@@ -70,26 +69,24 @@ export function groupIncome(
       .sort(byPrimaryThenName);
     /* An empty group is a heading over nothing, so it is not a group at all. */
     if (sources.length === 0) continue;
-    let total = zero;
-    const rows: IncomeRowModel[] = [];
-    for (const source of sources) {
-      const own = netMonthly(source);
-      rows.push({ source, net: own });
-      if (source.separate) continue;
-      const converted = table.convert(own, display);
-      /* Countable or not, it stays a row: what it brings is simply unknown here. */
-      if (converted.isErr()) unconvertible.push(source);
-      else {
-        total = total.add(converted.value)._unsafeUnwrap();
-        net = net.add(converted.value)._unsafeUnwrap();
-      }
-    }
-    groups.push({ kind, rows, total });
+    const { net, lost } = sumIncome(kind === 'separate' ? [] : sources, table, currency.value);
+    /* Countable or not, it stays a row: what it brings is simply unknown here. */
+    unconvertible.push(...lost.map(({ source }) => source));
+    groups.push({
+      kind,
+      rows: sources.map((source) => ({ source, net: netMonthly(source) })),
+      total: net.money(),
+    });
   }
 
   return {
     groups,
-    net,
+    /* Not the subtotals added up: those are divided already (see `IncomeTotal`). */
+    net: sumIncome(
+      current.filter((s) => !s.separate),
+      table,
+      currency.value,
+    ).net.money(),
     later: all
       .filter((s) => s.activeFrom > today)
       .sort((a, b) => a.activeFrom.localeCompare(b.activeFrom) || byPrimaryThenName(a, b))
