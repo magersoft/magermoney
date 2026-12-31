@@ -702,6 +702,56 @@ test('an offline currency without a quote is kept unpriced across a restart', as
   expect(await model.balance()).toBe(new Decimal('1412.90').minus(item.accountAmount).toFixed(2));
 });
 
+test('a second offline sheet can retry both uncommitted writes', async ({
+  page,
+  context,
+  environment,
+  person,
+}) => {
+  await canLose(context, environment.api);
+  const model = await setup(person);
+  await person.api('POST', '/income-sources', {
+    name: 'Studio',
+    grossAmount: '2000',
+    currency: 'EUR',
+    isPrimary: true,
+    activeFrom: '2024-01-01',
+  });
+  await enter(page, person);
+  await open(page);
+  await budget(page).selectOption(model.food.id);
+  await amount(page).fill('18');
+  await lose(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === 'REACT_QUERY_OFFLINE_CACHE') throw new DOMException('Full', 'QuotaExceededError');
+      return put.call(this, value, key);
+    };
+    document.addEventListener('free-device', () => (IDBObjectStore.prototype.put = put));
+  });
+  await save(page).click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Назад' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(form(page)).toBeHidden();
+  await page.getByTestId('quick-add').click();
+  await page.getByTestId('segment-inflow').click();
+  await page.getByTestId('inflow-account').locator('select').selectOption(model.id);
+  await amount(page).fill('20');
+  await save(page).click();
+  await expect(dialog).toContainText('Запись пока только в приложении');
+  await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
+  await dialog.getByRole('button', { name: 'Повторить' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(save(page)).toBeHidden();
+  expect((await queue(page))?.count).toBe(2);
+  await find(page);
+  await expect.poll(model.balance).toBe('1414.90');
+  expect(await model.list()).toHaveLength(1);
+});
+
 for (const mode of ['full', 'late', 'reconnect', 'online before commit'] as const)
   test(
     'an offline purchase stays in memory while the device is ' + mode,

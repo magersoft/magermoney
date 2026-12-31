@@ -1,4 +1,4 @@
-import { inject, shallowRef, watch, toRaw, type InjectionKey } from 'vue';
+import { inject, shallowRef, triggerRef, watch, toRaw, type InjectionKey } from 'vue';
 
 /** This tab's cache on the device, as a screen may ask about it. */
 export interface DeviceSave {
@@ -71,7 +71,10 @@ export function confirmOnDevice(variables: unknown, kept: () => void) {
     }
   }
   waiting.set(key, stop);
-  if (waiting.size === 1) retryDeviceWrites();
+  // Back dismissed the dialog for a previous write. A new sheet hides
+  // its retry banner, so ask again even if the warning is already on.
+  if (deviceWarning.value) triggerRef(deviceWarning);
+  else if (waiting.size === 1) retryDeviceWrites();
   return stop;
 }
 

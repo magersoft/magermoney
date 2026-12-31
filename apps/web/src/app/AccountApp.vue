@@ -94,7 +94,7 @@ watch(deviceWarning, (value) => (warn.value = value), { immediate: true });
 <template>
   <!-- First, so the answer to «may amounts be shown» is there before anything is drawn. -->
   <RevealPrompt />
-  <AlertDialog v-if="deviceWarning" v-model:open="warn">
+  <AlertDialog v-if="warn" v-model:open="warn">
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t('offline.onlyHere') }}</AlertDialogTitle>
