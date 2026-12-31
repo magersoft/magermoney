@@ -42,6 +42,7 @@ import {
 import { CURRENCIES_KEY, useCurrencyRegistry } from '@/modules/currencies';
 import {
   RateNote,
+  extraRateNotes,
   rateNotes,
   type RateGroup,
   ratesKey,
@@ -95,12 +96,9 @@ const table = computed(() => {
 });
 /** Only what the note under the sum has not named: income outside the plan is not in that sum. */
 const separateRates = computed(() => {
-  const own = new Set(ledgerRates.value.flatMap((group) => group.codes));
   const outside = model.value?.groups.find((g) => g.kind === 'separate')?.rows ?? [];
-  const codes = outside.map((r) => r.net.currency.code).filter((code) => !own.has(code));
-  return rateNotes(rates.rows.value, codes, current.value).filter(
-    ({ date }) => !ledgerRates.value.some((group) => group.date === date),
-  );
+  const codes = outside.map((r) => r.net.currency.code);
+  return extraRateNotes(rates.rows.value, codes, current.value, ledgerRates.value);
 });
 
 const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);

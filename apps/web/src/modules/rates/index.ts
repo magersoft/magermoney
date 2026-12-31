@@ -6,7 +6,7 @@ import { routeComponent } from '@/shared/layout/route-fallback';
  * to import the other to get it.
  */
 export { useRates } from './application/use-rates';
-export { rateNotes, type RateGroup } from './application/rate-notes';
+export { extraRateNotes, rateNotes, type RateGroup } from './application/rate-notes';
 export { oldestRate, conversionRates, type RateDay } from './application/oldest-rate';
 export { useRateSuggestion, type RateSuggestion } from './application/use-rate-suggestion';
 export { useRateHistory, rateHistoryKey } from './application/use-rate-history';

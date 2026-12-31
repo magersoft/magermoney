@@ -23,3 +23,23 @@ export function rateNotes(
   }
   return groups.map((group) => plan.find((p) => p.date === group.date) ?? group);
 }
+
+/**
+ * What a second sum on the screen has to say after `told`, the notes above it:
+ * every stale currency they have not named, whatever its day is, and the day of
+ * a fresh one if it is not there yet.
+ */
+export function extraRateNotes(
+  rows: readonly RateDay[],
+  codes: readonly string[],
+  display: string,
+  told: readonly RateGroup[],
+): RateGroup[] {
+  const named = new Set(told.flatMap((group) => group.codes));
+  return rateNotes(rows, codes, display)
+    .map(({ date, codes }) => ({ date, codes: codes.filter((code) => !named.has(code)) }))
+    .filter(
+      ({ date, codes }) =>
+        codes.length && (isStaleRate(date) || !told.some((group) => group.date === date)),
+    );
+}

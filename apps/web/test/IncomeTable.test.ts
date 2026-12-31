@@ -178,6 +178,22 @@ describe('the table of the income', () => {
     expect(drawn(get('income-net'))).toBe('+$0,01');
   });
 
+  it('warns of every old rate the sum together adds, of the same day as well', async () => {
+    const own = source(1, { grossAmount: '4200', currency: 'EUR' });
+    const outside = source(5, { ...beside, grossAmount: '89000', currency: 'RUB' });
+    await open([own, outside], 'ru', { EUR: '1.16', RUB: '0.0125' });
+    useDisplayCurrency().set('USD');
+    await flushPromises();
+    await press(toggle());
+    expect(words(get('income-rate-note'))).toContain('EUR');
+    const warned = () =>
+      [...get('income-table').querySelectorAll('[data-stale]')].map((note) => words(note));
+    expect(warned()).toEqual([]);
+    await press(who('together')!);
+    expect(warned()).toEqual([expect.stringContaining('RUB')]);
+    expect(warned()[0]).not.toContain('EUR');
+  });
+
   it('has no choice of whose income it is while there is nothing outside the plan', async () => {
     const past = { ...beside, activeFrom: '2020-01-01', activeTo: '2021-01-01' };
     const later = { ...beside, activeFrom: '2099-01-01' };
