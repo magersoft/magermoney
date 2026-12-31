@@ -92,6 +92,9 @@ const tasks = async (n: number) => {
   for (let i = 0; i < n; i += 1) await task();
 };
 
+/** What it is waited for depends on a file being loaded, and a busy machine takes its time. */
+const soon = { timeout: 10_000 };
+
 const undo: (() => void)[] = [];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: START });
@@ -140,6 +143,11 @@ async function phone() {
   later(60_000);
 
   function open(stored?: DehydratedState) {
+    /* What was put off wakes up with the network even after `clear`, and would send the same
+     * writes once more, past their queue. An app that is closed sends nothing. */
+    let closed = false;
+    const send: typeof fetch = (path, init) =>
+      closed ? new Promise<never>(() => undefined) : fetch(path, init);
     const qc = new QueryClient({
       defaultOptions: {
         ...defaultQueryOptions,
@@ -148,12 +156,12 @@ async function phone() {
       },
     });
     qc.mount();
-    registerOfflineWrites(qc, { fetch }, () => OWNER);
+    registerOfflineWrites(qc, { fetch: send }, () => OWNER);
     const unwatch = watchUnsavedWrites(qc, () => OWNER);
     if (stored) hydrate(qc, stored);
     const host: App = createApp({});
     host.use(VueQueryPlugin, { queryClient: qc });
-    host.provide(API_KEY, { fetch });
+    host.provide(API_KEY, { fetch: send });
     host.provide(OWNER_KEY, () => OWNER);
     const scope = effectScope();
     const screen = host.runWithContext(() =>
@@ -174,6 +182,7 @@ async function phone() {
       }))!,
     );
     const close = () => {
+      closed = true;
       scope.stop();
       unwatch();
       qc.unmount();
@@ -206,6 +215,20 @@ async function phone() {
       if (mode !== 'slow') free();
     },
     free,
+    /** So many writes are put off until there is a network: only those outlive a restart as they are. */
+    parked: (n: number) =>
+      vi.waitFor(
+        () =>
+          expect(
+            app.qc
+              .getMutationCache()
+              .getAll()
+              .filter((m) => m.state.isPaused),
+          ).toHaveLength(n),
+        soon,
+      ),
+    /** A write is on its way and held: before that there is nothing to let go. */
+    onItsWay: () => vi.waitFor(() => expect(gates).not.toHaveLength(0), soon),
     /** Closed and opened again: what is parked comes back from the device. */
     restart() {
       const stored = JSON.parse(JSON.stringify(dehydrate(app.qc))) as DehydratedState;
@@ -362,25 +385,23 @@ describe('one person with one phone', () => {
       const { east } = app.ids;
       const account = app.screen().accounts.value.find((a) => a.id === east)!;
       app.network('lost');
-      void app
-        .screen()
-        .purchase.create(
-          {
-            accountId: east,
-            way: 'debit',
-            spentOn: '2026-12-10',
-            amount: '18',
-            currency: 'EUR',
-            budgetId: null,
-            seen: seenOf(account),
-            queued: true,
-          },
-          '18',
-        );
-      await tasks(5);
+      void app.screen().purchase.create(
+        {
+          accountId: east,
+          way: 'debit',
+          spentOn: '2026-12-10',
+          amount: '18',
+          currency: 'EUR',
+          budgetId: null,
+          seen: seenOf(account),
+          queued: true,
+        },
+        '18',
+      );
+      await app.parked(1);
       later(13000);
       void app.screen().balance.record(east, { amount: '850' });
-      await tasks(5);
+      await app.parked(2);
       later(13000);
       app.restart();
 
@@ -388,9 +409,9 @@ describe('one person with one phone', () => {
         // When the purchase reaches the journal, hold the balance back just long
         // enough for a correction from another device.
         app.network('slow');
-        await tasks(10);
+        await app.onItsWay();
         app.free();
-        await vi.waitFor(async () => expect(await app.held(east)).toBe('882'));
+        await vi.waitFor(async () => expect(await app.held(east)).toBe('882'), soon);
         later(13000);
         const [s] = (await (await app.api('/spends')).json()).items;
         const now = (await (await app.api('/accounts')).json()).find(
@@ -408,6 +429,7 @@ describe('one person with one phone', () => {
       expect(asked(app)).toHaveLength(edited ? 1 : 0);
       expect(await app.held(east)).toBe(edited ? '880' : '850');
     },
+    30_000,
   );
   it.each(Array.from({ length: 12 }, (_, i) => i))(
     'is asked nothing in any chain of what they do: %i',
