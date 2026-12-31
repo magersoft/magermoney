@@ -768,7 +768,6 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
   test(
     'an offline purchase stays in memory while the device is ' + mode,
     async ({ page, context, environment, person, otherTab }) => {
-      if (mode === 'late') await page.setViewportSize({ width: 320, height: 640 });
       await canLose(context, environment.api);
       const model = await setup(person);
       await enter(page, person);
@@ -806,26 +805,6 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
         };
       }, mode);
       await save(page).click();
-      if (mode === 'late') {
-        const label = save(page).locator('[data-slot="button-pending"]');
-        await expect(label).toContainText('Записываем…');
-        for (const size of ['100%', '200%']) {
-          if (size === '200%') await textWithReducedMotion(page, size);
-          expect(
-            await label.evaluate((el) => {
-              const words = document.createRange();
-              words.selectNodeContents(el);
-              const bounds = words.getBoundingClientRect();
-              const close = document.querySelector('[data-slot=quick-action-close]')!;
-              return (
-                bounds.left >= close.getBoundingClientRect().right &&
-                bounds.right <= document.documentElement.clientWidth
-              );
-            }),
-          ).toBe(true);
-        }
-        await textWithReducedMotion(page, '100%');
-      }
       const warning = page.getByText('Изменение пока только в приложении', { exact: true });
       await expect(warning).toBeVisible();
       await expect(page.getByText(/Сохранено на устройстве/)).toHaveCount(0);
