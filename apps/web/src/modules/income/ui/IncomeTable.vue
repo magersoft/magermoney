@@ -68,6 +68,11 @@ const ems = computed(() =>
  * below is the width the table turns at. Whatever stands in the container sets a size of its own.
  */
 const ROOM = 'text-[length:max(14rem,calc(3.75rem+2*(var(--ems)*0.6875rem+0.5rem)))]';
+/*
+ * The room is worked out from the widths the face has. Chromium on Linux rounds each figure to a whole
+ * pixel instead, which made a long sum at 11px wider than its column by a glyph.
+ */
+const EXACT = '[text-rendering:geometricPrecision]';
 /** In large text the least size of the fraction is over that of a long sum: it is never the larger one. */
 const FRACTION = '[&_[data-slot=amount-fraction]]:text-[length:min(1em,max(0.6em,0.6875rem))]';
 const LABEL = 'hidden font-normal text-muted-foreground @max-[1em]/income:block';
@@ -83,7 +88,7 @@ const CELL =
     :style="{ '--ems': ems }"
     data-testid="income-table"
   >
-    <div class="@container/income flex flex-col gap-3" :class="[ROOM, FRACTION]">
+    <div class="@container/income flex flex-col gap-3" :class="[ROOM, FRACTION, EXACT]">
       <SegmentedControl
         v-if="together"
         v-model="chosen"
