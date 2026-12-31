@@ -652,6 +652,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
             <Button
               data-swipe-ignore
               data-slot="quick-action-confirm"
+              reserve
               variant="ghost"
               class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
               :disabled="props.waits || Boolean(props.heldBy)"

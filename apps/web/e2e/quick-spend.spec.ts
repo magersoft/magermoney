@@ -768,6 +768,7 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
   test(
     'an offline purchase stays in memory while the device is ' + mode,
     async ({ page, context, environment, person, otherTab }) => {
+      if (mode === 'late') await page.setViewportSize({ width: 320, height: 640 });
       await canLose(context, environment.api);
       const model = await setup(person);
       await enter(page, person);
@@ -805,6 +806,18 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
         };
       }, mode);
       await save(page).click();
+      if (mode === 'late') {
+        const label = save(page).locator('[data-slot="button-pending"]');
+        await expect(label).toContainText('Записываем…');
+        expect(
+          await label.evaluate((el) => {
+            const words = document.createRange();
+            words.selectNodeContents(el);
+            const bounds = words.getBoundingClientRect();
+            return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
+          }),
+        ).toBe(true);
+      }
       const warning = page.getByText('Изменение пока только в приложении', { exact: true });
       await expect(warning).toBeVisible();
       await expect(page.getByText(/Сохранено на устройстве/)).toHaveCount(0);
