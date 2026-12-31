@@ -85,11 +85,15 @@ when the update is applied. Another write's successful save proves nothing
 about this one.
 
 After three seconds without confirmation, or on refusal, the form keeps its
-input and warns against closing the app. Retry flushes the same cache through
-the same serialized writer. It never submits the form again. The original
-transaction can still confirm the write. A server answer takes precedence
-if it arrives first. Closing the app before either confirmation can lose the
-write.
+input and warns against closing the app. A new write opens the warning
+again over its own sheet. Retry flushes the same cache through the same
+serialized writer. It never submits the form again. The app also retries
+when it returns to the foreground and after 2, 4, 8, 16 and then every 30
+seconds while writes still lack confirmation. The timer starts only once
+the previous flush finishes. A button press or a return while it is still
+running joins that attempt. The original transaction can still confirm
+the write. A server answer takes precedence if it arrives first. Closing the
+app before either confirmation can lose the write.
 
 ## Considered options
 

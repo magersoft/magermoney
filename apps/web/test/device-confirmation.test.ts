@@ -87,3 +87,59 @@ it('lets the server win, even if the device reports failure later', async () => 
   expect(deviceWarning.value).toBe(false);
   expect(a.done).toHaveBeenCalledTimes(1);
 });
+
+it('backs off after refusal until a transaction actually commits', async () => {
+  save.mockRejectedValue(new Error('full'));
+  const a = press();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(deviceWarning.value).toBe(true);
+  for (const delay of [2000, 4000, 8000, 16000, 30000, 30000]) {
+    const n = save.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    expect(save).toHaveBeenCalledTimes(n);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledTimes(n + 1);
+  }
+  save.mockImplementationOnce(async () => {
+    stored.value = new Set([a.vars]);
+  });
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(a.done).toHaveBeenCalledExactlyOnceWith('parked');
+  expect(deviceWarning.value).toBe(false);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(save).toHaveBeenCalledTimes(8);
+});
+
+it('joins the ongoing flush on return and Retry, even after the warning', async () => {
+  const disk = Promise.withResolvers<void>();
+  save.mockRejectedValueOnce(new Error('full')).mockReturnValueOnce(disk.promise);
+  const a = press();
+  await vi.advanceTimersByTimeAsync(1);
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(save).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(60000);
+  document.dispatchEvent(new Event('visibilitychange'));
+  retryDeviceWrites();
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(deviceWarning.value).toBe(true);
+  stored.value = new Set([a.vars]);
+  disk.resolve();
+  expect(await a.outcome).toBe('parked');
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it('stops retrying on a server answer or when the cache changes hands', async () => {
+  save.mockRejectedValue(new Error('full'));
+  const a = press();
+  await vi.advanceTimersByTimeAsync(1);
+  a.request.resolve('sent');
+  expect(await a.outcome).toBe('sent');
+  press();
+  await vi.advanceTimersByTimeAsync(1);
+  stop();
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(deviceWarning.value).toBe(false);
+});

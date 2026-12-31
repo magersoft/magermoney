@@ -18,29 +18,47 @@ let device: { save: () => Promise<void>; has: (variables: unknown) => boolean } 
 export const deviceWarning = shallowRef(false);
 export const retryingDevice = shallowRef(false);
 const waiting = new Map<unknown, () => void>();
-let timer: ReturnType<typeof setTimeout> | undefined;
-let attempt = 0;
+let warning: ReturnType<typeof setTimeout> | undefined;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let delay = 2000;
+let flushing = false;
 
 export function bindDeviceWrites(save: () => Promise<void>, has: (variables: unknown) => boolean) {
   device = { save, has };
+  const back = () => {
+    if (!document.hidden) retryDeviceWrites();
+  };
+  document.addEventListener('visibilitychange', back);
   return () => {
+    document.removeEventListener('visibilitychange', back);
     device = undefined;
+    flushing = false;
     for (const stop of waiting.values()) stop();
   };
 }
 
 export function retryDeviceWrites() {
-  if (!device || !waiting.size || retryingDevice.value) return;
-  const mine = ++attempt;
-  clearTimeout(timer);
+  if (!device || !waiting.size || flushing) return;
+  const local = device;
+  clearTimeout(retry);
+  flushing = true;
   retryingDevice.value = deviceWarning.value;
-  const warn = () => {
-    if (attempt !== mine || !waiting.size) return;
+  // A slow transaction may still commit. The warning allows leaving the
+  // sheet, but only settlement frees this writer for another attempt.
+  const finished = (failed: boolean) => {
+    if (device !== local) return;
+    flushing = false;
     retryingDevice.value = false;
-    deviceWarning.value = true;
+    if (!waiting.size) return;
+    if (failed) deviceWarning.value = true;
+    // A successful flush may have carried only an earlier snapshot.
+    retry = setTimeout(retryDeviceWrites, delay);
+    delay = Math.min(delay * 2, 30000);
   };
-  timer = setTimeout(warn, 3000);
-  void device.save().catch(warn);
+  void local.save().then(
+    () => finished(false),
+    () => finished(true),
+  );
 }
 
 /** Dehydration keeps the variables object. Confirm this exact write only
@@ -65,7 +83,9 @@ export function confirmOnDevice(variables: unknown, kept: () => void) {
     unwatch();
     waiting.delete(key);
     if (!waiting.size) {
-      clearTimeout(timer);
+      clearTimeout(warning);
+      clearTimeout(retry);
+      delay = 2000;
       retryingDevice.value = false;
       deviceWarning.value = false;
     }
@@ -74,7 +94,10 @@ export function confirmOnDevice(variables: unknown, kept: () => void) {
   // Back dismissed the dialog for a previous write. A new sheet hides
   // its retry banner, so ask again even if the warning is already on.
   if (deviceWarning.value) triggerRef(deviceWarning);
-  else if (waiting.size === 1) retryDeviceWrites();
+  else if (waiting.size === 1) {
+    warning = setTimeout(() => (deviceWarning.value = true), 3000);
+    retryDeviceWrites();
+  }
   return stop;
 }
 

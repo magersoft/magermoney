@@ -702,6 +702,19 @@ test('an offline currency without a quote is kept unpriced across a restart', as
   expect(await model.balance()).toBe(new Decimal('1412.90').minus(item.accountAmount).toFixed(2));
 });
 
+// Free the device on the actual click. If it recovers while Playwright
+// is still moving to the button, the automatic retry can close the dialog.
+async function retryOnRecovery(page: Page) {
+  const button = page.getByRole('alertdialog').getByRole('button', { name: 'Повторить' });
+  await button.evaluate((el) => {
+    el.addEventListener('click', () => document.dispatchEvent(new Event('free-device')), {
+      capture: true,
+      once: true,
+    });
+  });
+  await button.click();
+}
+
 test('a second offline sheet can retry both uncommitted writes', async ({
   page,
   context,
@@ -742,8 +755,7 @@ test('a second offline sheet can retry both uncommitted writes', async ({
   await amount(page).fill('20');
   await save(page).click();
   await expect(dialog).toContainText('Запись пока только в приложении');
-  await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
-  await dialog.getByRole('button', { name: 'Повторить' }).click();
+  await retryOnRecovery(page);
   await expect(dialog).toBeHidden();
   await expect(save(page)).toBeHidden();
   expect((await queue(page))?.count).toBe(2);
@@ -752,15 +764,17 @@ test('a second offline sheet can retry both uncommitted writes', async ({
   expect(await model.list()).toHaveLength(1);
 });
 
-for (const mode of ['full', 'late', 'reconnect', 'online before commit'] as const)
+for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recovering'] as const)
   test(
     'an offline purchase stays in memory while the device is ' + mode,
-    async ({ page, context, environment, person }) => {
+    async ({ page, context, environment, person, otherTab }) => {
       await canLose(context, environment.api);
       const model = await setup(person);
       await enter(page, person);
+      const peer = mode === 'recovering' ? await otherTab('/') : null;
+      if (peer) await expect(peer.getByTestId('home-hide-amounts')).toBeVisible();
       let posts = 0;
-      page.on('request', (r) => {
+      context.on('request', (r) => {
         if (r.url().endsWith('/spends') && r.method() === 'POST') posts++;
       });
       const row = page.getByTestId('budget-row-' + model.food.id);
@@ -772,13 +786,14 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit'] as cons
       await budget(page).selectOption(model.food.id);
       await amount(page).fill('18');
       await lose(page);
+      if (peer) await lose(peer);
       await page.evaluate((mode) => {
         let blocked = true;
         document.addEventListener('free-device', () => (blocked = false));
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (value, key) {
           if (blocked && key === 'REACT_QUERY_OFFLINE_CACHE') {
-            if (mode === 'full' || mode === 'reconnect')
+            if (mode === 'full' || mode === 'reconnect' || mode === 'recovering')
               throw new DOMException('Full', 'QuotaExceededError');
             // Keep the transaction alive after the put, before commit.
             const hold = () => {
@@ -805,17 +820,19 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit'] as cons
           await page.getByRole('button', { name: 'Повторить' }).click();
           await expect(warning).toBeVisible();
         }
-        await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
-        if (mode === 'full') await page.getByRole('button', { name: 'Повторить' }).click();
+        if (mode === 'full') await retryOnRecovery(page);
+        else await page.evaluate(() => document.dispatchEvent(new Event('free-device')));
         await expect(page.getByText(/Сохранено на устройстве/).first()).toBeVisible();
         expect((await queue(page))?.count).toBe(1);
         if (mode === 'full') await expect(row).toContainText('Ждёт отправки');
         await find(page);
+        if (peer) await find(peer);
       }
       await expect(warning).toHaveCount(0);
       await expect(form(page)).toBeHidden();
       await expect.poll(async () => (await model.list()).length).toBe(1);
       expect(await model.balance()).toBe('1394.90');
+      if (peer) await expect.poll(async () => (await queue(peer))?.count).toBe(0);
       expect(posts).toBe(1);
     },
   );
