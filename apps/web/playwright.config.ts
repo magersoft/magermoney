@@ -82,6 +82,7 @@ const config = defineConfig({
               '**/amounts-hidden.spec.ts',
               '**/vessel-scene.spec.ts',
               '**/home-truth.spec.ts',
+              '**/offline-midnight.spec.ts',
               '**/entity-forms.spec.ts',
               '**/new-record-currency.spec.ts',
               '**/currency-off-list.spec.ts',

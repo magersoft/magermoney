@@ -1,4 +1,5 @@
 import { computed, type ComputedRef } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import type { AccountDto, TransferDto } from '@magermoney/contracts';
 import {
   Money,
@@ -12,6 +13,7 @@ import {
   type CurrencyRegistry,
   type DatedAccount,
   type Inflow,
+  type IsoDate,
   type Journals,
   type OwnTransfer,
 } from '@magermoney/domain';
@@ -28,7 +30,7 @@ import { useAssets } from '@/modules/assets';
 import { useBudgets } from '@/modules/budgets';
 import { useCurrencyRegistry } from '@/modules/currencies';
 import { useExpenses } from '@/modules/expenses';
-import { useIncomeSources, useInflows } from '@/modules/income';
+import { inflowsKey, useIncomeSources, useInflows } from '@/modules/income';
 import { conversionRates, type RateDay, useDisplayCurrency, useRates } from '@/modules/rates';
 import {
   useCapitalHistory,
@@ -38,6 +40,7 @@ import {
 } from '@/modules/snapshots';
 import { useSpendsSince } from '@/modules/spends';
 import { TRANSFERS_PAGE, useTransfers } from '@/modules/transfers';
+import { connectionOf } from '@/shared/api/connection';
 import { planCurrencies } from '@/shared/money/plan-currencies';
 import { useOldNumbers } from '@/shared/query/old-numbers';
 import { useReadRegion, type ScreenState } from '@/shared/query/screen-state';
@@ -99,13 +102,23 @@ export function useDashboard(): {
    * early from pay that is late, the one before it is looked at too. Whole
    * months, so the list is the same one all month and is on the device.
    */
-  const span = computed(() => ({
-    from: firstOfMonth(
-      addDays(firstOfMonth(addDays(firstOfMonth(today.value), -1)), -PAY_LOOKBACK_DAYS),
-    ),
-    to: lastOfMonth(today.value),
-  }));
-  const inflows = useInflows(span);
+  // Read through the following month too. Its first day can arrive
+  // offline, and a receipt parked then must still patch this same list.
+  const client = useQueryClient();
+  const connection = connectionOf(client);
+  const windowFor = (day: IsoDate) => ({
+    from: firstOfMonth(addDays(firstOfMonth(addDays(firstOfMonth(day), -1)), -PAY_LOOKBACK_DAYS)),
+    to: lastOfMonth(addDays(lastOfMonth(day), 1)),
+  });
+  const span = computed(() => windowFor(today.value));
+  const inflows = useInflows(() => {
+    const current = span.value;
+    if (connection.value === 'offline' && !client.getQueryData(inflowsKey(current))) {
+      const previous = windowFor(addDays(firstOfMonth(today.value), -1));
+      if (client.getQueryData(inflowsKey(previous))) return previous;
+    }
+    return current;
+  });
   // A receipt can also explain a rise before payday. Only personal money can do that.
   const receipts = computed(() => personalInflows(sources.sources.value, inflows.inflows.value));
   const transfers = useTransfers();

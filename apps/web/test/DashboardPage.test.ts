@@ -971,6 +971,68 @@ describe('DashboardPage', () => {
     };
     beforeEach(() => void (paths.length = 0));
 
+    it.each([
+      ['2026-09-17', '2026-09-18', '2026-08'],
+      ['2026-09-30', '2026-10-01', '2026-08'],
+      ['2026-12-31', '2027-01-01', '2026-11'],
+    ])(
+      'retains the saved period overnight from %s, including its spends',
+      async (day, next, month) => {
+        vi.setSystemTime(new Date(day + 'T12:00:00Z'));
+        const stop = keepToday();
+        const client = appClient();
+        const data = {
+          ...bought,
+          accounts: [{ ...card, balanceRecordedAt: day + 'T11:00:00Z' }],
+          snapshots: [
+            { ...bought.snapshots[0]!, month, takenOn: day, takenAt: day + 'T01:00:00Z' },
+          ],
+          spends: {
+            '': {
+              items: [
+                spend(1, '500', {
+                  spentOn: day,
+                  knownAt: day + 'T10:00:00Z',
+                  createdAt: day + 'T10:00:00Z',
+                }),
+              ],
+              next: null,
+            },
+          },
+        };
+        try {
+          const w = mountPage(data, undefined, client);
+          await settle();
+          expect(reason(w)).toBeUndefined();
+          const saved = free(w);
+          unreachable = () => true;
+          onlineManager.setOnline(false);
+          vi.setSystemTime(new Date(next + 'T01:00:00Z'));
+          document.dispatchEvent(new Event('visibilitychange'));
+          await settle();
+          expect(w.find('[data-testid="dash-offline"]').exists()).toBe(false);
+          expect(reason(w)).toBeUndefined();
+          expect(free(w)).toBe(saved);
+          expect(at(w, 'vessel-pace')).toContain('1-й день');
+          w.unmount();
+          const again = mountPage(data, undefined, client);
+          await settle();
+          expect(free(again)).toBe(saved);
+          paths.length = 0;
+          unreachable = () => false;
+          onlineManager.setOnline(true);
+          await settle();
+          expect(reason(again)).toBeUndefined();
+          if (next.endsWith('-01')) {
+            expect(asked().some((p) => p.includes('from=' + day.slice(0, 7) + '-01'))).toBe(true);
+            expect(paths.some((p) => p.startsWith('/inflows?'))).toBe(true);
+          }
+        } finally {
+          stop();
+        }
+      },
+    );
+
     it('asks for none where no account has any, and Home is as it was', async () => {
       const none = { ...bought, accounts: [{ ...card, hasSpends: false }] };
       const w = await open(none);

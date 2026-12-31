@@ -3,10 +3,16 @@ import { useQuery, useQueryClient, type QueryKey } from '@tanstack/vue-query';
 import type { SpendDto } from '@magermoney/contracts';
 import { useAccounts } from '@/modules/accounts';
 import { ApiError } from '@/shared/api/client';
-import { isLateAt } from '@/shared/api/connection';
+import { connectionOf, isLateAt } from '@/shared/api/connection';
 import { useApi } from '@/shared/api/use-api';
 import { spendsApi, type SpendsSince } from '../infrastructure/spends-api';
-import { latestSpends, spendsSinceKey, startedAt, useListsVersion } from './spend-lists';
+import {
+  latestSpends,
+  SPENDS_KEY,
+  spendsSinceKey,
+  startedAt,
+  useListsVersion,
+} from './spend-lists';
 
 /**
  * The Spends on the server, whole. The accounts say whether there are any: without one
@@ -43,10 +49,31 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
       .sort()
       .join(),
   );
-  const key = computed(() => spendsSinceKey(toValue(since)));
+  // A new month can start offline. A wider saved list still covers
+  // both dates, but only for the exact same balance versions.
+  const connection = connectionOf(client);
+  const range = computed(() => {
+    const wanted = toValue(since);
+    if (
+      connection.value === 'offline' &&
+      !client.getQueryData([...spendsSinceKey(wanted), after.value])
+    ) {
+      for (const [key, list] of client.getQueriesData({ queryKey: SPENDS_KEY })) {
+        if (!list || key[2] === 'one' || key[3] !== after.value) continue;
+        const saved = key[2] as SpendsSince;
+        if (
+          saved.from <= wanted.from &&
+          Date.parse(saved.knownAfter) <= Date.parse(wanted.knownAfter)
+        )
+          return saved;
+      }
+    }
+    return wanted;
+  });
+  const key = computed(() => spendsSinceKey(range.value));
   const query = useQuery(
     computed(() => {
-      const [of, asked, lists] = [after.value, toValue(since), key.value];
+      const [of, asked, lists] = [after.value, range.value, key.value];
       return {
         queryKey: [...lists, of],
         queryFn: async () => {
