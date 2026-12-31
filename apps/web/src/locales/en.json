@@ -1563,8 +1563,9 @@
     "spendsReadOnly": "Spends are view-only right now. Try again later."
   },
   "offline": {
-    "onlyHere": "This entry is only in the open app",
-    "keepOpen": "Keep the app open or you’ll lose this entry.",
+    "onlyHere": "This change is only in the open app",
+    "stayOpen": "Keep the app open.",
+    "keepOpen": "Keep the app open or you’ll lose this change.",
     "saved": "Saved on this device. We’ll send it as soon as we can.",
     "deleted": "Deleted on this device. We’ll send it as soon as we can.",
     "notSaved": "No connection, so nothing was saved. Try again when you’re back online.",

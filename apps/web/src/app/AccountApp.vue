@@ -98,7 +98,7 @@ watch(deviceWarning, (value) => (warn.value = value), { immediate: true });
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{{ t('offline.onlyHere') }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ t('offline.keepOpen') }}</AlertDialogDescription>
+        <AlertDialogDescription>{{ t('offline.stayOpen') }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>{{ t('action.back') }}</AlertDialogCancel>

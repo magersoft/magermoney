@@ -754,7 +754,7 @@ test('a second offline sheet can retry both uncommitted writes', async ({
   await page.getByTestId('inflow-account').locator('select').selectOption(model.id);
   await amount(page).fill('20');
   await save(page).click();
-  await expect(dialog).toContainText('Запись пока только в приложении');
+  await expect(dialog).toContainText('Изменение пока только в приложении');
   await retryOnRecovery(page);
   await expect(dialog).toBeHidden();
   await expect(save(page)).toBeHidden();
@@ -805,7 +805,7 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
         };
       }, mode);
       await save(page).click();
-      const warning = page.getByText('Запись пока только в приложении', { exact: true });
+      const warning = page.getByText('Изменение пока только в приложении', { exact: true });
       await expect(warning).toBeVisible();
       await expect(page.getByText(/Сохранено на устройстве/)).toHaveCount(0);
       await expect(amount(page)).toHaveValue('18');
