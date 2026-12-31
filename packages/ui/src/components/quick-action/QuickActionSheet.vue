@@ -634,14 +634,14 @@ defineExpose({ resumeAmount, startOver, showAccount });
           <header
             v-if="props.barAction"
             data-slot="spend-nav"
-            class="border-border order-first flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
+            class="border-border @container order-first flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
           >
             <button
               type="button"
               data-swipe-ignore
               data-slot="quick-action-close"
               :aria-label="props.closeLabel"
-              class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -ml-2 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2"
+              class="text-muted-foreground hover:bg-surface-sunken focus-visible:outline-ring -ml-2 grid size-11 shrink-0 place-items-center @max-[16rem]:w-[44px] rounded-full focus-visible:outline-2"
               @click="emit('update:open', false)"
             >
               <XIcon aria-hidden="true" class="size-5" />
@@ -654,7 +654,7 @@ defineExpose({ resumeAmount, startOver, showAccount });
               data-slot="quick-action-confirm"
               reserve
               variant="ghost"
-              class="text-accent-foreground h-auto min-h-11 min-w-0 px-2 text-base font-semibold whitespace-normal"
+              class="text-accent-foreground h-auto min-h-11 min-w-0 shrink px-2 text-base font-semibold whitespace-normal @max-[16rem]:px-0 @max-[16rem]:text-[0.8125rem]"
               :disabled="props.waits || Boolean(props.heldBy)"
               :aria-describedby="props.heldBy ? heldId : undefined"
               :pending="props.busy"

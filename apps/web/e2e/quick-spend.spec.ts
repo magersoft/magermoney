@@ -809,14 +809,22 @@ for (const mode of ['full', 'late', 'reconnect', 'online before commit', 'recove
       if (mode === 'late') {
         const label = save(page).locator('[data-slot="button-pending"]');
         await expect(label).toContainText('Записываем…');
-        expect(
-          await label.evaluate((el) => {
-            const words = document.createRange();
-            words.selectNodeContents(el);
-            const bounds = words.getBoundingClientRect();
-            return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
-          }),
-        ).toBe(true);
+        for (const size of ['100%', '200%']) {
+          if (size === '200%') await textWithReducedMotion(page, size);
+          expect(
+            await label.evaluate((el) => {
+              const words = document.createRange();
+              words.selectNodeContents(el);
+              const bounds = words.getBoundingClientRect();
+              const close = document.querySelector('[data-slot=quick-action-close]')!;
+              return (
+                bounds.left >= close.getBoundingClientRect().right &&
+                bounds.right <= document.documentElement.clientWidth
+              );
+            }),
+          ).toBe(true);
+        }
+        await textWithReducedMotion(page, '100%');
       }
       const warning = page.getByText('Изменение пока только в приложении', { exact: true });
       await expect(warning).toBeVisible();
