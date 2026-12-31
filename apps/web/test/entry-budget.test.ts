@@ -88,10 +88,14 @@ it.each([
 
 it('requires a retained URL for every late file a queued write can reach', () => {
   const root = '/web/src/app/offline-writes.ts';
+  const query = '/web/src/app/query.ts';
+  const turns = '/web/src/shared/api/queue-turns.ts';
   const sender = '/web/src/modules/accounts/offline.ts';
   const rules = '/web/src/shared/api/edit-conflict.ts';
   const more = '/web/src/shared/api/more.ts';
   const graph = new Map([
+    [query, { importedIds: [turns], dynamicallyImportedIds: [] as string[] }],
+    [turns, { importedIds: [], dynamicallyImportedIds: [] as string[] }],
     [root, { importedIds: [sender, '/another-page'], dynamicallyImportedIds: [] }],
     ['/another-page', { importedIds: [], dynamicallyImportedIds: [more] }],
     [sender, { importedIds: [], dynamicallyImportedIds: [rules] }],
@@ -103,13 +107,18 @@ it('requires a retained URL for every late file a queued write can reach', () =>
     modules: Object.fromEntries(ids.map((id) => [id, { renderedLength: 10 }])),
   });
   const bundle = {
-    'assets/index-demo.js': part([root, sender], true),
+    'assets/index-demo.js': part([root, query, turns, sender], true),
     'assets/edit-conflict-demo.js': part([rules]),
     'assets/more-demo.js': part([more]),
     'assets/unrelated.js': part(['/another-page']),
   };
   const check = () => checkReplayFiles(bundle, (id) => graph.get(id));
   expect(check()).toEqual(['assets/edit-conflict-demo.js']);
+  for (const id of [query, turns]) {
+    graph.get(id)!.dynamicallyImportedIds.push(more);
+    expect(check).toThrow(/more-demo/);
+    graph.get(id)!.dynamicallyImportedIds.pop();
+  }
   graph.get(rules)!.dynamicallyImportedIds.push(more);
   expect(check).toThrow(/more-demo/);
   graph.get(rules)!.dynamicallyImportedIds.pop();

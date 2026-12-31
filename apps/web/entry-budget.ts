@@ -108,9 +108,12 @@ export function checkReplayFiles(
     if (part.facadeModuleId) files.set(part.facadeModuleId, file);
     for (const id of Object.keys(part.modules)) files.set(id, file);
   }
-  const root = [...files.keys()].find((id) => id.endsWith('/src/app/offline-writes.ts'));
-  if (!root || !info(root)) throw new Error('Missing offline write registration');
-  const modules = new Set([root]);
+  const modules = new Set<string>();
+  for (const name of ['offline-writes', 'query']) {
+    const root = [...files.keys()].find((id) => id.endsWith('/src/app/' + name + '.ts'));
+    if (!root || !info(root)) throw new Error('Missing offline replay root: ' + name);
+    modules.add(root);
+  }
   const late = new Set<string>();
   for (const id of modules) {
     const edges = info(id);
