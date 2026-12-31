@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { onlineManager } from '@tanstack/vue-query';
+import { QueryClient, dehydrate, onlineManager } from '@tanstack/vue-query';
 import { ref, shallowRef } from 'vue';
+import { sharedWithOtherTabs } from '../src/shared/api/other-tabs';
 import { answeredOrParked } from '../src/shared/api/offline-write';
 import { bindDeviceWrites, deviceWarning, retryDeviceWrites } from '../src/shared/api/device-save';
 
@@ -142,4 +143,48 @@ it('stops retrying on a server answer or when the cache changes hands', async ()
   await vi.advanceTimersByTimeAsync(60000);
   expect(save).toHaveBeenCalledTimes(2);
   expect(deviceWarning.value).toBe(false);
+});
+
+it('confirms a parked write only after the transaction carrying it completes', async () => {
+  const transaction = Promise.withResolvers<void>();
+  let snapshot: string | undefined;
+  const cache = sharedWithOtherTabs({
+    get: async () => undefined,
+    update: async (_, update) => {
+      snapshot = update(undefined);
+      await transaction.promise;
+    },
+  });
+  const client = new QueryClient();
+  const write = client.getMutationCache().build<unknown, Error, object, unknown>(client, {
+    mutationKey: ['spends', 'create'],
+  });
+  stop();
+  stop = bindDeviceWrites(
+    async () => {
+      await cache.persister.persistClient({
+        buster: 'test',
+        timestamp: 123,
+        clientState: dehydrate(client),
+      });
+    },
+    (vars) => cache.hasStored(vars, write.state.submittedAt),
+  );
+  const vars = {};
+  const request = write.execute(vars);
+  const done = vi.fn();
+  const result = answeredOrParked(request, {
+    variables: ref(vars),
+    isPaused: ref(write.state.isPaused),
+    failureReason: ref(null),
+  });
+  void result.then(done);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(snapshot).toContain('"spends"');
+  expect(done).not.toHaveBeenCalled();
+  transaction.resolve();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(done).toHaveBeenCalledExactlyOnceWith('parked');
+  expect(cache.hasStored(vars, write.state.submittedAt + 1)).toBe(false);
+  client.clear();
 });
