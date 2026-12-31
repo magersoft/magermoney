@@ -194,6 +194,26 @@ describe('an app update while writes are parked', () => {
     ).toEqual(['success', 'success']);
   }, 15000);
 
+  it('keeps compatible answers through the offline upgrade and its next save, without rollback snapshots', async () => {
+    await parkedBy('ec35f93997e6ea317bc1193f798a616d61e8cbae', balanceAndCorrection);
+    const current = newClient();
+    registerAll(current, offlineFetch);
+    const options = persistOptions(current);
+    await persistQueryClientRestore(options);
+    expect(current.getQueryData(ACCOUNTS_KEY)).toEqual([accountShownBefore]);
+    expect(
+      current
+        .getMutationCache()
+        .getAll()
+        .map((w) => w.state.context),
+    ).toEqual([undefined, undefined]);
+    await persistQueryClientSave(options);
+    const next = newClient();
+    registerAll(next, offlineFetch);
+    await persistQueryClientRestore(persistOptions(next));
+    expect(next.getQueryData(ACCOUNTS_KEY)).toEqual([accountShownBefore]);
+  });
+
   it('restores the whole cache when the release has not changed', async () => {
     const thisRelease = persistOptions(newClient()).buster ?? '';
     await parkedBy(thisRelease, balanceAndCorrection);

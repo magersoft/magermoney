@@ -113,9 +113,12 @@ export function useDashboard(): {
   const span = computed(() => windowFor(today.value));
   const inflows = useInflows(() => {
     const current = span.value;
-    if (connection.value === 'offline' && !client.getQueryData(inflowsKey(current))) {
+    if (connection.value !== 'online' && !client.getQueryData(inflowsKey(current))) {
       const previous = windowFor(addDays(firstOfMonth(today.value), -1));
       if (client.getQueryData(inflowsKey(previous))) return previous;
+      // The old release ended at this month. Never reuse that key next month.
+      const legacy = { from: current.from, to: lastOfMonth(today.value) };
+      if (client.getQueryData(inflowsKey(legacy))) return legacy;
     }
     return current;
   });

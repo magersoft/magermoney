@@ -55,7 +55,7 @@ export function useSpends(since: MaybeRefOrGetter<SpendsSince>): {
   const range = computed(() => {
     const wanted = toValue(since);
     if (
-      connection.value === 'offline' &&
+      connection.value !== 'online' &&
       !client.getQueryData([...spendsSinceKey(wanted), after.value])
     ) {
       for (const [key, list] of client.getQueriesData({ queryKey: SPENDS_KEY })) {

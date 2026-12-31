@@ -971,13 +971,38 @@ describe('DashboardPage', () => {
     };
     beforeEach(() => void (paths.length = 0));
 
+    it('can read the previous release’s inflow list only within its own month', async () => {
+      const client = appClient();
+      const data = { ...bought, spends: pages };
+      const w = mountPage(data, undefined, client);
+      await settle();
+      const saved = free(w);
+      w.unmount();
+      const [[key, rows]] = client.getQueriesData({ queryKey: ['inflows'] }) as [
+        [readonly [string, object], unknown],
+      ];
+      client.removeQueries({ queryKey: ['inflows'] });
+      client.setQueryData(['inflows', { ...key[1], to: '2026-09-30' }], rows);
+      unreachable = () => true;
+      onlineManager.setOnline(false);
+      const again = mountPage(data, undefined, client);
+      await settle();
+      expect(free(again)).toBe(saved);
+      again.unmount();
+      vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+      const october = mountPage(data, undefined, client);
+      await settle();
+      expect(october.find('[data-testid="dash-offline"]').exists()).toBe(true);
+    });
+
     it.each([
-      ['2026-09-17', '2026-09-18', '2026-08'],
-      ['2026-09-30', '2026-10-01', '2026-08'],
-      ['2026-12-31', '2027-01-01', '2026-11'],
-    ])(
-      'retains the saved period overnight from %s, including its spends',
-      async (day, next, month) => {
+      ['2026-09-17', '2026-09-18', '2026-08', false],
+      ['2026-09-30', '2026-10-01', '2026-08', false],
+      ['2026-12-31', '2027-01-01', '2026-11', false],
+      ['2026-12-31', '2027-01-01', '2026-11', true],
+    ] as const)(
+      'retains the saved period overnight from %s to %s, closed %s, device online %s',
+      async (day, next, month, online) => {
         vi.setSystemTime(new Date(day + 'T12:00:00Z'));
         const stop = keepToday();
         const client = appClient();
@@ -1006,7 +1031,7 @@ describe('DashboardPage', () => {
           expect(reason(w)).toBeUndefined();
           const saved = free(w);
           unreachable = () => true;
-          onlineManager.setOnline(false);
+          onlineManager.setOnline(online);
           vi.setSystemTime(new Date(next + 'T01:00:00Z'));
           document.dispatchEvent(new Event('visibilitychange'));
           await settle();
@@ -1021,6 +1046,7 @@ describe('DashboardPage', () => {
           paths.length = 0;
           unreachable = () => false;
           onlineManager.setOnline(true);
+          if (online) await client.invalidateQueries({ queryKey: ['accounts'], exact: true });
           await settle();
           expect(reason(again)).toBeUndefined();
           if (next.endsWith('-01')) {

@@ -108,6 +108,13 @@ writes and cards (ADR 0011). For old or incompatible answers, `acrossReleases`
 keeps the queue and its bookkeeping and drops the answers and rollback
 snapshots (ADRs 0009 and 0013).
 
+The offline upgrade from `ec35f939` can reuse fresh answers. The response
+shapes are unchanged. Only the end of the inflow window moved, so Home
+accepts the earlier key within that same month. Restore and the first save
+both recognise this release. The owner and age checks still apply and
+writes crossing versions still lose their rollback snapshots. Remove this
+exception before changing the answer shapes.
+
 At startup each read or claim opens its own connection to the original
 `keyval-store` database. A shared pending open would strand the retry too.
 A late connection closes without starting a transaction. The claim still

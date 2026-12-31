@@ -5,6 +5,11 @@ import { OFFLINE_KEY } from './pending-ids';
 
 export const PERSIST_MAX_AGE = 7 * 24 * 3_600_000;
 
+// The release before the inflow window grew used the same answer shapes.
+// Remove this migration when those shapes change. Never carry rollback state.
+export const compatibleAnswers = (buster: string) =>
+  buster === 'ec35f93997e6ea317bc1193f798a616d61e8cbae';
+
 type Answer = DehydratedState['queries'][number];
 type Version = Pick<Answer['state'], 'dataUpdateCount' | 'isInvalidated'>;
 
@@ -39,7 +44,11 @@ export function mergeAnswers(
 ) {
   const cutoff = Date.now() - PERSIST_MAX_AGE;
   const answers = new Map<string, Answer>();
-  if (sameOwner && main.buster === stored.buster && stored.timestamp >= cutoff) {
+  if (
+    sameOwner &&
+    (main.buster === stored.buster || compatibleAnswers(stored.buster)) &&
+    stored.timestamp >= cutoff
+  ) {
     for (const q of stored.clientState.queries) {
       if (q.queryKey[0] === OFFLINE_KEY[0] || q.state.data === undefined) continue;
       // The write could only patch lists in memory. An unseen variant

@@ -1,4 +1,5 @@
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core';
+import { compatibleAnswers } from './answer-cache';
 import { OFFLINE_KEY } from './pending-ids';
 
 /**
@@ -7,7 +8,7 @@ import { OFFLINE_KEY } from './pending-ids';
  * fetched it, the next release may read it differently, and after a week it
  * says little about the money today; it can always be fetched again. The
  * writes parked offline cannot: they are what the person did, and the only
- * copy of it. So on a version change, or once the cache is older than
+ * copy of it. So on an incompatible version change, or once the cache is older than
  * `maxAge`, the answers go and the writes stay. They come across with
  * everything under `OFFLINE_KEY`, the queue's own bookkeeping (the pending ids
  * an edit behind a create resolves its row with, the unsaved list, the owner),
@@ -47,7 +48,9 @@ export function acrossReleases(
     async restoreClient(): Promise<PersistedClient | undefined> {
       const stored = await persister.restoreClient();
       if (!stored) return stored;
-      if (stored.buster === release && Date.now() - stored.timestamp <= maxAge) return stored;
+      const fresh = Date.now() - stored.timestamp <= maxAge;
+      if (stored.buster === release && fresh) return stored;
+      const compatible = fresh && compatibleAnswers(stored.buster);
       return {
         // Stamped now: what is left is current, and TanStack drops a cache with no stamp at all.
         timestamp: Date.now(),
@@ -58,7 +61,7 @@ export function acrossReleases(
             state: { ...write.state, context: undefined },
           })),
           queries: stored.clientState.queries.filter(
-            ({ queryKey }) => queryKey[0] === OFFLINE_KEY[0],
+            ({ queryKey }) => compatible || queryKey[0] === OFFLINE_KEY[0],
           ),
         },
       };
