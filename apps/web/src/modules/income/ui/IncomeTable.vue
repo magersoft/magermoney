@@ -6,8 +6,9 @@
  * sum above, the sources and what is left of the plan never hear of it.
  *
  * All eight figures are set in one size, the largest at which the longest of
- * them stands on one line. In large text the columns do not fit side by side,
- * and then a period is a heading with its two figures under it.
+ * them stands on one line. Where that would be under 11px side by side, by the
+ * length of the sums or in large text, a period is a heading with its two
+ * figures under it.
  *
  * Hidden, the line about tax is gone whatever the rates are: that it is there
  * would say that there is a difference between the two columns.
@@ -53,7 +54,7 @@ const lockup = (money: Money) => ({
   scale: money.currency.scale,
   locale: amountLocale.value,
 });
-/** On the wide side: with the plus of the own column, and a fraction that does not get under 11 px. */
+/** On the wide side: with the plus of the own column, and a fraction as large as the figure. */
 const ems = computed(() =>
   Math.max(
     ...sums.value.rows
@@ -61,12 +62,19 @@ const ems = computed(() =>
       .map((money) => 0.68 + amountEms(formatAmountLockup(money.toString(), lockup(money)), 1)),
   ).toFixed(2),
 );
-/* 14rem is the room of two columns: a 320px phone has 16.5rem, and 8 to 10 in text twice as large. */
-const LABEL = 'hidden font-normal text-muted-foreground @max-[14rem]/income:block';
-/** In a sentence, and on one line there too. */
-const NOTED = 'text-[length:min(1em,calc(100cqi/var(--ems)))] whitespace-nowrap';
+/*
+ * A container query cannot read a variable, but its `em` is the font size of the container: that is set
+ * to the room of two columns, the names of the periods and the longest figure twice at 11px. So `1em`
+ * below is the width the table turns at. Whatever stands in the container sets a size of its own.
+ */
+const ROOM = 'text-[length:max(14rem,calc(3.75rem+2*(var(--ems)*0.6875rem+0.5rem)))]';
+/** In large text the least size of the fraction is over that of a long sum: it is never the larger one. */
+const FRACTION = '[&_[data-slot=amount-fraction]]:text-[length:min(1em,max(0.6em,0.6875rem))]';
+const LABEL = 'hidden font-normal text-muted-foreground @max-[1em]/income:block';
+/** In a sentence, and on one line there too. `ems` is an estimate, a long figure sets a hundredth or two wider. */
+const NOTED = 'text-[length:min(1em,calc(97cqi/var(--ems)))] whitespace-nowrap';
 const CELL =
-  'border-t border-line py-2.5 ps-2 text-end @max-[14rem]/income:block @max-[14rem]/income:border-0 @max-[14rem]/income:p-0 @max-[14rem]/income:pt-1 @max-[14rem]/income:text-start';
+  'border-t border-line py-2.5 ps-2 text-end @max-[1em]/income:block @max-[1em]/income:border-0 @max-[1em]/income:p-0 @max-[1em]/income:pt-1 @max-[1em]/income:text-start';
 </script>
 
 <template>
@@ -75,7 +83,7 @@ const CELL =
     :style="{ '--ems': ems }"
     data-testid="income-table"
   >
-    <div class="@container/income flex flex-col gap-3">
+    <div class="@container/income flex flex-col gap-3" :class="[ROOM, FRACTION]">
       <SegmentedControl
         v-if="together"
         v-model="chosen"
@@ -87,9 +95,9 @@ const CELL =
       <table
         role="table"
         :aria-label="t(all ? 'incomeTable.together' : 'incomeTable.own')"
-        class="w-full table-fixed border-separate border-spacing-0 text-sm [--label:3.75rem] [--size:min(0.9375rem,calc((50cqi-var(--label)/2-0.5rem)/var(--ems)))] @min-[22rem]/income:[--label:6.25rem] @max-[14rem]/income:block @max-[14rem]/income:[--size:min(0.9375rem,calc(100cqi/var(--ems)))]"
+        class="w-full table-fixed border-separate border-spacing-0 text-sm [--label:clamp(3.75rem,calc(100cqi-2*(var(--ems)*0.9375rem+0.5rem)),6.25rem)] [--size:min(0.9375rem,calc((50cqi-var(--label)/2-0.5rem)/var(--ems)))] @max-[1em]/income:block @max-[1em]/income:[--size:min(0.9375rem,calc(97cqi/var(--ems)))]"
       >
-        <thead role="rowgroup" class="@max-[14rem]/income:sr-only">
+        <thead role="rowgroup" class="@max-[1em]/income:sr-only">
           <tr role="row" class="text-xs text-muted-foreground">
             <th scope="col" role="columnheader" class="w-(--label)">
               <span class="sr-only">{{ t('incomeTable.period') }}</span>
@@ -102,17 +110,17 @@ const CELL =
             </th>
           </tr>
         </thead>
-        <tbody role="rowgroup" class="@max-[14rem]/income:block">
+        <tbody role="rowgroup" class="@max-[1em]/income:block">
           <tr
             v-for="row in sums.rows"
             :key="row.period"
             role="row"
-            class="@max-[14rem]/income:block @max-[14rem]/income:border-t @max-[14rem]/income:border-line @max-[14rem]/income:py-2"
+            class="@max-[1em]/income:block @max-[1em]/income:border-t @max-[1em]/income:border-line @max-[1em]/income:py-2"
           >
             <th
               scope="row"
               role="rowheader"
-              class="border-t border-line py-2.5 text-start text-[0.8125rem] leading-tight font-normal @max-[14rem]/income:block @max-[14rem]/income:border-0 @max-[14rem]/income:p-0 @max-[14rem]/income:font-semibold"
+              class="border-t border-line py-2.5 text-start text-[0.8125rem] leading-tight font-normal @max-[1em]/income:block @max-[1em]/income:border-0 @max-[1em]/income:p-0 @max-[1em]/income:font-semibold"
               :class="
                 row.period === 'month' ? 'font-medium text-foreground' : 'text-muted-foreground'
               "
