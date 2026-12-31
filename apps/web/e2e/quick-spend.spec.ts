@@ -1044,6 +1044,39 @@ test.describe('installed app', () => {
     }
   });
 
+  test('a sibling window sees a drained purchase without another write', async ({
+    page,
+    environment,
+    person,
+  }) => {
+    const model = await setup(person);
+    const server = await silentServer(environment.api, () => undefined);
+    try {
+      const other = await openWindows(page, person, environment.api, server.origin, '/');
+      const total = other.getByTestId('capital-total');
+      await expect(total).toContainText('1 412,90');
+      await open(page);
+      await budget(page).selectOption(model.food.id);
+      await amount(page).fill('18');
+      await lose(page);
+      await lose(other);
+      await record(page);
+      expect((await queue(page))?.count).toBe(1);
+
+      // The reader reconnects first. No optimistic patch in this window.
+      await find(other);
+      await expect(total).toContainText('1 412,90');
+      await find(page);
+      await expect.poll(async () => (await queue(page))?.count).toBe(0);
+      await expect(page.getByTestId('capital-total')).toContainText('1 394,90');
+      await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect(total).toContainText('1 394,90');
+      expect(server.asked('/__api/spends')).toBe(1);
+    } finally {
+      server.close();
+    }
+  });
+
   test('a parked purchase survives the other window replacing every script', async ({
     page,
     context,

@@ -8,13 +8,20 @@ import { get, update, type UseStore } from 'idb-keyval';
 import { ACCOUNTS_KEY } from '@/modules/accounts/offline';
 import { CURRENCIES_KEY } from '@/modules/currencies/offline';
 import { INCOME_SOURCES_KEY, INFLOWS_KEY } from '@/modules/income/offline';
+import { PROFILE_KEY } from '@/modules/profile/offline';
+import { CREATE_SPEND_KEY } from '@/modules/spends/offline';
 import { TRANSFERS_KEY } from '@/modules/transfers/offline';
 import { acrossReleases } from '@/shared/api/across-releases';
 import { CACHE_OWNER_KEY } from '@/shared/api/cache-owner';
 import { ApiError } from '@/shared/api/client';
 import { connectionOf, tellWhoAsks } from '@/shared/api/connection';
 import { financialStorage } from '@/shared/api/financial-storage';
-import { sharedWithOtherTabs, type SharedCache, type DeviceStore } from '@/shared/api/other-tabs';
+import {
+  sharedWithOtherTabs,
+  type SharedCache,
+  type DeviceStore,
+  type StoredWrite,
+} from '@/shared/api/other-tabs';
 import { staleBeforeLastWrite } from '@/shared/api/last-write';
 import { refuseUnknownWrite, retryWhileOnline } from '@/shared/api/offline-write';
 import { OFFLINE_KEY } from '@/shared/api/pending-ids';
@@ -115,6 +122,31 @@ const deviceStore = (connection?: UseStore): DeviceStore => ({
   update: (key, updater) => update<string | undefined>(key, updater, connection),
 });
 
+// The families a parked write can change, including lists this sender
+// never opened. Only these names, never row ids, go in the change markers.
+function queueFamilies(write: StoredWrite): string[] {
+  const kind = write.mutationKey?.[0];
+  if (kind === CREATE_SPEND_KEY[0]) return [ACCOUNTS_KEY[0]];
+  if (kind === TRANSFERS_KEY[0]) return [kind, ACCOUNTS_KEY[0]];
+  if (kind === INFLOWS_KEY[0]) {
+    const vars = write.state.variables as
+      | {
+          input?: { accountId?: string; payday?: unknown };
+          accountIds?: string[];
+          undoPayday?: unknown;
+        }
+      | undefined;
+    return [
+      kind,
+      ...(vars?.input?.accountId || vars?.accountIds?.length ? [ACCOUNTS_KEY[0]] : []),
+      ...(vars?.input?.payday || vars?.undoPayday ? [INCOME_SOURCES_KEY[0]] : []),
+    ];
+  }
+  return kind === ACCOUNTS_KEY[0] || kind === PROFILE_KEY[0] || kind === INCOME_SOURCES_KEY[0]
+    ? [kind]
+    : [];
+}
+
 /**
  * The cache outlives the tab: IndexedDB, not memory, and not localStorage. It
  * outlives the release and a long absence too, but only in part: an update, or
@@ -129,8 +161,11 @@ const deviceStore = (connection?: UseStore): DeviceStore => ({
  * sends it (ADR 0018).
  */
 export function createPersister(tab?: ThisTab): PromptPersister & { shared: SharedCache } {
-  const shared = sharedWithOtherTabs(deviceStore(), tab, (watch) =>
-    deviceStore((mode, run) => financialStorage(mode, run, watch)),
+  const shared = sharedWithOtherTabs(
+    deviceStore(),
+    tab,
+    (watch) => deviceStore((mode, run) => financialStorage(mode, run, watch)),
+    queueFamilies,
   );
   return Object.assign(
     savePromptly(

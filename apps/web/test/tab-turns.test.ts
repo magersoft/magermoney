@@ -411,6 +411,139 @@ afterEach(async () => {
 });
 
 describe('tabs open on one device send each parked write once, in the order it was made', () => {
+  it('does not replace this window’s later balance while its own write is pending', async () => {
+    const first = await openTab('first');
+    let release!: () => void;
+    const second = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reader = await openTab('reader', OWNER, __APP_VERSION__, {
+      fetch: async (path, init) => {
+        await second;
+        return apiFor('reader').fetch(path, init);
+      },
+    });
+    const after = [{ id: ACCOUNT_ID, balance: '150' }];
+    const accounts = vi.fn(async () => after);
+    reader.qc.setQueryData(ACCOUNTS_KEY, [
+      { id: ACCOUNT_ID, balance: '90', balanceRecordedAt: null },
+    ]);
+    const stop = new QueryObserver(reader.qc, {
+      queryKey: ACCOUNTS_KEY,
+      queryFn: accounts,
+    }).subscribe(() => {});
+    void write(first.qc, RECORD_BALANCE_KEY, balance('120', RECEIPT_KEY));
+    await settle();
+    await vi.advanceTimersByTimeAsync(1);
+    void write(reader.qc, RECORD_BALANCE_KEY, balance('150', crypto.randomUUID()));
+    await settle();
+    await goOnline();
+    expect(sent.map((s) => s.tab)).toEqual(['first']);
+    expect(reader.qc.getQueryData(ACCOUNTS_KEY)).toMatchObject([{ balance: '150' }]);
+    expect(accounts).not.toHaveBeenCalled();
+    release();
+    await settle();
+    expect(sent.map((s) => s.tab)).toEqual(['first', 'reader']);
+    expect(reader.qc.getQueryData(ACCOUNTS_KEY)).toEqual(after);
+    expect(accounts).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('refreshes an uncredited receipt without reading accounts or sources', async () => {
+    const reader = await openTab('reader');
+    const writer = await openTab('writer');
+    const reads: string[] = [];
+    const stops = ['accounts', 'inflows', 'income-sources'].map((family) => {
+      reader.qc.setQueryData([family], []);
+      return new QueryObserver(reader.qc, {
+        queryKey: [family],
+        queryFn: async () => {
+          reads.push(family);
+          return [];
+        },
+      }).subscribe(() => {});
+    });
+    void write(writer.qc, CREATE_INFLOW_KEY, receipt('120'));
+    await settle();
+    await goOnline();
+    expect(sent).toHaveLength(1);
+    expect(reads).toEqual(['inflows']);
+    for (const stop of stops) stop();
+  });
+
+  it('notices a parked write leaving an older release without a change marker', async () => {
+    const writer = await openTab('writer', OWNER, 'previous');
+    void write(writer.qc, RECORD_BALANCE_KEY, balance('120', RECEIPT_KEY));
+    await settle();
+    const reader = await openTab('reader');
+    const accounts = vi.fn(async () => ['after']);
+    reader.qc.setQueryData(ACCOUNTS_KEY, ['before']);
+    const stop = new QueryObserver(reader.qc, {
+      queryKey: ACCOUNTS_KEY,
+      queryFn: accounts,
+    }).subscribe(() => {});
+    reader.hide();
+    await settle();
+    expect(storedWrites()).toHaveLength(1);
+    // The old writer has sent the write. It saves no revision metadata.
+    writer.close();
+    const snapshot = stored()!;
+    snapshot.clientState.mutations = [];
+    idb.data.set(STORAGE_KEY, JSON.stringify(snapshot));
+    await goOnline();
+    reader.show();
+    await settle();
+    expect(reader.qc.getQueryData(ACCOUNTS_KEY)).toEqual(['after']);
+    expect(accounts).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it.each([false, true])(
+    'refreshes only changed lists once, even after missing every signal: %s',
+    async (asleep) => {
+      const reader = await openTab('reader');
+      const writer = await openTab('writer', OWNER, 'previous');
+      const accounts = vi.fn(async () => ['after']);
+      const untouched = vi.fn(async () => []);
+      reader.qc.setQueryData(ACCOUNTS_KEY, ['before']);
+      reader.qc.setQueryData(['transfers'], []);
+      const stop = new QueryObserver(reader.qc, {
+        queryKey: ACCOUNTS_KEY,
+        queryFn: accounts,
+      }).subscribe(() => {});
+      const stopOther = new QueryObserver(reader.qc, {
+        queryKey: ['transfers'],
+        queryFn: untouched,
+      }).subscribe(() => {});
+      if (asleep) {
+        reader.hide();
+        channel.missesWord('reader');
+      }
+      void write(writer.qc, RECORD_BALANCE_KEY, balance('120', RECEIPT_KEY));
+      await settle();
+      expect(storedWrites()).toHaveLength(1);
+      expect(accounts).not.toHaveBeenCalled();
+      await goOnline();
+      expect(storedWrites()).toHaveLength(0);
+      if (asleep) {
+        expect(accounts).not.toHaveBeenCalled();
+        reader.show();
+        await settle();
+      }
+      expect(reader.qc.getQueryData(ACCOUNTS_KEY)).toEqual(['after']);
+      for (let i = 0; i < 3; i++) {
+        reader.hide();
+        await settle();
+        reader.show();
+        await settle();
+      }
+      expect(accounts).toHaveBeenCalledTimes(1);
+      expect(untouched).not.toHaveBeenCalled();
+      stop();
+      stopOther();
+    },
+  );
+
   it.each(['last startup read', 'peer closing'])(
     'keeps a write if the session expires during takeover after %s',
     async (when) => {

@@ -75,6 +75,26 @@ Added during the work, not by the owner:
   a pending id that only that tab saw answered.
 - **Without Web Locks nothing changes**: no tab, no turns, ADR 0016 as it was.
 
+### What another window reads after a write leaves the queue (TASK-234)
+
+A window can read the previous balance just before another window sends
+a parked purchase. That answer may still count as fresh on return. A frozen
+window can even miss both messages about the purchase.
+
+The transaction that removes a parked write also advances a marker for
+each affected query family in the same owner's snapshot (`drained`). Each
+marker holds the queue name, the sending tab's random id and a counter.
+The message still carries nothing. A window compares markers when it hears
+from another tab and on return. It refreshes the changed families once
+visible and online, after its own writes in that queue have settled. It
+keeps inactive lists stale until a screen needs them. Switching windows
+alone calls no API.
+
+An older sender leaves no markers. The new window remembers which families
+had parked writes when it read the queue, including at startup. When a
+family disappears it asks for that list again. With an older sender there
+is no way to detect a write whose entire lifetime the reader missed.
+
 ### What “saved on this device” means (TASK-229)
 
 A parked write counts on screen at once. The form confirms that the device

@@ -36,6 +36,11 @@ type AnyMutation = Mutation<unknown, Error, unknown, unknown>;
 type WriteParts = Pick<DehydratedWrite, 'mutationKey' | 'scope' | 'meta'> & {
   state: Pick<DehydratedWrite['state'], 'submittedAt' | 'variables'>;
 };
+// One marker per query family, never the variables of a write. A frozen tab
+// can miss both the arrival and the departure of a write.
+type Families = (write: StoredWrite) => string[];
+type Revision = { queue: string; tab: string; number: number };
+type Snapshot = PersistedClient & { drained?: Record<string, Revision> };
 type DehydratedQuery = DehydratedState['queries'][number];
 
 /**
@@ -240,12 +245,12 @@ const withData = (
  */
 function withOtherTabs(
   ours: PersistedClient,
-  stored: PersistedClient | undefined,
+  stored: Snapshot | undefined,
   held: Held,
   affected: ReadonlySet<unknown>,
   taken: Set<string>,
-  mark?: TabMark,
-): PersistedClient {
+  mark?: TabMark & { families: Families },
+): Snapshot {
   const stamp = (write: DehydratedWrite): StoredWrite => {
     // A replay interrupted in flight must restart paused for the owner and
     // key-lifetime checks. Never change the live mutation's state.
@@ -303,6 +308,22 @@ function withOtherTabs(
     ),
   ].sort((a, b) => a.state.submittedAt - b.state.submittedAt);
 
+  // Record the change atomically with removing the write. A save which
+  // merely repeats the same parked write must not wake the reader.
+  const drained = { ...(person === storedOwner ? stored.drained : undefined) };
+  if (mark && person === storedOwner) {
+    const kept = new Set(writes.map(writeId));
+    for (const w of stored.clientState.mutations as StoredWrite[]) {
+      if (!letGo(w) || kept.has(writeId(w))) continue;
+      for (const kind of mark.families(w))
+        drained[kind] = {
+          queue: queueOf(w.scope),
+          tab: mark.me,
+          number: (drained[kind]?.number ?? 0) + 1,
+        };
+    }
+  }
+
   const unsaved = withData(
     queryOf(main, UNSAVED_KEY),
     queryOf(adopting ? ours : stored, UNSAVED_KEY),
@@ -329,6 +350,7 @@ function withOtherTabs(
   const merged = [unsaved, pendingIds, claim].filter((query) => query !== undefined);
   return {
     ...main,
+    ...(Object.keys(drained).length ? { drained } : {}),
     clientState: {
       ...main.clientState,
       mutations: writes,
@@ -355,7 +377,7 @@ const damaged = (): undefined => caught(new Error(), 'The stored cache is damage
  * than failing the restore or the save of everything else. Anything that is
  * not a cache at all is `undefined`, and the next save writes over it.
  */
-const parse = (raw: string | undefined): PersistedClient | undefined => {
+const parse = (raw: string | undefined): Snapshot | undefined => {
   if (raw === undefined) return undefined;
   let client: unknown;
   try {
@@ -423,8 +445,12 @@ export interface SharedCache {
    * The writes stored that other tabs hold. `ours` are this tab's writes in
    * memory: those another tab has taken are let go of (`onTaken`).
    */
-  others(ours: readonly string[]): Promise<{
+  others(
+    ours: readonly string[],
+    signedIn: string | null,
+  ): Promise<{
     writes: StoredWrite[];
+    changed: Map<string, string>;
     /** A previously committed card that no longer exists in this version. */
     retired(card: UnsavedWrite): boolean;
   }>;
@@ -485,6 +511,7 @@ export function sharedWithOtherTabs(
   store: DeviceStore,
   tab?: TabOnDevice,
   startup: (watch: QueueWatchdog) => DeviceStore = () => store,
+  families: Families = () => [],
 ): SharedCache {
   const held: Held = { writes: new Set(), unsaved: new Map() };
   /** The writes this tab last stored under its name. */
@@ -502,6 +529,17 @@ export function sharedWithOtherTabs(
   let leaving: unknown;
   const listeners = new Set<(ids: ReadonlySet<string>, unsure: boolean) => void>();
   let told = '';
+  let seen: Snapshot['drained'];
+  // An older sender saves no markers. Remember just the kinds it held,
+  // including those seen on restore before filtering out other tabs' writes.
+  let waiting = new Map<string, string>();
+  const parked = (snapshot: Snapshot) => {
+    const kinds = new Map<string, string>();
+    for (const w of snapshot.clientState.mutations as StoredWrite[]) {
+      if (w.holder !== tab?.id) for (const kind of families(w)) kinds.set(kind, queueOf(w.scope));
+    }
+    return kinds;
+  };
   /** A ref, so that a screen can say when the device refused what this tab holds. */
   const saved = ref(true);
   const committed = shallowRef(new Map<unknown, number>());
@@ -598,7 +636,7 @@ export function sharedWithOtherTabs(
 
   const restoreClient = async (watch: QueueWatchdog): Promise<PersistedClient | undefined> => {
     const source = startup(watch);
-    let restored: PersistedClient | undefined;
+    let restored: Snapshot | undefined;
     try {
       if (!tab) restored = await read(source);
       else {
@@ -610,6 +648,7 @@ export function sharedWithOtherTabs(
           (w) => w.holder === undefined || !open.has(w.holder),
           (stored) => {
             restored = stored;
+            waiting = parked(stored);
           },
           source,
           watch,
@@ -629,11 +668,15 @@ export function sharedWithOtherTabs(
         watch.finalRead = true;
         restored = await read(source);
       }
-      if (tab && restored) restored = withWrites(restored, []);
+      if (tab && restored) {
+        waiting = parked(restored);
+        restored = withWrites(restored, []);
+      }
     }
     // A late event must never re-enable this client. Retry creates a new one.
     if (protectedSnapshot) return;
     if (restored) {
+      seen = restored.drained;
       hold(held, restored);
       claim = claimOf(restored);
     }
@@ -673,7 +716,7 @@ export function sharedWithOtherTabs(
         const changes = affected;
         affected = new Set();
         const ours = ownerOfCache(client);
-        const mark = tab && { ...markOf(tab.id), owner: ours };
+        const mark = tab && { ...markOf(tab.id), owner: ours, families };
         let taken = new Set<string>();
         let anew = false;
         let written: PersistedClient | undefined;
@@ -732,6 +775,8 @@ export function sharedWithOtherTabs(
           return leaving !== undefined && ownerOfCache(current) === leaving ? undefined : raw;
         });
         claim = undefined;
+        seen = undefined;
+        waiting.clear();
         leaving = undefined;
         mine = new Set();
         committed.value = new Map();
@@ -740,8 +785,9 @@ export function sharedWithOtherTabs(
       },
     },
 
-    async others(ours) {
-      if (!tab || protectedSnapshot) return { writes: [], retired: () => false };
+    async others(ours, signedIn) {
+      const changed = new Map<string, string>();
+      if (!tab || protectedSnapshot) return { writes: [], changed, retired: () => false };
       // Capture before the read: a refusal committed while reading is new,
       // not a card another window removed.
       const before = held.unsaved;
@@ -749,7 +795,29 @@ export function sharedWithOtherTabs(
       const anew = claimedAnew(stored);
       letGo(takenFrom(ours, stored, markOf(tab.id)), anew);
       const current = stored && versions(stored);
+      if (stored && !anew && signedIn !== null && ownerOfCache(stored) === signedIn) {
+        const next = parked(stored);
+        if (!stored.drained) {
+          for (const [kind, queue] of waiting) if (!next.has(kind)) changed.set(kind, queue);
+        }
+        waiting = next;
+        for (const [kind, revision] of Object.entries(stored.drained ?? {})) {
+          const last = seen?.[kind];
+          if (
+            revision?.tab &&
+            typeof revision.queue === 'string' &&
+            revision.tab !== tab.id &&
+            (last?.tab !== revision.tab || last?.number !== revision.number)
+          )
+            changed.set(kind, revision.queue);
+        }
+        seen = stored.drained;
+      } else if (stored && signedIn !== null) {
+        waiting.clear();
+        seen = undefined;
+      }
       return {
+        changed,
         writes: ((stored?.clientState.mutations ?? []) as StoredWrite[]).filter(
           (w) => w.holder !== tab.id,
         ),

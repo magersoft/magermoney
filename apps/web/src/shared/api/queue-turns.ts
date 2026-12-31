@@ -7,6 +7,7 @@ import {
 } from '@tanstack/vue-query';
 import { caught } from '../errors/caught';
 import { queueOf, writeId, writeIdOf, type SharedCache, type StoredWrite } from './other-tabs';
+import { readAgain } from './refreshed';
 import { PENDING_IDS_KEY } from './pending-ids';
 import { mayWait, SessionMutationCache } from './session-hold';
 import { withinQueueDeadline, type TabsAround, type ThisTab } from './tabs';
@@ -195,8 +196,13 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     if (!stopped && (sent || taken.length > 0)) await save();
   };
 
+  // Keep the debt until this window can read without overwriting its own
+  // optimistic changes. Reading a family never creates a new queue marker.
+  const due = new Map<string, string>();
+  let reader: string | null = null;
   const round = async (): Promise<void> => {
-    const { writes: others, retired } = await shared.others(ours());
+    const who = signedIn();
+    const { writes: others, retired, changed } = await shared.others(ours(), who);
     if (stopped) return;
     // Drop stale actions on return even if the tab missed the broadcast.
     // A retry still waiting here keeps its own disabled button until it settles.
@@ -207,6 +213,9 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
       if (current.length !== cards.length) qc.setQueryData(UNSAVED_KEY, current);
     }
     const me = signedIn();
+    if (reader !== me) due.clear();
+    reader = me;
+    if (me === who) for (const [family, queue] of changed) due.set(family, queue);
     const theirs = others.filter((w) => ownerOf(w.state.variables) === me);
     /* Also with no connection: once there is one, the other tab may have sent them. */
     if (me !== null) seenInOtherTabs(qc, theirs);
@@ -220,6 +229,12 @@ export function takeTurns(qc: QueryClient, options: TurnsOptions): QueueTurns {
     for (const queue of queues) {
       if (!canTake()) return;
       await tab.locks.request(QUEUE_LOCK + queue, {}, () => turn(queue));
+    }
+    if (!canSend() || signedIn() !== me) return;
+    for (const [family, queue] of due) {
+      if (pending(queue).length) continue;
+      due.delete(family);
+      void readAgain(qc, [family]);
     }
   };
 
