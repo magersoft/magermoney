@@ -721,6 +721,15 @@ defineExpose({ resumeAmount, startOver, showAccount });
   background-color: transparent;
 }
 
+[data-slot='spend-nav'] [data-pending-look='words']:focus-visible {
+  outline: none;
+
+  [data-slot='button-pending'] {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
 [data-slot='spend-nav'] [data-slot='button-pending'] {
   left: auto;
   width: max-content;

@@ -417,10 +417,14 @@ for (const size of ['100%', '200%'])
         await route.continue();
       });
       try {
-        await button.click();
+        await button.press('Enter');
         const label = button.locator('[data-slot=button-pending]');
         await expect(label).toHaveText('Записываем…');
         await expect(label.locator('[data-slot=pending-ring]')).toBeVisible();
+        await expect(button).toBeFocused();
+        await expect(label).toHaveCSS('outline-style', 'solid');
+        await expect(label).toHaveCSS('outline-width', '2px');
+        await expect(button).toHaveCSS('outline-style', 'none');
         expect(await button.boundingBox()).toEqual(before);
         expect(await close.boundingBox()).toEqual(cross);
         const bounds = await label.evaluate((el) => {
