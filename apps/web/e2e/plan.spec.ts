@@ -1057,11 +1057,18 @@ for (const [width, gross] of [
             return found;
           });
           expect(broken, `${colorScheme} ${text} ${who}`).toEqual([]);
-          /* The lists under the table do not turn yet for a sum this long in text twice as large. */
-          if (width > 320 || text === '100%' || gross.length < 12)
-            expect(
-              await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-            ).toBe(0);
+          /* What stands under the table too: the total of a group, and what is left of the plan. */
+          const past = await page
+            .getByTestId('income-segment')
+            .evaluate((segment) =>
+              [...segment.querySelectorAll('[data-amount]')]
+                .filter((amount) => amount.getBoundingClientRect().right > innerWidth)
+                .map((amount) => amount.textContent),
+            );
+          expect(past, `${colorScheme} ${text} ${who}`).toEqual([]);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(
+            0,
+          );
         }
         await toggle.click();
       }

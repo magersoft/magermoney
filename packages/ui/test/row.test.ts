@@ -183,6 +183,15 @@ describe('RowGroup', () => {
     w.unmount();
   });
 
+  it('breaks a subtotal too long for its line between thousands, as a row does', () => {
+    const w = mountGroup({ amount: '9999999999999.99' });
+    const subtotal = w.get('[data-slot="row-group-subtotal"]');
+    expect(subtotal.findAll('wbr')).toHaveLength(4);
+    expect(subtotal.classes()).toContain('max-w-full');
+    expect(subtotal.classes()).not.toContain('shrink-0');
+    w.unmount();
+  });
+
   /*
    * What separates two rows is the edge of the card around them, not a rule
    * between them — the change direction.md makes when the ledger hairline goes.

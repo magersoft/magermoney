@@ -9,6 +9,9 @@
  * card around them and the air between, which groups fifteen numbers better
  * than a rule ever did.
  *
+ * The subtotal takes a line of its own beside a long name, and one too long for
+ * that line breaks between thousands, as the amount of a row does.
+ *
  * With no title the group is a plain card — the shape a list without headings
  * needs, and the reason a screen does not have to choose between two components.
  */
@@ -62,7 +65,7 @@ const props = withDefaults(
       <span
         v-if="props.amount && props.code"
         data-slot="row-group-subtotal"
-        class="text-ink ms-auto shrink-0"
+        class="text-ink ms-auto max-w-full"
       >
         <AmountLockup
           :amount="props.amount"
@@ -71,6 +74,7 @@ const props = withDefaults(
           :locale="props.locale"
           :show-code="props.showCode"
           :variant="props.variant"
+          wrap
           class="text-sm"
         />
       </span>
