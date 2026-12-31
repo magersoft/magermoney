@@ -43,7 +43,7 @@ export async function silentServer(
   hold: (path: string, nth: number) => Promise<void> | Broken | undefined | void,
 ) {
   const asked = new Map<string, number>();
-  let replaced = false;
+  let release = 0;
   const page = readFileSync(join(build, 'index.html'), 'utf8');
   const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     ([, code]) => `'sha256-${createHash('sha256').update(code!).digest('base64')}'`,
@@ -57,7 +57,7 @@ export async function silentServer(
       const answer = await fetch(api + url.pathname.slice('/__api'.length) + url.search, {
         method: request.method,
         headers: Object.fromEntries(
-          ['authorization', 'content-type', 'idempotency-key']
+          ['authorization', 'content-type', 'idempotency-key', 'record-version']
             .filter((name) => request.headers[name])
             .map((name) => [name, String(request.headers[name])]),
         ),
@@ -75,13 +75,15 @@ export async function silentServer(
     const broken = await hold(path, nth);
     if (broken === 'refused') return void response.writeHead(500).end();
     if (broken === 'cut') return void request.socket.destroy();
+    const replaced = release > 0;
+    const directory = release === 1 ? 'next' : 'next' + release;
     if (replaced && path.startsWith('/assets/') && path.endsWith('.js'))
       return void response.writeHead(404).end();
     const file = extname(path)
-      ? join(build, replaced ? path.replace(/^\/next\//, '/assets/') : path)
+      ? join(build, replaced ? path.replace('/' + directory + '/', '/assets/') : path)
       : join(build, 'index.html');
     if (!existsSync(file)) return void response.writeHead(404).end();
-    // A second release with a different asset directory. All old script
+    // A new release with a different asset directory. All old script
     // URLs really disappear, including those in the first worker's manifest.
     const raw = readFileSync(file);
     const body =
@@ -89,8 +91,8 @@ export async function silentServer(
         ? Buffer.from(
             raw
               .toString()
-              .replaceAll(/assets\/([\w.-]+\.js)\b/g, 'next/$1')
-              .replaceAll('"revision":"', '"revision":"next-'),
+              .replaceAll(/assets\/([\w.-]+\.js)\b/g, directory + '/$1')
+              .replaceAll('"revision":"', '"revision":"' + directory + '-'),
           )
         : raw;
     const etag = `"${createHash('sha1').update(body).digest('hex')}${broken ?? ''}"`;
@@ -108,7 +110,7 @@ export async function silentServer(
   return {
     origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     replaceScripts: () => {
-      replaced = true;
+      release++;
     },
     asked: (path: string) => asked.get(path) ?? 0,
     close: () => {

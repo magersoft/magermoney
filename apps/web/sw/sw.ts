@@ -1,6 +1,7 @@
 import { cacheNames, clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, getCacheKeyForURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { replayFile } from './replay-file';
 import { serveShell } from './shell';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -22,22 +23,46 @@ self.addEventListener('message', (event) => {
 // Include the first visit among the clients an update waits for.
 clientsClaim();
 
-// Windows opened before TASK-231 still import their own sender on reconnect.
-// Keep that exact public module before Workbox prunes the previous manifest.
-// Its imports are already in the window. New builds have no separate sender.
-const legacyCache = 'legacy-spend-sender';
-const legacySender = (url: URL) =>
-  url.origin === self.location.origin &&
-  !url.search &&
-  /^\/assets\/send-spend-[\w-]+\.js$/.test(url.pathname);
+// Save only retired public scripts from the outgoing manifest. Workbox
+// removes them on activation, even while older windows still have writes.
+const previous = 'replay-scripts-';
+const staging = 'pending-replay-scripts';
+const replayScript = (url: URL) =>
+  url.origin === self.location.origin && !url.search && replayFile(url.pathname);
 
-async function keepLegacySender() {
+async function stageScripts() {
+  await caches.delete(staging);
   const shell = await caches.open(cacheNames.precache);
   for (const key of await shell.keys()) {
-    if (!legacySender(new URL(key.url))) continue;
+    if (!replayScript(new URL(key.url)) || getCacheKeyForURL(key.url)) continue;
     const script = await shell.match(key);
-    if (script) await (await caches.open(legacyCache)).put(key, script);
+    if (script) await (await caches.open(staging)).put(key, script);
   }
+}
+
+const generations = async () => (await caches.keys()).filter((name) => name.startsWith(previous));
+
+// Count activations, including those with no changed scripts. An install
+// that fails or is replaced before activation never ages out a working copy.
+async function rotateScripts() {
+  const keys = await generations();
+  if (!keys.length && !(await caches.has(staging))) return;
+  const next = await caches.open(previous + crypto.randomUUID());
+  const pending = await caches.open(staging);
+  for (const key of await pending.keys()) {
+    const script = await pending.match(key);
+    if (script) await next.put(key, script);
+  }
+  await caches.delete(staging);
+  for (const key of keys.slice(0, -1)) await caches.delete(key);
+}
+
+async function oldScript(request: Request) {
+  for (const cacheName of await generations().catch(() => [])) {
+    const script = await caches.match(request, { cacheName }).catch(() => undefined);
+    if (script) return script;
+  }
+  return fetch(request);
 }
 
 // Register before Workbox: its default route would otherwise take '/' as
@@ -45,17 +70,19 @@ async function keepLegacySender() {
 if (import.meta.env.PROD) {
   self.addEventListener('install', (event) => {
     // A missing old cache must never prevent this version from installing.
-    if (self.registration.active) event.waitUntil(keepLegacySender().catch(() => undefined));
+    if (self.registration.active) event.waitUntil(stageScripts().catch(() => undefined));
   });
-  registerRoute(
-    ({ url, request }) => request.destination === 'script' && legacySender(url),
-    async ({ request }) =>
-      (await caches.match(request, { cacheName: legacyCache })) ?? fetch(request),
-  );
+  self.addEventListener('activate', (event) => {
+    event.waitUntil(rotateScripts().catch(() => undefined));
+  });
   registerRoute(new NavigationRoute(() => serveShell('/index.html', true)));
   registerRoute(
     ({ url }) => !!getCacheKeyForURL(url.href),
     ({ request }) => serveShell(request, false),
+  );
+  registerRoute(
+    ({ url, request }) => request.destination === 'script' && replayScript(url),
+    ({ request }) => oldScript(request),
   );
 }
 

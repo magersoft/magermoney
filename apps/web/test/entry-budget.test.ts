@@ -2,7 +2,7 @@
 import viteConfig from '../vite.config';
 import { gzipSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
-import { checkEntry, type Chunk } from '../entry-budget';
+import { checkEntry, checkReplayFiles, type Chunk } from '../entry-budget';
 
 const chunk = (name: string, imports: string[], isEntry = false): Chunk => ({
   type: 'chunk',
@@ -84,4 +84,37 @@ it.each([
   const main = chunk('shell', [], true);
   main.modules[id] = { renderedLength: 10 };
   expect(() => checkEntry({ main }, 395000, {})).toThrow(/bank colours/);
+});
+
+it('requires a retained URL for every late file a queued write can reach', () => {
+  const root = '/web/src/app/offline-writes.ts';
+  const sender = '/web/src/modules/accounts/offline.ts';
+  const rules = '/web/src/shared/api/edit-conflict.ts';
+  const more = '/web/src/shared/api/more.ts';
+  const graph = new Map([
+    [root, { importedIds: [sender, '/another-page'], dynamicallyImportedIds: [] }],
+    ['/another-page', { importedIds: [], dynamicallyImportedIds: [more] }],
+    [sender, { importedIds: [], dynamicallyImportedIds: [rules] }],
+    [rules, { importedIds: [root], dynamicallyImportedIds: [] as string[] }],
+    [more, { importedIds: [], dynamicallyImportedIds: [] }],
+  ]);
+  const part = (ids: string[], isEntry = false) => ({
+    ...chunk('mock', [], isEntry),
+    modules: Object.fromEntries(ids.map((id) => [id, { renderedLength: 10 }])),
+  });
+  const bundle = {
+    'assets/index-demo.js': part([root, sender], true),
+    'assets/edit-conflict-demo.js': part([rules]),
+    'assets/more-demo.js': part([more]),
+    'assets/unrelated.js': part(['/another-page']),
+  };
+  const check = () => checkReplayFiles(bundle, (id) => graph.get(id));
+  expect(check()).toEqual(['assets/edit-conflict-demo.js']);
+  graph.get(rules)!.dynamicallyImportedIds.push(more);
+  expect(check).toThrow(/more-demo/);
+  graph.get(rules)!.dynamicallyImportedIds.pop();
+  bundle['assets/edit-conflict-demo.js'].imports.push('assets/more-demo.js');
+  expect(check).toThrow(/more-demo/);
+  bundle['assets/index-demo.js'].imports.push('assets/more-demo.js');
+  expect(check()).toEqual(['assets/edit-conflict-demo.js']);
 });

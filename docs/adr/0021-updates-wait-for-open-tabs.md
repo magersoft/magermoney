@@ -38,14 +38,19 @@ from a rollback to old answers.
   active writes before reloading. A failed save prevents the reload. Paused
   writes can cross the release. Other windows keep running their own code
   and forms even after the controller changes.
-- Every offline write loads its sender and its success handler with the
-  application (TASK-231). The previous window can then send a queued write
-  or retry a refusal even after activation removes its release's scripts from
-  the cache and the server. No reload or change of queue ownership is needed.
-  For a window already open before this change the installing worker copies
-  the old `/assets/send-spend-<hash>.js` from the outgoing precache, if present,
-  to `legacy-spend-sender`. It serves only matching same-origin script requests
-  with that exact URL. New builds add nothing. No API responses are copied.
+- Offline writes load their senders and success handlers at startup
+  (TASK-231). Checking a second edit against the first answer still needs
+  `edit-conflict` on demand. A production build follows the imports from
+  `offline-writes.ts` and fails if a late script or its dependencies would
+  be unavailable after an update.
+- Before Workbox removes old files, the installing worker stages the retired
+  `/assets/edit-conflict-<hash>.js` and, for older windows, `send-spend`
+  from the outgoing precache. Only activation rotates the copies. Two previous
+  releases cover a window that misses one update. The third activation drops
+  the oldest copy, even when no scripts changed. The current manifest takes
+  precedence. Only exact same-origin script requests without a query can use
+  the copies. No network or API response enters these caches. The old window
+  keeps its form and queue ownership throughout.
 - On startup, seed TanStack's online manager with an offline browser's
   reported state before restoring writes. The new document may receive no
   offline event. Reconnecting resumes the queue without a manual retry.

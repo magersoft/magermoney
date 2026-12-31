@@ -904,6 +904,114 @@ test('a refused purchase can be retried after the old scripts disappear', async 
 test.describe('installed app', () => {
   test.use({ serviceWorkers: 'allow' });
 
+  async function openWindows(
+    page: Page,
+    person: Person,
+    api: string,
+    origin: string,
+    path: string,
+  ) {
+    const context = page.context();
+    await throughServer(context, api);
+    await canLose(context, api);
+    // Keep both windows visible so the updated one cannot take over a
+    // write while the first is still using its original code.
+    await context.addInitScript(() => {
+      Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+      Object.defineProperty(document, 'hidden', { get: () => false });
+    });
+    await page.addInitScript(
+      ({ name, value }) => localStorage.setItem(name, value),
+      storageState(await person.session()).origins[0]!.localStorage[0]!,
+    );
+    await page.goto(origin + path);
+    await expect
+      .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
+      .toBe(true);
+    const other = await context.newPage();
+    await other.goto(origin + '/');
+    await expect(other.getByTestId('capital-total')).toBeVisible();
+    return other;
+  }
+
+  test('two parked edits survive the other window replacing every script', async ({
+    page,
+    context,
+    environment,
+    person,
+  }) => {
+    test.setTimeout(60000);
+    const model = await setup(person);
+    await model.write('1400');
+    const server = await silentServer(environment.api, () => undefined);
+    try {
+      const other = await openWindows(
+        page,
+        person,
+        environment.api,
+        server.origin,
+        '/accounts/' + model.id,
+      );
+      const entry = page.locator('button[data-testid^="balance-entry-"]').first();
+      await expect(entry).toBeVisible();
+      const rules = await page.evaluate(async () => {
+        const name = (await caches.keys()).find((k) => k.includes('precache'))!;
+        const assets = await (await caches.open(name)).keys();
+        return assets.find((k) => k.url.includes('/assets/edit-conflict-'))!.url;
+      });
+      await lose(page);
+      await lose(other);
+      for (const [i, value] of ['1390', '1385'].entries()) {
+        await entry.click();
+        await amount(page).fill(value);
+        await page.waitForTimeout(DOUBLE_TAP_MS + 50);
+        await save(page).click();
+        await expect(page.getByTestId('balance-form')).toBeHidden();
+        await expect.poll(async () => (await queue(page))?.count).toBe(i + 1);
+      }
+      async function update(directory: string) {
+        server.replaceScripts();
+        expect((await context.request.get(rules)).status()).toBe(404);
+        await other.evaluate(async () => {
+          await (await navigator.serviceWorker.getRegistration())!.update();
+        });
+        await other
+          .getByRole('button', { name: 'Обновить', exact: true })
+          .click({ timeout: 20000 });
+        await other
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Обновить', exact: true })
+          .click();
+        await expect(other.locator('script[type=module][src]').first()).toHaveAttribute(
+          'src',
+          new RegExp('^/' + directory + '/'),
+          { timeout: 20000 },
+        );
+        await expect(other.getByTestId('capital-total')).toBeVisible();
+      }
+      await update('next');
+      await update('next2');
+      const requests: number[] = [];
+      page.on('response', (response) => {
+        if (response.url() === rules) requests.push(response.status());
+      });
+      await find(page);
+      await find(other);
+      await expect.poll(async () => (await queue(page))?.count).toBe(0);
+      expect(await model.balance()).toBe('1385.00');
+      await expect(page.getByTestId('unsaved-notice')).toHaveCount(0);
+      expect(requests).toEqual([200]);
+      // Only the two preceding releases are supported. The third update
+      // must drop this module even though no new copy has the same URL.
+      await update('next3');
+      await expect
+        .poll(() => page.evaluate(async (url) => !!(await caches.match(url)), rules))
+        .toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
   test('a parked purchase survives the other window replacing every script', async ({
     page,
     context,
@@ -914,25 +1022,8 @@ test.describe('installed app', () => {
     const model = await setup(person);
     const server = await silentServer(environment.api, () => undefined);
     try {
-      await throughServer(context, environment.api);
-      await canLose(context, environment.api);
-      // Keep both windows visible so the updated one cannot take over a
-      // write while the first is still using its original code.
-      await context.addInitScript(() => {
-        Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
-        Object.defineProperty(document, 'hidden', { get: () => false });
-      });
-      await page.addInitScript(
-        ({ name, value }) => localStorage.setItem(name, value),
-        storageState(await person.session()).origins[0]!.localStorage[0]!,
-      );
-      await page.goto(server.origin + '/');
-      await expect
-        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20000 })
-        .toBe(true);
-      const other = await context.newPage();
-      await other.goto(server.origin + '/');
-      for (const p of [page, other]) await expect(p.getByTestId('capital-total')).toBeVisible();
+      const other = await openWindows(page, person, environment.api, server.origin, '/');
+      await expect(page.getByTestId('capital-total')).toBeVisible();
       const entry = other.locator('script[type=module][src]').first();
       const old = await entry.getAttribute('src');
       await open(page);
