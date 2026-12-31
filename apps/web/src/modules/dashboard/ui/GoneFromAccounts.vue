@@ -107,24 +107,6 @@ const inflowSource = computed(() =>
       <p v-if="opens" class="text-sm text-muted-foreground">
         {{ opens }}
       </p>
-      <!-- Always mounted, as on Home: the first balance of a round may settle the reason. -->
-      <OldBalances :ids="toUpdate">
-        <template #default="{ open }">
-          <HomeAction
-            v-if="why"
-            class="mt-2"
-            data-testid="gone-action"
-            :icon="RefreshCwIcon"
-            :label="t('dashboard.vessel.do.balances')"
-            :sub="
-              why.code === 'old-balances' && known.progress.closable
-                ? t('dashboard.vessel.do.thenClose', { month })
-                : undefined
-            "
-            @click="open"
-          />
-        </template>
-      </OldBalances>
       <HomeAction
         v-if="action"
         class="mt-2"
@@ -153,6 +135,24 @@ const inflowSource = computed(() =>
       />
     </template>
   </div>
+  <!-- Always mounted, as on Home: the first balance of a round may settle the reason. -->
+  <OldBalances :ids="toUpdate">
+    <template #default="{ open }">
+      <HomeAction
+        v-if="why && known"
+        class="mt-2"
+        data-testid="gone-action"
+        :icon="RefreshCwIcon"
+        :label="t('dashboard.vessel.do.balances')"
+        :sub="
+          why.code === 'old-balances' && known.progress.closable
+            ? t('dashboard.vessel.do.thenClose', { month })
+            : undefined
+        "
+        @click="open"
+      />
+    </template>
+  </OldBalances>
   <!-- A receipt can explain the rise before its write has finished. -->
   <InflowSheet
     v-if="why?.code === 'missing-inflow' || why?.code === 'more-money' || inflowOpen"

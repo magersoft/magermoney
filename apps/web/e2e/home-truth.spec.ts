@@ -806,6 +806,56 @@ async function holdDeviceWrite(page: Page) {
   });
 }
 
+for (const offline of [false, true]) {
+  test(
+    'the last stale balance from Budgets confirms the save, offline ' + offline,
+    async ({ page, person, whileOffline }) => {
+      await page.clock.setSystemTime(new Date('2026-09-16T12:00:00Z'));
+      await person.api('PATCH', '/me', { defaultCurrency: 'USD', reportingCurrencies: ['USD'] });
+      const { id } = await person.createAccount('Daily', '2026-08-01T10:00:00Z');
+      await person.api('POST', '/accounts/' + id + '/balances', {
+        // A rise does not open the separate question about how a fall was spent.
+        amount: '900',
+        recordedAt: '2026-08-02T10:00:00Z',
+      });
+      await closedAt(
+        person,
+        new Date('2026-09-13T10:00:00Z'),
+        [{ account: id, amount: '1000', currency: 'USD' }],
+        { planned_outgo_usd: '600' },
+      );
+      await person.api('POST', '/budgets', {
+        name: 'Everything',
+        monthlyLimit: '600',
+        currency: 'USD',
+        activeFrom: '2024-01-01',
+      });
+      await page.goto('/sign-in');
+      await person.openSession(page);
+      await page.goto('/plan?tab=budgets');
+      const action = page.getByTestId('gone-action');
+      await expect(action).toContainText('Обновить остатки');
+      await action.click();
+      await page.locator('[data-slot="quick-action-amount"] input').fill('980');
+      const save = async () => {
+        if (offline) await holdDeviceWrite(page);
+        await page.locator('[data-slot="quick-action-confirm"]').click();
+        await expect(page.getByTestId('gone-from-accounts')).toContainText('20');
+        if (offline) {
+          await expect(page.getByTestId('balance-form')).toBeVisible();
+          await page.evaluate(() => document.dispatchEvent(new Event('release-write')));
+        }
+        await expect(page.getByTestId('balance-form')).toBeHidden();
+        const toast = page.locator('[data-sonner-toast]');
+        if (offline) await expect(toast).toContainText('Сохранено на устройстве');
+        else await expect(toast.getByRole('button', { name: 'Отменить' })).toBeVisible();
+      };
+      if (offline) await whileOffline(save);
+      else await save();
+    },
+  );
+}
+
 test('the receipt in the budget breakdown stays open until saved offline', async ({
   page,
   person,
