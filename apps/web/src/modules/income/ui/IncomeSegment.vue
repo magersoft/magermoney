@@ -15,15 +15,20 @@
  * The figures are today's. A source that has not started stands in a group of
  * its own with its day and is in no figure; one counts as ended once its
  * `activeTo` is behind today.
+ *
+ * The large sum is a button: a press opens the same income over a year, a day
+ * and an hour, net and before tax (`IncomeTable`). That is for reference, so it
+ * is counted beside the plan (`incomeTable` of the domain) and closed again on
+ * the next visit.
  */
-import { computed, ref, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { computed, ref, useId, watch } from 'vue';
 import ReadProblem from '@/shared/layout/ReadProblem.vue';
 import RemainderSkeleton from '@/shared/money/RemainderSkeleton.vue';
 import { hasReadProblem, useReadRegion } from '@/shared/query/screen-state';
 import { RouterLink } from 'vue-router';
+import { ChevronDownIcon } from '@lucide/vue';
 import { Motion } from 'motion-v';
-import { netMonthly } from '@magermoney/domain';
+import { incomeTable, netMonthly } from '@magermoney/domain';
 import {
   type AmountLocale,
   Button,
@@ -45,16 +50,19 @@ import {
 } from '@/modules/rates';
 import { formatDay, type DateLocale } from '@/shared/dates/format';
 import { payDaysLabel } from '../domain/labels';
+import { toIncomeSource } from '../domain/mappers';
 import { groupIncome } from '../application/income-groups';
 import { INCOME_SOURCES_KEY, useIncomeSources } from '../application/use-income-sources';
 import { todayIso } from '@/shared/dates/today';
+import IncomeTable from './IncomeTable.vue';
+import { useIncomeTableWords } from './income-table-words';
 
 /** Nothing here yet: the way to add stands in the middle, and the bar's own has to go (P-5). */
 const emit = defineEmits<{ empty: [empty: boolean] }>();
 const { planRates = [] } = defineProps<{ planRates?: RateGroup[] }>();
 defineSlots<{ remainder?: (props: { ledgerRates: RateGroup[] }) => unknown }>();
 
-const { t, locale } = useI18n();
+const { t, locale } = useIncomeTableWords();
 const { dtos, isLoaded } = useIncomeSources();
 const rates = useRates();
 const registry = useCurrencyRegistry();
@@ -76,6 +84,24 @@ const ledgerRates = computed(() =>
     planRates,
   ),
 );
+
+const tableOpen = ref(false);
+const tableId = useId();
+const table = computed(() => {
+  const display = registry.value.get(current.value);
+  if (!tableOpen.value || !rates.table.value || display.isErr()) return undefined;
+  const sources = dtos.value.map((dto) => toIncomeSource(dto, registry.value));
+  return incomeTable(sources, rates.table.value, display.value, todayIso());
+});
+/** Only what the note under the sum has not named: income outside the plan is not in that sum. */
+const separateRates = computed(() => {
+  const own = new Set(ledgerRates.value.flatMap((group) => group.codes));
+  const outside = model.value?.groups.find((g) => g.kind === 'separate')?.rows ?? [];
+  const codes = outside.map((r) => r.net.currency.code).filter((code) => !own.has(code));
+  return rateNotes(rates.rows.value, codes, current.value).filter(
+    ({ date }) => !ledgerRates.value.some((group) => group.date === date),
+  );
+});
 
 const isEmpty = computed(() => isLoaded.value && dtos.value.length === 0);
 watch(isEmpty, (empty) => emit('empty', empty), { immediate: true });
@@ -142,15 +168,34 @@ const schedule = (payDays: number[]) => {
           <h2 class="-mb-2 flex min-h-11 items-center text-sm text-muted-foreground">
             {{ t('income.netTotal') }}
           </h2>
-          <HeroAmount
-            class="[--hero-size:3rem] lg:[--hero-size:3.5rem]"
-            data-testid="income-net"
-            :amount="model.net.toString()"
-            variant="in"
-            :code="model.net.currency.code"
-            :scale="model.net.currency.scale"
-            :locale="amountLocale"
-          />
+          <button
+            type="button"
+            class="flex max-w-full items-center gap-2 rounded-xl text-start outline-offset-2 [--hero-size:3rem] focus-visible:outline-2 focus-visible:outline-ring lg:[--hero-size:3.5rem]"
+            :aria-expanded="tableOpen"
+            :aria-controls="table && tableId"
+            data-testid="income-table-toggle"
+            @click="tableOpen = !tableOpen"
+          >
+            <HeroAmount
+              class="w-[calc(var(--hero-ems)*var(--hero-size))] min-w-0"
+              data-testid="income-net"
+              :amount="model.net.toString()"
+              variant="in"
+              :code="model.net.currency.code"
+              :scale="model.net.currency.scale"
+              :locale="amountLocale"
+            />
+            <span
+              class="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-primary ring-1 ring-line-strong ring-inset"
+            >
+              <ChevronDownIcon
+                aria-hidden="true"
+                class="size-4 transition-transform duration-base ease-out-quart motion-reduce:transition-none"
+                :class="tableOpen && 'rotate-180'"
+              />
+            </span>
+            <span class="sr-only">{{ t('incomeTable.more') }}</span>
+          </button>
           <RateNote
             v-for="group in ledgerRates"
             :key="group.date"
@@ -163,6 +208,13 @@ const schedule = (payDays: number[]) => {
           <p v-if="model.unconvertible.length > 0" class="mt-1 text-xs text-muted-foreground">
             {{ t('income.unconvertible', { names: unconvertibleNames }) }}
           </p>
+          <IncomeTable
+            v-if="table"
+            :id="tableId"
+            class="mt-2"
+            :table="table"
+            :rates="separateRates"
+          />
         </div>
         <slot name="remainder" :ledger-rates="ledgerRates" />
       </div>

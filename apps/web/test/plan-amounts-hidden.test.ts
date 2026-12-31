@@ -70,6 +70,7 @@ function plan(first: string, second: string, tax: string) {
       source(uuid(5), 'Letting', second, { isPrimary: false }),
       source(uuid(6), 'Old job', first, { isPrimary: false, ...ended }),
       source(uuid(7), 'New job', second, { isPrimary: false, ...later }),
+      source(uuid(8), 'Beside', second, { isPrimary: false, separate: true }),
     ],
     '/inflows': [{ ...inflowDto, amount: first, note: `Пришло ${first}` }],
     '/expense-categories': [
@@ -167,6 +168,13 @@ const width = (px: number) =>
 /** The line of the categories opens on a phone; beside the list it stands open. */
 const SCREENS: [string, Component, string, (() => Promise<void>)?, number?][] = [
   ['the income', PlanPage, '/plan', () => disclose('income-ended-toggle')],
+  ['the table of the income', PlanPage, '/plan', () => disclose('income-table-toggle')],
+  [
+    'the table of the income together',
+    PlanPage,
+    '/plan',
+    () => disclose('income-table-toggle', 'segment-together'),
+  ],
   ['the expenses', PlanPage, '/plan?tab=expenses', () => disclose('expenses-ended-toggle')],
   [
     'the expenses on a phone',

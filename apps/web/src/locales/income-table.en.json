@@ -1,0 +1,30 @@
+{
+  "incomeTable": {
+    "more": "Year, day, hour and before tax",
+    "own": "My income",
+    "together": "Income together",
+    "whose": "Whose income",
+    "who": {
+      "own": "Mine",
+      "together": "Together"
+    },
+    "period": "Period",
+    "periods": {
+      "year": "Year",
+      "month": "Month",
+      "day": "Working day",
+      "hour": "Hour"
+    },
+    "inPlan": "in the plan",
+    "net": "Net",
+    "gross": "Before tax",
+    "taken": {
+      "tax": "Tax takes {amount} a month.",
+      "commission": "Commission takes {amount} a month.",
+      "both": "Tax and commission take {amount} a month."
+    },
+    "outside": "{amount} of it is outside the plan, net per month. The plan and what is left of it don’t count this money.",
+    "noRate": "“Together” can’t be counted: no rate for {codes}.",
+    "basis": "Counted from the plan: a year is 12 months, 260 working days or 2,080 hours."
+  }
+}
